@@ -41,6 +41,7 @@ ended, no credential is given at all.
 
 import os
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -62,7 +63,7 @@ from urllib.parse import urlsplit
 # would stop the whole application. With "quiet" only the use of Git fails.
 os.environ.setdefault("GIT_PYTHON_REFRESH", "quiet")
 
-from git import GitCommandError  # noqa: E402
+from git import GitCommandError, GitError  # noqa: E402
 
 from strictdoc.features.desktop.bundled_tools import (  # noqa: E402
     get_hidden_window_flags,
@@ -105,6 +106,12 @@ ALLOWED_PROTOCOLS = "https:http:file"
 EXCLUDE_BLOCK_BEGIN = "# BEGIN StrictDoc copies of colleagues (do not edit)"
 EXCLUDE_BLOCK_END = "# END StrictDoc copies of colleagues"
 
+# A tree of a version is written in a folder of this name first, then renamed:
+# a folder of the version that exists is a complete one.
+_PARTIAL_SUFFIX = ".partial"
+# The temporary index that the files of a version are read from.
+_INDEX_SUFFIX = ".index"
+
 _PROFILE_FOLDER_NAME = "git"
 _HOME_FOLDER_NAME = "home"
 _CONFIGURATION_FILE_NAME = "gitconfig"
@@ -134,6 +141,11 @@ _CREDENTIAL_HELPER = (
     '!f() { test "$1" = get || exit 0; echo username=oauth2; '
     f'echo "password=${GIT_TOKEN_VARIABLE}"; }}; f'
 )
+
+# One tree of a version is written at a time.
+_version_tree_lock = threading.Lock()
+
+_COMMIT_PATTERN = re.compile(r"^[0-9a-f]{40,64}$")
 
 _REMOTE_KEY_PATTERN = re.compile(r"^remote\.(.+)\.(?:url|pushurl)$")
 _SUBMODULE_KEY_PATTERN = re.compile(r"^submodule\..+\.url$")
@@ -538,10 +550,110 @@ class DesktopGitService(GitService):
 
     def version_tags_of(self, path: str) -> List[TagInfo]:
         """The versions of the project, with what changed in words of work."""
+        try:
+            tags = super().version_tags_of(path)
+        except GitError as error:
+            raise GitServiceError(f"read failed: {error}") from error
         return [
             replace(tag_, subject=get_business_subject(tag_.subject))
-            for tag_ in super().version_tags_of(path)
+            for tag_ in tags
         ]
+
+    def write_version_tree(
+        self, path: str, tag: str, cache_folder: Path
+    ) -> str:
+        """
+        Write the files of the project as they were in a version, in a folder
+        of the cache folder that is named after the commit of the tag, and give
+        the folder of the project in that tree (a project that is in a
+        sub-folder of the repository is in the same sub-folder of the tree).
+        Nothing goes through the network. A tag that is deleted, then made
+        again on another commit, has another tree.
+
+        The files come from a temporary index of Git: the index and the files
+        of the project are not touched, the rules "export-ignore" and
+        "export-subst" of the attributes do not apply, and a link is written as
+        a link, whatever it points to.
+
+        A folder that exists is a complete tree and is used as it is: a commit
+        does not change. The files are written in another folder first, which
+        is renamed at the end, so that a tree that was cut short is written
+        again.
+
+        @relation(SDOC-SRS-1251, scope=function)
+        """
+        root = self.repository_root(path)
+        relative = os.path.relpath(os.path.realpath(path), root)
+        repo = self._repo(root)
+        commit = self._read_version_commit(repo, tag)
+        folder = cache_folder / commit
+        project_folder = folder if relative == "." else folder / relative
+        with _version_tree_lock:
+            if folder.is_dir():
+                return str(project_folder)
+            partial_folder = folder.with_name(folder.name + _PARTIAL_SUFFIX)
+            index_path = folder.with_name(folder.name + _INDEX_SUFFIX)
+            try:
+                shutil.rmtree(partial_folder, ignore_errors=True)
+                index_path.unlink(missing_ok=True)
+                partial_folder.mkdir(parents=True)
+                with repo.git.custom_environment(
+                    GIT_INDEX_FILE=str(index_path)
+                ):
+                    if relative == ".":
+                        repo.git.read_tree(commit)
+                    else:
+                        prefix = relative.replace(os.sep, "/")
+                        repo.git.read_tree(
+                            f"--prefix={prefix}/", f"{commit}:{prefix}"
+                        )
+                    repo.git.checkout_index(
+                        "-a", f"--prefix={partial_folder.as_posix()}/"
+                    )
+                partial_project = (
+                    partial_folder
+                    if relative == "."
+                    else partial_folder / relative
+                )
+                if not partial_project.is_dir():
+                    raise GitServiceError(
+                        "read failed: the project has no file in this version."
+                    )
+                os.replace(partial_folder, folder)
+            except (GitCommandError, OSError) as error:
+                raise GitServiceError(f"read failed: {error}") from error
+            finally:
+                shutil.rmtree(partial_folder, ignore_errors=True)
+                index_path.unlink(missing_ok=True)
+        return str(project_folder)
+
+    def remove_stale_version_trees(self, path: str, cache_folder: Path) -> None:
+        """
+        Remove from the cache folder what is not the tree of a commit that a
+        version tag of the repository marks now: the trees of tags that were
+        deleted or moved, and what a stop left (a folder that was being
+        written, a temporary index).
+
+        @relation(SDOC-SRS-1251, scope=function)
+        """
+        root = self.repository_root(path)
+        repo = self._repo(root)
+        kept_names = set()
+        for tag_ in self.version_tags_of(path):
+            try:
+                kept_names.add(self._read_version_commit(repo, tag_.name))
+            except GitServiceError:
+                continue
+        with _version_tree_lock:
+            if not cache_folder.is_dir():
+                return
+            for entry_ in cache_folder.iterdir():
+                if entry_.name in kept_names:
+                    continue
+                if entry_.is_dir() and not entry_.is_symlink():
+                    shutil.rmtree(entry_, ignore_errors=True)
+                else:
+                    entry_.unlink(missing_ok=True)
 
     def fetch_tags(self, path: str) -> None:
         """Bring the version tags that the server has."""
@@ -866,6 +978,19 @@ class DesktopGitService(GitService):
             )
         )
         return repo
+
+    @staticmethod
+    def _read_version_commit(repo: "Repo", tag: str) -> str:
+        """The commit that a tag marks now, as the name of its tree."""
+        try:
+            commit = str(
+                repo.git.rev_parse("--verify", f"refs/tags/{tag}^{{commit}}")
+            ).strip()
+        except GitCommandError as error:
+            raise GitServiceError(f"read failed: {error}") from error
+        if _COMMIT_PATTERN.fullmatch(commit) is None:
+            raise GitServiceError("read failed: the tag has no commit.")
+        return commit
 
     def _remote_environment(self, repo: "Repo") -> Dict[str, str]:
         # The environment of the remote is the one of _repo: GitAccess.

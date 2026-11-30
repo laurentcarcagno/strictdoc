@@ -1,0 +1,15 @@
+[DOCUMENT]
+MID: 1d6c2b5f8a9e4e1fb7c3a0d4e5f60a11
+TITLE: Document of the comparison
+OPTIONS:
+  ENABLE_MID: True
+
+[REQUIREMENT]
+MID: 2e7d3c6a9b0f4f2ac8d4b1e5f6a70b22
+UID: REQ-1
+STATEMENT: The system shall brake.
+
+[REQUIREMENT]
+MID: 3f8e4d7bac104a3bd9e5c2f6a7b81c33
+UID: REQ-2
+STATEMENT: The system shall steer.

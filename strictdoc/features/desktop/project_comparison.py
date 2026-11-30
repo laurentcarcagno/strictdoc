@@ -1,0 +1,548 @@
+"""
+The comparison of the published versions, in the desktop application.
+
+The page compares two versions that the team published, or a published
+version and the current state of the project, which holds the changes that are
+not sent yet. The user picks them in two lists. Without a choice, the page
+compares the last version with the current state and shows the result at once.
+The pages of the web server ("/diff" and "/diff_result") take Git revisions;
+these ones take only the names of the versions (and the current state), and any
+other value gets a message in the words of the user, without the value.
+
+The files of a version are written in the cache folder of the project, in a
+folder named after the commit of the version (see
+DesktopGitService.write_version_tree), and read by the analysis of the web
+server, with a copy of the configuration of the project for each side. The
+current state is a copy of the folder of the project, made in a temporary
+folder while the gate of the project is held, so that a save never cuts a file
+that the copy reads. The analysis reads the copy, after the gate is given back.
+The name "HEAD+" of the web server is accepted on the right as the current
+state, and never written in a page.
+
+@relation(SDOC-SRS-1248, scope=file)
+@relation(SDOC-SRS-1251, scope=file)
+"""
+
+import html
+import logging
+import os
+import shutil
+import tempfile
+from copy import deepcopy
+from dataclasses import dataclass
+from pathlib import Path
+from typing import List, Optional, Tuple
+
+from fastapi import APIRouter
+from starlette.concurrency import run_in_threadpool
+from starlette.responses import HTMLResponse, PlainTextResponse, Response
+
+from strictdoc.core.project_config import ProjectConfig
+from strictdoc.features.desktop.git_access import DesktopGitService, GitAccess
+from strictdoc.features.desktop.paths import get_project_cache_dir
+from strictdoc.features.desktop.project_gate import get_project_gate
+from strictdoc.features.diff_and_changelog.change_generator import (
+    ChangeGenerator,
+)
+from strictdoc.features.diff_and_changelog.diff_screen_results_view_object import (
+    DiffScreenResultsViewObject,
+)
+from strictdoc.features.diff_and_changelog.diff_screen_view_object import (
+    DiffScreenViewObject,
+)
+from strictdoc.features.git_config.git_service import GitServiceError, TagInfo
+from strictdoc.features.git_config.setup import find_project_root
+from strictdoc.features.i18n.i18n import gettext
+from strictdoc.server.project_context import ProjectContext
+
+logger = logging.getLogger(__name__)
+
+# The value of the current state in a form and in an address.
+CURRENT_STATE = "current"
+
+# The name that the web server gives to the current state. The application
+# accepts it on the right, and never shows it.
+WEB_SERVER_CURRENT_STATE = "HEAD+"
+
+HTTP_UNPROCESSABLE_ENTITY = 422
+HTTP_SERVICE_UNAVAILABLE = 503
+
+COMPARISON_FOLDER_NAME = "comparison"
+
+TABS = ("diff", "changelog")
+
+_FRAME_ID = "diff_result"
+
+_COPY_FOLDER_PREFIX = "strictdoc-comparison-"
+
+
+@dataclass(frozen=True)
+class ComparisonChoice:
+    """One entry of a list of the form: its value and the text of the user."""
+
+    value: str
+    label: str
+
+
+@dataclass(frozen=True)
+class ComparisonSelection:
+    """
+    What a request asks for, checked against the published versions. The
+    values are "" when there is nothing to compare: with an error message,
+    or with a notice (no version is published yet). A selection that is
+    unavailable has an error message too, but the fault is not the one of the
+    user: the versions of the project cannot be read.
+    """
+
+    left_revision: str
+    right_revision: str
+    error_message: Optional[str] = None
+    notice: Optional[str] = None
+    is_unavailable: bool = False
+
+    def has_results(self) -> bool:
+        return (
+            self.error_message is None
+            and self.notice is None
+            and self.left_revision != ""
+            and self.right_revision != ""
+        )
+
+    def get_status_code(self) -> int:
+        if self.is_unavailable:
+            return HTTP_SERVICE_UNAVAILABLE
+        if self.error_message is not None:
+            return HTTP_UNPROCESSABLE_ENTITY
+        return 200
+
+
+class ComparisonScreenViewObject(DiffScreenViewObject):
+    """
+    The page of the comparison with the lists of the form. The shared view
+    object has the two text fields of the web server only.
+    """
+
+    def __init__(
+        self,
+        *,
+        project_config: ProjectConfig,
+        selection: ComparisonSelection,
+        tab: str,
+        left_choices: List[ComparisonChoice],
+        right_choices: List[ComparisonChoice],
+    ) -> None:
+        super().__init__(
+            project_config=project_config,
+            results=selection.has_results(),
+            left_revision=selection.left_revision,
+            right_revision=selection.right_revision,
+            error_message=selection.error_message,
+            tab=tab,
+        )
+        self.notice: Optional[str] = selection.notice
+        self.left_choices: List[ComparisonChoice] = left_choices
+        self.right_choices: List[ComparisonChoice] = right_choices
+
+
+class ComparisonError(Exception):
+    """A comparison that cannot be made, with the text for the user."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+        self.message: str = message
+
+
+def select_versions(
+    left_revision: Optional[str],
+    right_revision: Optional[str],
+    version_names: Optional[List[str]],
+) -> ComparisonSelection:
+    """
+    Check the values of an address against the names of the published
+    versions, the latest first, or None when they cannot be read. With no
+    value, the latest version is on the left and the current state on the
+    right. The current state is only accepted on the right. Without a version,
+    a request with no left side gets the notice that none is published. The
+    error message never holds the value.
+    """
+    if version_names is None:
+        return ComparisonSelection(
+            "",
+            "",
+            error_message=gettext(
+                "The versions of the project cannot be read."
+            ),
+            is_unavailable=True,
+        )
+    left = left_revision if left_revision is not None else ""
+    right = right_revision if right_revision is not None else ""
+    if right == WEB_SERVER_CURRENT_STATE:
+        right = CURRENT_STATE
+    if left == "" and len(version_names) == 0:
+        return ComparisonSelection(
+            "",
+            "",
+            notice=gettext(
+                "No version has been published yet. Publish a version, "
+                "then compare it with the current state."
+            ),
+        )
+    if left == "" and right == "":
+        return ComparisonSelection(version_names[0], CURRENT_STATE)
+    is_left_valid = left in version_names
+    is_right_valid = right == CURRENT_STATE or right in version_names
+    if is_left_valid and is_right_valid:
+        return ComparisonSelection(left, right)
+    return ComparisonSelection(
+        left if is_left_valid else "",
+        right if is_right_valid else "",
+        error_message=gettext(
+            "Choose published versions of the project: a version on the "
+            "left, and a version or the current state on the right."
+        ),
+    )
+
+
+def create_comparison_routes(
+    project_config: ProjectConfig,
+    context: ProjectContext,
+    git_access: GitAccess,
+) -> APIRouter:
+    """
+    The routes "/diff" and "/diff_result" of a project of the application, with
+    the paths and the parameters of the web server. The pages are rendered
+    with the templates of the project (the words of the application), and the
+    versions are the ones of the project folder.
+    """
+    router = APIRouter()
+    input_path = (
+        project_config.input_paths[0]
+        if project_config.input_paths is not None
+        else None
+    )
+    root = find_project_root(input_path) if input_path is not None else None
+    service = DesktopGitService(root, git_access) if root is not None else None
+
+    @router.get("/diff")
+    def get_comparison(
+        left_revision: Optional[str] = None,
+        right_revision: Optional[str] = None,
+        tab: Optional[str] = None,
+    ) -> Response:
+        if tab is not None and tab not in TABS:
+            return PlainTextResponse(
+                _get_unknown_tab_text(), status_code=HTTP_UNPROCESSABLE_ENTITY
+            )
+        versions = _read_versions(service, input_path)
+        selection = select_versions(
+            left_revision,
+            right_revision,
+            _get_version_names(versions),
+        )
+        view_object = ComparisonScreenViewObject(
+            project_config=project_config,
+            selection=selection,
+            tab=tab if tab is not None else TABS[0],
+            left_choices=[
+                ComparisonChoice(tag_.name, _get_version_label(tag_))
+                for tag_ in (versions if versions is not None else [])
+            ],
+            right_choices=[
+                ComparisonChoice(CURRENT_STATE, _get_current_state_text()),
+                *[
+                    ComparisonChoice(tag_.name, _get_version_label(tag_))
+                    for tag_ in (versions if versions is not None else [])
+                ],
+            ],
+        )
+        output = view_object.render_screen(context.env())
+        return HTMLResponse(
+            content=output, status_code=selection.get_status_code()
+        )
+
+    @router.get("/diff_result")
+    async def get_comparison_result(
+        left_revision: Optional[str] = None,
+        right_revision: Optional[str] = None,
+        tab: Optional[str] = None,
+    ) -> Response:
+        if tab is not None and tab not in TABS:
+            return _create_frame(
+                _get_unknown_tab_text(), HTTP_UNPROCESSABLE_ENTITY
+            )
+        versions = await run_in_threadpool(_read_versions, service, input_path)
+        selection = select_versions(
+            left_revision,
+            right_revision,
+            _get_version_names(versions),
+        )
+        if selection.error_message is not None:
+            return _create_frame(
+                selection.error_message, selection.get_status_code()
+            )
+        if not selection.has_results() or service is None:
+            # The page tells that no version is published.
+            return _create_frame(None, 200)
+        try:
+            output = await _compare(
+                project_config,
+                context,
+                service,
+                selection,
+                tab if tab is not None else TABS[0],
+            )
+        except ComparisonError as error:
+            return _create_frame(error.message, HTTP_UNPROCESSABLE_ENTITY)
+        return HTMLResponse(content=output)
+
+    return router
+
+
+def _read_versions(
+    service: Optional[DesktopGitService], input_path: Optional[str]
+) -> Optional[List[TagInfo]]:
+    """
+    The published versions of the project, the latest first, or None when
+    they cannot be read (the folder is not in a repository, or the repository
+    does not answer).
+    """
+    if service is None or input_path is None:
+        return None
+    try:
+        return service.version_tags_of(input_path)
+    except (GitServiceError, OSError) as error:
+        logger.warning("The versions of the project cannot be read: %s", error)
+        return None
+
+
+def _get_version_names(
+    versions: Optional[List[TagInfo]],
+) -> Optional[List[str]]:
+    if versions is None:
+        return None
+    return [tag_.name for tag_ in versions]
+
+
+async def _compare(
+    project_config: ProjectConfig,
+    context: ProjectContext,
+    service: DesktopGitService,
+    selection: ComparisonSelection,
+    tab: str,
+) -> str:
+    """
+    The frame of the result: the two sides, the analysis, then the template of
+    the tab. A failure of Git or of the analysis ends as a ComparisonError.
+
+    The gate of the project is held to copy the current state, and never while
+    the analysis runs. The side of a version never takes it: the trees of the
+    versions are not the files of the project.
+    """
+    assert project_config.input_paths is not None
+    project_folder = project_config.input_paths[0]
+    is_current_state = selection.right_revision == CURRENT_STATE
+    lhs_folder, rhs_version_folder = await run_in_threadpool(
+        _write_version_trees,
+        service,
+        project_folder,
+        selection.left_revision,
+        None if is_current_state else selection.right_revision,
+    )
+    copy_folder: Optional[str] = None
+    try:
+        if is_current_state:
+            copy_folder = tempfile.mkdtemp(prefix=_COPY_FOLDER_PREFIX)
+            rhs_folder = await _copy_current_state(
+                service, project_folder, copy_folder
+            )
+        else:
+            assert rhs_version_folder is not None
+            rhs_folder = rhs_version_folder
+        output: str = await run_in_threadpool(
+            _render_comparison,
+            project_config,
+            context,
+            selection,
+            lhs_folder,
+            rhs_folder,
+            tab,
+        )
+        return output
+    finally:
+        if copy_folder is not None:
+            shutil.rmtree(copy_folder, ignore_errors=True)
+
+
+async def _copy_current_state(
+    service: DesktopGitService, project_folder: str, copy_folder: str
+) -> str:
+    """
+    Copy the folder of the project in the temporary folder, and give the
+    folder of the copy. The gate of the project is taken by a wait that looks
+    at it, so that no thread of the server waits for a save to end.
+    """
+    # The copy has the name of the folder of the project: the analysis names
+    # the documents with it.
+    name = os.path.basename(os.path.normpath(project_folder))
+    destination = os.path.join(copy_folder, name if name != "" else "project")
+    gate = get_project_gate(service.project_root)
+    await gate.acquire_by_polling()
+    try:
+        await run_in_threadpool(_copy_folder, project_folder, destination)
+    finally:
+        gate.release()
+    return destination
+
+
+def _copy_folder(source: str, destination: str) -> None:
+    try:
+        shutil.copytree(
+            source,
+            destination,
+            symlinks=True,
+            ignore=shutil.ignore_patterns(".git"),
+            ignore_dangling_symlinks=True,
+        )
+    except OSError:
+        logger.exception("The files of the project cannot be copied.")
+        raise ComparisonError(
+            gettext("The files of the current state cannot be read.")
+        ) from None
+
+
+def _render_comparison(
+    project_config: ProjectConfig,
+    context: ProjectContext,
+    selection: ComparisonSelection,
+    lhs_folder: str,
+    rhs_folder: str,
+    tab: str,
+) -> str:
+    """The analysis of the two folders, then the template of the tab."""
+    is_current_state = selection.right_revision == CURRENT_STATE
+    lhs_project_config = deepcopy(project_config)
+    lhs_project_config.input_paths = [lhs_folder]
+    rhs_project_config = deepcopy(project_config)
+    rhs_project_config.input_paths = [rhs_folder]
+    try:
+        change_container = ChangeGenerator.generate(
+            lhs_project_config=lhs_project_config,
+            rhs_project_config=rhs_project_config,
+        )
+        assert change_container.traceability_index_lhs.document_tree is not None
+        assert change_container.traceability_index_rhs.document_tree is not None
+        view_object = DiffScreenResultsViewObject(
+            project_config=project_config,
+            change_container=change_container,
+            document_tree_lhs=change_container.traceability_index_lhs.document_tree,
+            document_tree_rhs=change_container.traceability_index_rhs.document_tree,
+            documents_iterator_lhs=change_container.documents_iterator_lhs,
+            documents_iterator_rhs=change_container.documents_iterator_rhs,
+            left_revision=_get_version_text(selection.left_revision),
+            right_revision=(
+                _get_current_state_text()
+                if is_current_state
+                else _get_version_text(selection.right_revision)
+            ),
+            lhs_stats=change_container.lhs_stats,
+            rhs_stats=change_container.rhs_stats,
+            change_stats=change_container.change_stats,
+            traceability_index_lhs=change_container.traceability_index_lhs,
+            traceability_index_rhs=change_container.traceability_index_rhs,
+            tab=tab,
+        )
+        template = context.env().get_template(
+            f"features/diff_and_changelog/frame_{tab}_result.jinja"
+        )
+        return str(template.render(view_object=view_object))
+    except (Exception, SystemExit):
+        # The cause is for the log: the user reads a text of work.
+        logger.exception("The comparison of the versions failed.")
+        raise ComparisonError(
+            gettext(
+                "The comparison could not be made: a document of one of the "
+                "two sides cannot be read."
+            )
+        ) from None
+
+
+def _write_version_trees(
+    service: DesktopGitService,
+    project_folder: str,
+    left_version: str,
+    right_version: Optional[str],
+) -> Tuple[str, Optional[str]]:
+    """
+    The folders of the projects of the versions, after the trees that no
+    version needs any more are removed. The right side is None for the
+    current state.
+    """
+    cache_folder = (
+        get_project_cache_dir(project_folder) / COMPARISON_FOLDER_NAME
+    )
+    try:
+        service.remove_stale_version_trees(project_folder, cache_folder)
+    except (GitServiceError, OSError) as error:
+        # A cache that stays larger does not stop a comparison.
+        logger.warning("The old versions cannot be removed: %s", error)
+    lhs_folder = _write_version_tree(
+        service, project_folder, cache_folder, left_version
+    )
+    rhs_folder = (
+        _write_version_tree(
+            service, project_folder, cache_folder, right_version
+        )
+        if right_version is not None
+        else None
+    )
+    return lhs_folder, rhs_folder
+
+
+def _write_version_tree(
+    service: DesktopGitService,
+    project_folder: str,
+    cache_folder: Path,
+    version: str,
+) -> str:
+    try:
+        return service.write_version_tree(project_folder, version, cache_folder)
+    except GitServiceError as error:
+        logger.warning("The files of a version cannot be read: %s", error)
+        raise ComparisonError(
+            gettext("The files of version %(version)s cannot be read.")
+            % {"version": version}
+        ) from None
+
+
+def _create_frame(message: Optional[str], status_code: int) -> Response:
+    """The frame of the result: empty, or with a text of the user."""
+    text = (
+        f'<div class="sdoc-form-error" data-testid="diff-screen-error">'
+        f"{html.escape(message)}</div>"
+        if message is not None
+        else ""
+    )
+    return HTMLResponse(
+        content=f'<turbo-frame id="{_FRAME_ID}">{text}</turbo-frame>',
+        status_code=status_code,
+    )
+
+
+def _get_version_label(tag: TagInfo) -> str:
+    """The text of a version in a list: its name, its date and its subject."""
+    label = f"{_get_version_text(tag.name)} ({tag.date})"
+    if tag.subject != "":
+        label += f" - {tag.subject}"
+    return label
+
+
+def _get_version_text(version: str) -> str:
+    return gettext("Version %(version)s") % {"version": version}
+
+
+def _get_current_state_text() -> str:
+    return gettext("Current state")
+
+
+def _get_unknown_tab_text() -> str:
+    return gettext("This tab does not exist.")

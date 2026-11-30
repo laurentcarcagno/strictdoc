@@ -1,21 +1,32 @@
+{#-
+  In the desktop application, the labels are the ones of the versions (no
+  revision, no tag) and they are translated. The web server keeps its own.
+-#}
+{%- set is_application = desktop_application is defined -%}
+{%- set change_type_texts = {
+  "Node added": _("Node added"),
+  "Node removed": _("Node removed"),
+  "Node modified": _("Node modified"),
+  "Document modified": _("Document modified"),
+} if is_application else {} -%}
 <div class="changelog_content">
   <div class="sdoc-table_key_value">
     {% with key_value_pair =
-      {"Section":"Compared revisions"}
+      {"Section": _("Compared versions") if is_application else "Compared revisions"}
     %}
       {% include "components/table_key_value/index.jinja" %}
     {% endwith %}
 
     {% with key_value_pair =
         {
-          "Key":"Left",
+          "Key": _("Left") if is_application else "Left",
           "Value": view_object.left_revision,
         }
     %}
       {% include "components/table_key_value/index.jinja" %}
     {% endwith %}
 
-    {% if view_object.left_revision_tags %}
+    {% if view_object.left_revision_tags and not is_application %}
       {% with key_value_pair =
           {
             "Key":"Left tags",
@@ -28,14 +39,14 @@
 
     {% with key_value_pair =
         {
-          "Key":"Right",
+          "Key": _("Right") if is_application else "Right",
           "Value": view_object.right_revision,
         }
     %}
       {% include "components/table_key_value/index.jinja" %}
     {% endwith %}
 
-    {% if view_object.right_revision_tags %}
+    {% if view_object.right_revision_tags and not is_application %}
       {% with key_value_pair =
           {
             "Key":"Right tags",
@@ -47,14 +58,14 @@
     {% endif %}
 
     {% with key_value_pair =
-        {"Section":"Summary of the changes"}
+        {"Section": _("Summary of the changes") if is_application else "Summary of the changes"}
     %}
       {% include "components/table_key_value/index.jinja" %}
     {% endwith %}
 
     {% with key_value_pair =
         {
-          "Key":"Nodes modified",
+          "Key": _("Nodes modified") if is_application else "Nodes modified",
           "Value": view_object.change_container.change_stats.get_total_changes(),
         }
     %}
@@ -65,11 +76,11 @@
     {% if documents_modified > 0 %}
         {% set _documents_modified = documents_modified %}
     {% else %}
-        {% set _documents_modified = "No documents were modified." %}
+        {% set _documents_modified = _("No documents were modified.") if is_application else "No documents were modified." %}
     {% endif %}
     {% with key_value_pair =
         {
-          "Key":"Documents modified",
+          "Key": _("Documents modified") if is_application else "Documents modified",
           "Value": _documents_modified,
         }
     %}
@@ -80,7 +91,7 @@
     {% if documents_included_modified > 0 %}
         {% with key_value_pair =
             {
-              "Key":"DOCUMENT (included) nodes",
+              "Key": _("DOCUMENT (included) nodes") if is_application else "DOCUMENT (included) nodes",
               "Value": documents_included_modified,
             }
         %}
@@ -93,12 +104,12 @@
       {% if requirements_modified is not none %}
         {% set _requirements_modified = requirements_modified~" ("~view_object.change_container.change_stats.get_changes_requirements_stats_string(node_type_)~")" %}
       {% else %}
-        {% set _requirements_modified = "No nodes were modified." %}
+        {% set _requirements_modified = _("No nodes were modified.") if is_application else "No nodes were modified." %}
       {% endif %}
 
       {% with key_value_pair =
           {
-            "Key":node_type_~" nodes",
+            "Key": _("%(node_type)s nodes", node_type=node_type_) if is_application else node_type_~" nodes",
             "Value": _requirements_modified,
           }
       %}
@@ -112,13 +123,13 @@
     <div class="changelog_change">
       <div class="changelog_change_meta">
         <span class="changelog_change_num"># {{ loop.index }}</span>
-        {% set _change_type = change.change_type.value.split(' ') %}
+        {% set _change_type = change.change_type.value.split(' ') %}{% set change_type_text = change_type_texts.get(change.change_type.value, change.change_type.value) %}
         {# <span class="changelog_change_type {{ _change_type[1] }}">{{ _change_type[1] }}</span> #}
-        <span class="changelog_change_type {{ _change_type[1] }}">{{ change.change_type.value }}</span>
+        <span class="changelog_change_type {{ _change_type[1] }}">{{ change_type_text }}</span>
       </div>
       <div class="changelog_change_node">
         {% if change.change_type == "Node added" or change.change_type == "Section added" %}
-          <div class="changelog_node_null">{{ change.change_type.value }}</div>
+          <div class="changelog_node_null">{{ change_type_text }}</div>
         {% elif change.change_type == "Node removed" or change.change_type == "Node modified" %}
           {% with requirement=change.lhs_requirement, side="left", self_stats=view_object.change_container.lhs_stats, other_stats=view_object.change_container.rhs_stats, traceability_index=view_object.change_container.traceability_index_lhs %}
             {% set requirement_change = view_object.change_stats.find_change(requirement) %}
@@ -138,7 +149,7 @@
       </div>
       <div class="changelog_change_node">
         {% if change.change_type == "Node removed" or change.change_type == "Section removed" %}
-          <div class="changelog_node_null">{{ change.change_type.value }}</div>
+          <div class="changelog_node_null">{{ change_type_text }}</div>
         {% elif change.change_type == "Node added" or change.change_type == "Node modified" %}
           {% with requirement=change.rhs_requirement, side="right", self_stats=view_object.change_container.rhs_stats, other_stats=view_object.change_container.lhs_stats, traceability_index=view_object.change_container.traceability_index_rhs %}
             {% set requirement_change = view_object.change_stats.find_change(requirement) %}

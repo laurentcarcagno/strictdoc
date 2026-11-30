@@ -1,6 +1,22 @@
 <sdoc-main-legend
   data-testid="changelog-main-legend"
->
+>{% if desktop_application is defined %}
+    <p>{{ _("A published version is a state of the documents that the team agreed on. Each version has a name, such as A2 or B.") }}</p>
+    <p>{{ _("The current state is the project as you see it now. It includes the changes that you saved and that are not sent yet.") }}</p>
+    <p>{{ _("The version on the left is the starting point, and the one on the right is the end point: the changes go from the left to the right. By default, the page compares the last published version with the current state.") }}</p>
+    <p>{{ _("The comparison matches the items of the two sides like this:") }}</p>
+    <ul>
+      <li>
+        {{ _("First by their machine identifier (MID), which each item keeps when it is edited or moved.") }}
+      </li>
+      <li>
+        {{ _("Then by their UID, when they have no MID.") }}
+      </li>
+      <li>
+        {{ _("An item that has neither is not matched: it appears as removed on the left and as added on the right.") }}
+      </li>
+    </ul>
+{% else %}
     <p>{{ _("The Diff/Changelog feature only works when StrictDoc is run against a directory which is a Git repository.") }}</p>
     <p>{{ _("The left-hand-side (LHS) and the right-hand-side (RHS) revisions must be valid Git revisions.") }}</p>
     <p>{{ _("A valid revision can be a Git branch, a Git commit or a Git tag.") }}</p>
@@ -73,4 +89,4 @@
         {{ _("In cases where document nodes do not have either MID or UID, matching generally isn't performed or is very limited to the most basic cases. Changes to nodes lacking MID/UID are recorded as separate events: \"node removed\" for LHS and \"node added\" for RHS.") }}
       </li>
     </ul>
-</sdoc-main-legend>
+{% endif %}</sdoc-main-legend>

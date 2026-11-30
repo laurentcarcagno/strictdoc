@@ -1,0 +1,922 @@
+"""
+The application compares the published versions of the project, and a
+published version with the current state. Any other value gets a message of
+the user, and the web server keeps its own pages.
+
+@relation(SDOC-SRS-1248, scope=file)
+@relation(SDOC-SRS-1251, scope=file)
+"""
+
+import asyncio
+import os
+import re
+from html.parser import HTMLParser
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+import pytest
+from git import Actor, Repo
+from starlette.testclient import TestClient
+
+from strictdoc.commands.server_config import ServerCommandConfig
+from strictdoc.core.project_config import (
+    ProjectConfig,
+    ProjectConfigLoader,
+    ProjectFeature,
+)
+from strictdoc.features.desktop.git_access import (
+    DesktopGitService,
+    GitAccess,
+)
+from strictdoc.features.desktop.local_server import (
+    create_desktop_project_config,
+    create_project_application,
+)
+from strictdoc.features.desktop.paths import get_project_cache_dir
+from strictdoc.features.desktop.project_comparison import (
+    COMPARISON_FOLDER_NAME,
+    CURRENT_STATE,
+    select_versions,
+)
+from strictdoc.features.desktop.project_gate import (
+    ProjectGate,
+    get_project_gate,
+)
+from strictdoc.features.diff_and_changelog.change_generator import (
+    ChangeGenerator,
+)
+from strictdoc.features.git_config.git_service import Author, GitServiceError
+from strictdoc.features.i18n import i18n
+from strictdoc.server.app import create_app
+
+SEED = Actor("Seed", "seed@example.org")
+AUTHOR = Author("Jeanne Dupont", "jeanne@example.org")
+
+DOCUMENT = (
+    "[DOCUMENT]\n"
+    "MID: 1d6c2b5f8a9e4e1fb7c3a0d4e5f60a11\n"
+    "TITLE: Doc\n"
+    "OPTIONS:\n"
+    "  ENABLE_MID: True\n"
+    "\n"
+    "[REQUIREMENT]\n"
+    "MID: 2e7d3c6a9b0f4f2ac8d4b1e5f6a70b22\n"
+    "UID: REQ-1\n"
+    "STATEMENT: The system shall brake.\n"
+    "\n"
+    "[REQUIREMENT]\n"
+    "MID: 3f8e4d7bac104a3bd9e5c2f6a7b81c33\n"
+    "UID: REQ-2\n"
+    "STATEMENT: The system shall steer.\n"
+)
+
+# The project declares the feature, as a project of the web server may.
+CONFIGURATION = (
+    "from strictdoc.core.project_config import ProjectConfig\n"
+    "def create_config():\n"
+    "    return ProjectConfig(\n"
+    '        project_title="P",\n'
+    '        project_features=["DIFF", "SEARCH"],\n'
+    "    )\n"
+)
+
+# What the user never reads: the tool, and its names for things.
+BANNED_WORDS = re.compile(
+    r"\b(git|gitlab|commit|commits|committed|push|pushed|pull|pulled|branch|"
+    r"merge|merged|rebase|fatal|remote|origin|repository|fetch|tag|tags|sha|"
+    r"head|revision|revisions)\b",
+    re.IGNORECASE,
+)
+
+REFUSED_MESSAGE = "Choose published versions of the project"
+
+
+@pytest.fixture(name="restore_language", autouse=True)
+def fixture_restore_language() -> Any:
+    yield
+    i18n.set_language(i18n.DEFAULT_LANGUAGE)
+
+
+class Project:
+    """
+    A project in a repository: the version A1, the version A2 (a change of
+    REQ-1), then a change of REQ-2 that is not saved in a commit.
+    """
+
+    def __init__(self, folder: Path, repository_folder: Path) -> None:
+        self.folder = folder
+        self.repository_folder = repository_folder
+        self.client: Optional[TestClient] = None
+
+    def get_repository(self) -> Repo:
+        repository = Repo(self.repository_folder)
+        writer = repository.config_writer()
+        writer.set_value("user", "name", "Seed")
+        writer.set_value("user", "email", "seed@example.org")
+        writer.release()
+        return repository
+
+    def edit(self, old: str, new: str) -> None:
+        document = self.folder / "doc.sdoc"
+        document.write_text(
+            document.read_text(encoding="utf-8").replace(old, new),
+            encoding="utf-8",
+        )
+
+    def save(self, message: str) -> None:
+        repository = self.get_repository()
+        repository.git.add("-A")
+        repository.index.commit(message, author=SEED, committer=SEED)
+        repository.close()
+
+    def tag(self, name: str, *, is_annotated: bool = False) -> None:
+        repository = self.get_repository()
+        if is_annotated:
+            repository.create_tag(name, message=f"Version {name}")
+        else:
+            repository.create_tag(name)
+        repository.close()
+
+    def delete_tag(self, name: str) -> None:
+        repository = self.get_repository()
+        repository.delete_tag(repository.tags[name])
+        repository.close()
+
+    def get_commit(self, tag: str) -> str:
+        repository = self.get_repository()
+        commit = str(repository.tags[tag].commit.hexsha)
+        repository.close()
+        return commit
+
+    def get_client(self) -> TestClient:
+        if self.client is None:
+            self.client = _create_client(self.folder)
+        return self.client
+
+    def get_cache_folder(self) -> Path:
+        return get_project_cache_dir(str(self.folder)) / COMPARISON_FOLDER_NAME
+
+
+def _create_client(folder: Path) -> TestClient:
+    config = create_desktop_project_config(input_path=str(folder), port=None)
+    application = create_project_application(
+        config, lambda: AUTHOR, GitAccess()
+    )
+    return TestClient(application)
+
+
+def _create_project(
+    root: Path, *, sub_folder: str = "", with_versions: bool = True
+) -> Project:
+    repository_folder = root / "repository"
+    folder = (
+        repository_folder / sub_folder
+        if sub_folder != ""
+        else (repository_folder)
+    )
+    folder.mkdir(parents=True)
+    (folder / "doc.sdoc").write_text(DOCUMENT, encoding="utf-8")
+    Repo.init(repository_folder, initial_branch="main").close()
+    project = Project(folder, repository_folder)
+    project.save("Seed")
+    if with_versions:
+        project.tag("A1")
+        project.edit("shall brake.", "shall brake hard.")
+        project.save("Brake")
+        project.tag("A2", is_annotated=True)
+        project.edit("shall steer.", "shall steer quickly.")
+    return project
+
+
+class _TextReader(HTMLParser):
+    """The text that a page shows: no script, no style."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.texts: List[str] = []
+        self._ignored = 0
+
+    def handle_starttag(self, tag: str, attrs: Any) -> None:
+        del attrs
+        if tag in ("script", "style"):
+            self._ignored += 1
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in ("script", "style"):
+            self._ignored -= 1
+
+    def handle_data(self, data: str) -> None:
+        if self._ignored == 0 and data.strip() != "":
+            self.texts.append(data.strip())
+
+
+def _read_text(page: str) -> str:
+    reader = _TextReader()
+    reader.feed(page)
+    return " ".join(" ".join(reader.texts).split())
+
+
+def test_001_the_comparison_is_offered_to_a_project_that_does_not_declare_it(
+    tmp_path: Path,
+) -> None:
+    project = _create_project(tmp_path)
+    configuration = project.folder / "strictdoc_config.py"
+    configuration.write_text(
+        CONFIGURATION.replace('"DIFF", ', ""), encoding="utf-8"
+    )
+    before = configuration.read_bytes()
+
+    config = create_desktop_project_config(
+        input_path=str(project.folder), port=None
+    )
+
+    assert ProjectFeature.DIFF in config.project_features
+    assert config.is_activated_diff() is True
+    # The other features stay, and the project file does not change.
+    assert ProjectFeature.SEARCH in config.project_features
+    assert configuration.read_bytes() == before
+    page = TestClient(create_project_application(config)).get("/").text
+    assert 'data-testid="project-tree-link-diff"' in page
+
+
+def test_002_without_a_value_the_last_version_is_compared_with_the_current_state(
+    tmp_path: Path,
+) -> None:
+    project = _create_project(tmp_path)
+    client = project.get_client()
+
+    page = client.get("/diff")
+
+    assert page.status_code == 200
+    # The lists hold the versions, and the right one the current state first.
+    assert re.search(
+        r'<option value="A2" selected>Version A2 \(\d{4}-\d{2}-\d{2}\) - '
+        r"Brake</option>",
+        page.text,
+    )
+    assert re.search(
+        r'<option value="current" selected>Current state</option>', page.text
+    )
+    # The result is asked for at once.
+    assert (
+        '<turbo-frame id="diff_result" src="/diff_result?tab=diff'
+        "&left_revision=A2&right_revision=current"
+    ) in page.text
+    result = client.get(
+        "/diff_result",
+        params={"left_revision": "A2", "right_revision": "current"},
+    )
+    assert result.status_code == 200
+    # The change that is not saved in a commit is in the result.
+    assert "shall steer quickly" in _read_text(result.text)
+    assert result.text.count("modified=") >= 1
+    without_value = client.get("/diff_result")
+    assert without_value.status_code == 200
+    assert "shall steer quickly" in _read_text(without_value.text)
+
+
+def test_003_a_version_is_compared_with_another_version(
+    tmp_path: Path,
+) -> None:
+    project = _create_project(tmp_path)
+    client = project.get_client()
+
+    result = client.get(
+        "/diff_result",
+        params={"left_revision": "A1", "right_revision": "A2"},
+    )
+
+    assert result.status_code == 200
+    text = _read_text(result.text)
+    assert "shall brake hard" in text
+    # What is not saved in a commit is not in a version.
+    assert "quickly" not in text
+
+
+def test_004_a_version_is_compared_with_the_current_state(
+    tmp_path: Path,
+) -> None:
+    project = _create_project(tmp_path)
+    client = project.get_client()
+
+    result = client.get(
+        "/diff_result",
+        params={"left_revision": "A1", "right_revision": "current"},
+    )
+
+    assert result.status_code == 200
+    text = _read_text(result.text)
+    assert "shall brake hard" in text
+    assert "shall steer quickly" in text
+    # The web server writes the current state "HEAD+": it is accepted on the
+    # right, and shown as the current state.
+    alias = client.get(
+        "/diff_result",
+        params={"left_revision": "A2", "right_revision": "HEAD+"},
+    )
+    assert alias.status_code == 200
+    assert "shall steer quickly" in _read_text(alias.text)
+    assert "HEAD" not in alias.text
+
+
+def test_005_the_changelog_names_the_versions_and_shows_no_tag(
+    tmp_path: Path,
+) -> None:
+    project = _create_project(tmp_path)
+    client = project.get_client()
+
+    result = client.get(
+        "/diff_result",
+        params={
+            "left_revision": "A1",
+            "right_revision": "current",
+            "tab": "changelog",
+        },
+    )
+
+    assert result.status_code == 200
+    text = _read_text(result.text)
+    assert "Compared versions" in text
+    assert "Version A1" in text
+    assert "Current state" in text
+    assert "tags" not in text.lower()
+    assert "Summary of the changes" in text
+
+
+def test_006_a_project_without_a_version_invites_to_publish_one(
+    tmp_path: Path,
+) -> None:
+    project = _create_project(tmp_path, with_versions=False)
+    client = project.get_client()
+
+    page = client.get("/diff")
+
+    assert page.status_code == 200
+    assert 'data-testid="diff-screen-notice"' in page.text
+    assert "No version has been published yet" in _read_text(page.text)
+    # There is no result to ask for.
+    assert 'turbo-frame id="diff_result" src' not in page.text
+    result = client.get("/diff_result")
+    assert result.status_code == 200
+    assert "<turbo-frame" in result.text
+    assert "diff_node_fields" not in result.text
+
+
+@pytest.mark.parametrize(
+    "left_revision, right_revision",
+    [
+        ("{commit}", "current"),
+        ("A1", "{commit}"),
+        ("main", "current"),
+        ("A1", "main"),
+        ("HEAD+", "current"),
+        ("HEAD", "HEAD+"),
+        ("Z9", "current"),
+        ("A1", "Z9"),
+        ("current", "A2"),
+        ("A1", ""),
+        ("", "A2"),
+    ],
+)
+def test_007_another_value_gets_a_message_of_the_user(
+    tmp_path: Path, left_revision: str, right_revision: str
+) -> None:
+    project = _create_project(tmp_path)
+    repository = Repo(project.repository_folder)
+    commit = str(repository.head.commit.hexsha)
+    repository.close()
+    client = project.get_client()
+    params = {
+        "left_revision": left_revision.replace("{commit}", commit),
+        "right_revision": right_revision.replace("{commit}", commit),
+    }
+
+    for path_ in ("/diff", "/diff_result"):
+        answer = client.get(path_, params=params)
+
+        assert answer.status_code == 422, (path_, params)
+        text = _read_text(answer.text)
+        assert REFUSED_MESSAGE in text
+        # The value that came is not repeated.
+        for value_ in params.values():
+            if value_ not in ("", "A1", "A2", "current"):
+                assert value_ not in text, (path_, value_)
+                assert f'value="{value_}"' not in answer.text, (path_, value_)
+                assert f"={value_}" not in answer.text, (path_, value_)
+        assert commit not in answer.text
+    # No tree of a version was written for a value that was refused.
+    assert not project.get_cache_folder().exists()
+
+
+def test_008_a_tab_that_does_not_exist_gets_a_message(
+    tmp_path: Path,
+) -> None:
+    project = _create_project(tmp_path)
+    client = project.get_client()
+
+    for path_ in ("/diff", "/diff_result"):
+        answer = client.get(path_, params={"tab": "other"})
+
+        assert answer.status_code == 422
+        assert "This tab does not exist." in answer.text
+
+
+def test_009_a_project_in_a_folder_of_the_repository_is_compared(
+    tmp_path: Path,
+) -> None:
+    project = _create_project(tmp_path, sub_folder="documents/project")
+    client = project.get_client()
+
+    result = client.get(
+        "/diff_result",
+        params={"left_revision": "A1", "right_revision": "current"},
+    )
+
+    assert result.status_code == 200
+    text = _read_text(result.text)
+    assert "shall brake hard" in text
+    assert "shall steer quickly" in text
+    # The tree of the version holds the folder of the project.
+    assert (
+        project.get_cache_folder()
+        / project.get_commit("A1")
+        / "documents"
+        / "project"
+        / "doc.sdoc"
+    ).is_file()
+
+
+def test_010_a_tree_that_was_cut_short_is_written_again(
+    tmp_path: Path,
+) -> None:
+    project = _create_project(tmp_path)
+    tree_folder = project.get_cache_folder() / project.get_commit("A1")
+    cut_folder = tree_folder.with_name(tree_folder.name + ".partial")
+    cut_folder.mkdir(parents=True)
+    (cut_folder / "left-over.txt").write_text("cut", encoding="utf-8")
+    client = project.get_client()
+
+    result = client.get(
+        "/diff_result",
+        params={"left_revision": "A1", "right_revision": "A2"},
+    )
+
+    assert result.status_code == 200
+    assert (tree_folder / "doc.sdoc").is_file()
+    assert not cut_folder.exists()
+    assert not (tree_folder / "left-over.txt").exists()
+    # What is written as a whole is not written again.
+    sentinel = tree_folder / "sentinel.txt"
+    sentinel.write_text("kept", encoding="utf-8")
+    client.get(
+        "/diff_result",
+        params={"left_revision": "A1", "right_revision": "A2"},
+    )
+    assert sentinel.is_file()
+
+
+def test_011_a_version_that_cannot_be_read_gets_a_message(
+    tmp_path: Path,
+) -> None:
+    project = _create_project(tmp_path)
+    project.edit("[REQUIREMENT]", "[NOT_A_NODE]")
+    project.save("Broken")
+    project.tag("A3")
+    # The project itself is readable again.
+    project.edit("[NOT_A_NODE]", "[REQUIREMENT]")
+    project.save("Repaired")
+    client = project.get_client()
+
+    result = client.get(
+        "/diff_result",
+        params={"left_revision": "A3", "right_revision": "A2"},
+    )
+
+    assert result.status_code == 422
+    text = _read_text(result.text)
+    assert "The comparison could not be made" in text
+    assert "Traceback" not in result.text
+    # The same page of the other versions still works.
+    assert (
+        client.get(
+            "/diff_result",
+            params={"left_revision": "A1", "right_revision": "A2"},
+        ).status_code
+        == 200
+    )
+
+
+def test_012_no_page_shows_a_word_of_git_or_the_name_of_the_current_state(
+    tmp_path: Path,
+) -> None:
+    project = _create_project(tmp_path)
+    client = project.get_client()
+    values = {"left_revision": "A1", "right_revision": "current"}
+
+    pages = [
+        client.get("/diff"),
+        client.get("/diff", params={**values, "tab": "changelog"}),
+        client.get("/diff_result", params={**values, "tab": "diff"}),
+        client.get("/diff_result", params={**values, "tab": "changelog"}),
+        client.get("/diff", params={"left_revision": "main"}),
+    ]
+
+    assert [page_.status_code for page_ in pages] == [200, 200, 200, 200, 422]
+    for page_ in pages:
+        text = _read_text(page_.text)
+        assert BANNED_WORDS.search(text) is None, BANNED_WORDS.search(text)
+        assert "HEAD+" not in page_.text
+        assert "HEAD%2B" not in page_.text
+        assert "127.0.0.1:5111" not in page_.text
+
+
+def test_013_the_words_follow_the_language(tmp_path: Path) -> None:
+    project = _create_project(tmp_path)
+    client = project.get_client()
+    i18n.set_language("fr")
+
+    page = client.get("/diff")
+    result = client.get(
+        "/diff_result",
+        params={
+            "left_revision": "A1",
+            "right_revision": "current",
+            "tab": "changelog",
+        },
+    )
+    refused = client.get("/diff", params={"left_revision": "main"})
+
+    assert "Version A2" in page.text
+    assert "État actuel" in page.text
+    assert "Versions comparées" in _read_text(result.text)
+    assert "Résumé des modifications" in _read_text(result.text)
+    assert "Choisissez des versions publiées" in refused.text
+
+
+def test_014_the_web_server_keeps_its_fields_and_its_legend(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("STRICTDOC_AUTH_MODE", raising=False)
+    folder = tmp_path / "web_project"
+    folder.mkdir()
+    (folder / "doc.sdoc").write_text(DOCUMENT, encoding="utf-8")
+    (folder / "strictdoc_config.py").write_text(CONFIGURATION, encoding="utf-8")
+    server_config = ServerCommandConfig(
+        debug=False,
+        command="server",
+        input_path=str(folder),
+        output_path=str(tmp_path / "web_output"),
+        config=None,
+        reload=False,
+        host="127.0.0.1",
+        port=None,
+        watch=False,
+    )
+    config: ProjectConfig = ProjectConfigLoader.load_using_server_config(
+        server_config
+    )
+    client = TestClient(create_app(project_config=config))
+
+    page = client.get("/diff")
+
+    assert page.status_code == 200
+    assert 'type="text"' in page.text
+    assert 'placeholder="Enter the LHS revision here"' in page.text
+    assert "<select" not in page.text
+    assert ">Git branch</div>" in page.text
+    assert "http://127.0.0.1:5111/diff?left_revision=HEAD" in page.text
+
+
+def test_015_the_names_are_checked_against_the_versions() -> None:
+    names = ["B", "A2", "A1"]
+
+    assert select_versions(None, None, names).right_revision == CURRENT_STATE
+    assert select_versions("", "", names).left_revision == "B"
+    assert select_versions("A1", "B", names).error_message is None
+    assert select_versions("A1", CURRENT_STATE, names).error_message is None
+    assert select_versions("A1", "HEAD+", names).right_revision == CURRENT_STATE
+    assert select_versions(CURRENT_STATE, "A1", names).error_message is not None
+    assert select_versions("A1", None, names).error_message is not None
+    # A value that is not a version never stays in the selection.
+    refused = select_versions("deadbeef", "A1", names)
+    assert refused.left_revision == ""
+    assert refused.right_revision == "A1"
+    empty = select_versions(None, None, [])
+    assert empty.notice is not None
+    assert empty.has_results() is False
+    # Without a version, a request with no left side gets the same notice, not
+    # an error: the form of a project with no version sends the right side only.
+    assert select_versions(None, CURRENT_STATE, []).notice is not None
+    assert select_versions("", "HEAD+", []).error_message is None
+    assert select_versions("A1", CURRENT_STATE, []).error_message is not None
+    # Versions that cannot be read are not the absence of a version.
+    unreadable = select_versions(None, None, None)
+    assert unreadable.notice is None
+    assert unreadable.error_message is not None
+    assert unreadable.is_unavailable is True
+    assert unreadable.get_status_code() == 503
+
+
+def test_016_the_files_of_a_version_are_read_without_the_network(
+    tmp_path: Path,
+) -> None:
+    project = _create_project(tmp_path, sub_folder="documents/project")
+    service = DesktopGitService(str(project.repository_folder), GitAccess())
+    cache_folder = project.get_cache_folder()
+    index_before = (project.repository_folder / ".git" / "index").read_bytes()
+
+    first = service.write_version_tree(str(project.folder), "A1", cache_folder)
+
+    folder = cache_folder / project.get_commit("A1")
+    assert first == str(folder / "documents" / "project")
+    text = (folder / "documents" / "project" / "doc.sdoc").read_text(
+        encoding="utf-8"
+    )
+    assert "shall brake." in text
+    assert "hard" not in text
+    # The index and the files of the project are as they were.
+    assert (
+        project.repository_folder / ".git" / "index"
+    ).read_bytes() == index_before
+    assert "shall steer quickly" in (project.folder / "doc.sdoc").read_text(
+        encoding="utf-8"
+    )
+    with pytest.raises(GitServiceError):
+        service.write_version_tree(str(project.folder), "Z9", cache_folder)
+    assert [entry_.name for entry_ in cache_folder.iterdir()] == [folder.name]
+
+
+def test_017_a_tag_that_is_made_again_on_another_commit_has_another_tree(
+    tmp_path: Path,
+) -> None:
+    project = _create_project(tmp_path)
+    client = project.get_client()
+    first_commit = project.get_commit("A1")
+    client.get(
+        "/diff_result",
+        params={"left_revision": "A1", "right_revision": "A2"},
+    )
+    assert (project.get_cache_folder() / first_commit).is_dir()
+    # The tag is deleted, then made again on the commit of the last change.
+    project.save("Steer")
+    project.delete_tag("A1")
+    project.tag("A1")
+    second_commit = project.get_commit("A1")
+    assert second_commit != first_commit
+
+    result = client.get(
+        "/diff_result",
+        params={"left_revision": "A1", "right_revision": "current"},
+    )
+
+    assert result.status_code == 200
+    second_tree = project.get_cache_folder() / second_commit / "doc.sdoc"
+    assert "shall steer quickly" in second_tree.read_text(encoding="utf-8")
+    # The version and the current state are the same now: nothing changed.
+    assert result.text.count("modified=") == 0
+
+
+def test_018_the_attributes_of_the_repository_do_not_change_a_version(
+    tmp_path: Path,
+) -> None:
+    project = _create_project(tmp_path)
+    (project.folder / ".gitattributes").write_text(
+        "doc.sdoc export-ignore\nstamp.txt export-subst\n", encoding="utf-8"
+    )
+    (project.folder / "stamp.txt").write_text("$Format:%H$\n", encoding="utf-8")
+    project.save("Attributes")
+    project.tag("A3")
+    service = DesktopGitService(str(project.repository_folder), GitAccess())
+
+    folder = service.write_version_tree(
+        str(project.folder), "A3", project.get_cache_folder()
+    )
+
+    # The document is in the tree, and the text of the file is not replaced.
+    assert (Path(folder) / "doc.sdoc").is_file()
+    assert (Path(folder) / "stamp.txt").read_text(
+        encoding="utf-8"
+    ) == "$Format:%H$\n"
+    project.edit("shall steer quickly", "shall steer slowly")
+    result = project.get_client().get(
+        "/diff_result",
+        params={"left_revision": "A3", "right_revision": "current"},
+    )
+    assert result.status_code == 200
+    # The document is on the left too: it is modified, not added.
+    assert result.text.count("modified=") >= 1
+
+
+def test_019_a_link_to_the_outside_does_not_stop_the_comparison(
+    tmp_path: Path,
+) -> None:
+    project = _create_project(tmp_path)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "note.txt").write_text("outside", encoding="utf-8")
+    try:
+        os.symlink(outside, project.folder / "shared")
+        os.symlink(outside / "note.txt", project.folder / "note.txt")
+    except OSError:
+        pytest.skip("The system does not allow links.")
+    project.save("Links")
+    project.tag("A3")
+    client = project.get_client()
+
+    version_result = client.get(
+        "/diff_result",
+        params={"left_revision": "A3", "right_revision": "A2"},
+    )
+    current_result = client.get(
+        "/diff_result",
+        params={"left_revision": "A3", "right_revision": "current"},
+    )
+
+    assert version_result.status_code == 200
+    assert current_result.status_code == 200
+    assert (
+        project.get_cache_folder() / project.get_commit("A3") / "shared"
+    ).is_symlink()
+
+
+def test_020_the_gate_is_free_while_the_current_state_is_analysed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project = _create_project(tmp_path)
+    gate = get_project_gate(str(project.repository_folder))
+    seen: Dict[str, Any] = {}
+    original = ChangeGenerator.generate
+
+    def generate(lhs_project_config: Any, rhs_project_config: Any) -> Any:
+        # A save that comes now takes the gate at once.
+        seen["is_free"] = gate.try_acquire()
+        if seen["is_free"]:
+            gate.release()
+        rhs_folder = rhs_project_config.input_paths[0]
+        seen["rhs_folder"] = rhs_folder
+        seen["has_git_folder"] = os.path.exists(
+            os.path.join(rhs_folder, ".git")
+        )
+        seen["text"] = (Path(rhs_folder) / "doc.sdoc").read_text(
+            encoding="utf-8"
+        )
+        return original(lhs_project_config, rhs_project_config)
+
+    monkeypatch.setattr(ChangeGenerator, "generate", staticmethod(generate))
+
+    result = project.get_client().get(
+        "/diff_result",
+        params={"left_revision": "A1", "right_revision": "current"},
+    )
+
+    assert result.status_code == 200
+    assert seen["is_free"] is True
+    # The analysis read a copy that has the changes that are not sent, and
+    # the name of the folder of the project, but not the data of Git.
+    assert seen["rhs_folder"] != str(project.folder)
+    assert Path(seen["rhs_folder"]).name == project.folder.name
+    assert seen["has_git_folder"] is False
+    assert "shall steer quickly" in seen["text"]
+    assert not Path(seen["rhs_folder"]).exists()
+    assert gate.try_acquire() is True
+    gate.release()
+
+
+def test_021_the_copy_of_the_current_state_is_removed_after_a_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project = _create_project(tmp_path)
+    seen: Dict[str, str] = {}
+
+    def generate(lhs_project_config: Any, rhs_project_config: Any) -> Any:
+        del lhs_project_config
+        seen["rhs_folder"] = rhs_project_config.input_paths[0]
+        raise RuntimeError("The analysis failed.")
+
+    monkeypatch.setattr(ChangeGenerator, "generate", staticmethod(generate))
+
+    result = project.get_client().get(
+        "/diff_result",
+        params={"left_revision": "A1", "right_revision": "current"},
+    )
+
+    assert result.status_code == 422
+    assert "The comparison could not be made" in _read_text(result.text)
+    assert seen["rhs_folder"] != str(project.folder)
+    assert not Path(seen["rhs_folder"]).exists()
+    assert project.folder.is_dir()
+
+
+def test_022_the_wait_for_the_gate_looks_at_it_and_blocks_no_thread() -> None:
+    gate = ProjectGate()
+    ticks: List[int] = []
+
+    async def count_ticks() -> None:
+        while True:
+            ticks.append(1)
+            await asyncio.sleep(0.005)
+
+    async def wait_for_the_gate() -> None:
+        assert gate.try_acquire() is True
+        asyncio.get_running_loop().call_later(0.1, gate.release)
+        ticker = asyncio.ensure_future(count_ticks())
+        await gate.acquire_by_polling()
+        ticker.cancel()
+        # The gate is ours now.
+        assert gate.try_acquire() is False
+        gate.release()
+
+    asyncio.run(wait_for_the_gate())
+
+    # The loop went on while the gate was taken by someone else.
+    assert len(ticks) >= 3
+
+
+@pytest.mark.parametrize("fault", ["service_error", "outside", "broken"])
+def test_023_versions_that_cannot_be_read_do_not_invite_to_publish(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fault: str
+) -> None:
+    project = _create_project(tmp_path)
+    if fault == "outside":
+        folder = tmp_path / "loose"
+        folder.mkdir()
+        (folder / "doc.sdoc").write_text(DOCUMENT, encoding="utf-8")
+        client = _create_client(folder)
+    else:
+        client = project.get_client()
+        if fault == "service_error":
+
+            def read_tags(self: Any, path: str) -> Any:
+                del self, path
+                raise GitServiceError("read failed: no answer.")
+
+            monkeypatch.setattr(DesktopGitService, "version_tags_of", read_tags)
+        else:
+            (project.repository_folder / ".git" / "HEAD").unlink()
+
+    page = client.get("/diff")
+    result = client.get("/diff_result")
+
+    for answer_ in (page, result):
+        text = _read_text(answer_.text)
+        assert answer_.status_code == 503
+        assert "The versions of the project cannot be read." in text
+        assert "No version has been published" not in text
+        assert "Traceback" not in answer_.text
+    assert 'turbo-frame id="diff_result" src' not in page.text
+
+
+def test_024_a_project_without_a_version_has_no_button_to_compare(
+    tmp_path: Path,
+) -> None:
+    without_version = _create_project(tmp_path / "none", with_versions=False)
+    with_versions = _create_project(tmp_path / "some")
+
+    page = without_version.get_client().get("/diff")
+    other_page = with_versions.get_client().get("/diff")
+    # The form of the page sends the right side only, as it has no left list.
+    asked = without_version.get_client().get(
+        "/diff", params={"right_revision": "current"}
+    )
+    result = without_version.get_client().get(
+        "/diff_result", params={"right_revision": "current", "tab": "diff"}
+    )
+
+    assert 'data-testid="form-submit-action"' not in page.text
+    assert 'data-testid="form-submit-action"' in other_page.text
+    for answer_ in (asked, result):
+        assert answer_.status_code == 200
+    assert "No version has been published yet" in _read_text(asked.text)
+    assert "diff_node_fields" not in result.text
+
+
+def test_025_the_trees_that_no_version_needs_are_removed(
+    tmp_path: Path,
+) -> None:
+    project = _create_project(tmp_path)
+    client = project.get_client()
+    cache_folder = project.get_cache_folder()
+    first_commit = project.get_commit("A1")
+    second_commit = project.get_commit("A2")
+    client.get(
+        "/diff_result",
+        params={"left_revision": "A1", "right_revision": "A2"},
+    )
+    assert (cache_folder / first_commit).is_dir()
+    # A tag that is deleted, a folder that a stop left, an index that a stop
+    # left, and a name that is not a commit.
+    project.delete_tag("A1")
+    (cache_folder / f"{second_commit}.partial").mkdir()
+    (cache_folder / f"{second_commit}.partial" / "cut.txt").write_text(
+        "cut", encoding="utf-8"
+    )
+    (cache_folder / f"{second_commit}.index").write_bytes(b"cut")
+    (cache_folder / "A9").mkdir()
+
+    result = client.get(
+        "/diff_result",
+        params={"left_revision": "A2", "right_revision": "current"},
+    )
+
+    assert result.status_code == 200
+    assert [entry_.name for entry_ in cache_folder.iterdir()] == [second_commit]

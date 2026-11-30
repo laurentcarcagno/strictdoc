@@ -11,7 +11,36 @@
     method="GET"
   >
 
-        <input
+{% if desktop_application is defined %}
+        {# The application compares the published versions: two lists in
+           place of the two fields of Git revisions. #}
+        <select
+          id="left_revision"
+          name="left_revision"
+          aria-label="{{ _("Left side") }}"
+          data-testid="diff-screen-field-lhs"
+          style="flex: 1; min-width: 0; padding: 6px 10px; font: inherit; color: var(--hem-ink); background-color: var(--hem-white); border: 1px solid var(--hem-border); border-radius: 0;"
+        >
+          {% for choice_ in view_object.left_choices %}
+          <option value="{{ choice_.value }}"{% if choice_.value == view_object.left_revision %} selected{% endif %}>{{ choice_.label }}</option>
+          {% endfor %}
+        </select>
+        {# Without a published version there is nothing to compare. #}
+        {% if view_object.left_choices|length > 0 %}
+        {% include "components/button/diff.jinja" %}
+        {% endif %}
+        <select
+          id="right_revision"
+          name="right_revision"
+          aria-label="{{ _("Right side") }}"
+          data-testid="diff-screen-field-rhs"
+          style="flex: 1; min-width: 0; padding: 6px 10px; font: inherit; color: var(--hem-ink); background-color: var(--hem-white); border: 1px solid var(--hem-border); border-radius: 0;"
+        >
+          {% for choice_ in view_object.right_choices %}
+          <option value="{{ choice_.value }}"{% if choice_.value == view_object.right_revision %} selected{% endif %}>{{ choice_.label }}</option>
+          {% endfor %}
+        </select>
+{% else %}        <input
           type="text"
           {% if view_object.left_revision is not none %}
           {# In a static export, this field is a readonly display (not a
@@ -55,7 +84,7 @@
           disabled
           {% endif %}
         />
-        <input
+{% endif %}        <input
           type="hidden"
           value="{{ view_object.tab }}"
           name="tab"
@@ -65,6 +94,8 @@
 
   {% if view_object.error_message is not none %}
     <div class="sdoc-form-error">{{ view_object.error_message }}</div>
+  {% endif %}{% if desktop_application is defined and view_object.notice is not none %}
+    <sdoc-form-hint data-testid="diff-screen-notice">{{ view_object.notice }}</sdoc-form-hint>
   {% endif %}
 
 </sdoc-form>

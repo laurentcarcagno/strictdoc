@@ -4989,6 +4989,16 @@ B, ...). A version marks the whole project as it is now, and it is a Git tag on
 the server. The application publishes only when you are online, no merge is
 waiting, and nothing waits to be sent.
 
+**Compare versions.** The *Compare versions* button in the bar of the project
+opens the comparison of the published versions. The page compares two versions,
+or one version and the current state, which is the project as you see it now,
+with the changes that you saved and that are not sent yet. By default, the left
+side is the last published version and the right side is the current state, and
+the page shows the result at once. Two lists change either side, and the page
+has two tabs: the differences of each document, and the changelog. The page
+does not take Git revisions. If no version is published yet, it says so and asks
+you to publish one. Any other choice gets a short message.
+
 **Roles.** The role comes from your access level on the project in GitLab.
 Reporter gives reader, Developer gives author, Maintainer and Owner give
 administrator, and a Guest does not see the project. A reader receives the

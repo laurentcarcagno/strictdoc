@@ -163,6 +163,15 @@ class ProjectGate:
         """Take the gate if it is free, and never wait."""
         return self._lock.acquire(blocking=False)
 
+    async def acquire_by_polling(self) -> None:
+        """
+        Take the gate without blocking a thread: look at it every
+        GATE_POLL_SECONDS. A cancellation ends the wait, and the gate is then
+        not taken. Release the gate with release(), in a "finally".
+        """
+        while not self.try_acquire():
+            await anyio.sleep(GATE_POLL_SECONDS)
+
     def release(self) -> None:
         self._lock.release()
 

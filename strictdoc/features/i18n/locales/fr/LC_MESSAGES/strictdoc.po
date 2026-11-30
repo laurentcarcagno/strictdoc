@@ -3853,3 +3853,129 @@ msgstr "Ajouter un serveur"
 #, python-format
 msgid "Version %(version)s"
 msgstr "Version %(version)s"
+
+#: strictdoc/features/desktop/project_comparison.py
+msgid "No version has been published yet. Publish a version, then compare it with the current state."
+msgstr "Aucune version n'a encore été publiée. Publiez une version, puis comparez-la à l'état actuel."
+
+#: strictdoc/features/desktop/project_comparison.py
+msgid "Choose published versions of the project: a version on the left, and a version or the current state on the right."
+msgstr "Choisissez des versions publiées du projet : une version à gauche, et une version ou l'état actuel à droite."
+
+#: strictdoc/features/desktop/project_comparison.py
+msgid "The comparison could not be made: a document of one of the two sides cannot be read."
+msgstr "La comparaison n'a pas pu être faite : un document de l'un des deux côtés ne peut pas être lu."
+
+#: strictdoc/features/desktop/project_comparison.py
+#, python-format
+msgid "The files of version %(version)s cannot be read."
+msgstr "Les fichiers de la version %(version)s ne peuvent pas être lus."
+
+#: strictdoc/features/desktop/project_comparison.py
+msgid "The files of the current state cannot be read."
+msgstr "Les fichiers de l'état actuel ne peuvent pas être lus."
+
+#: strictdoc/features/desktop/project_comparison.py
+msgid "The versions of the project cannot be read."
+msgstr "Les versions du projet ne peuvent pas être lues."
+
+#: strictdoc/features/desktop/project_comparison.py
+msgid "Current state"
+msgstr "État actuel"
+
+#: strictdoc/features/desktop/project_comparison.py
+msgid "This tab does not exist."
+msgstr "Cet onglet n'existe pas."
+
+#: strictdoc/features/diff_and_changelog/templates/features/diff_and_changelog/form.jinja
+msgid "Left side"
+msgstr "Côté gauche"
+
+#: strictdoc/features/diff_and_changelog/templates/features/diff_and_changelog/form.jinja
+msgid "Right side"
+msgstr "Côté droit"
+
+#: strictdoc/features/diff_and_changelog/templates/features/diff_and_changelog/legend.jinja
+msgid "A published version is a state of the documents that the team agreed on. Each version has a name, such as A2 or B."
+msgstr "Une version publiée est un état des documents sur lequel l'équipe s'est accordée. Chaque version a un nom, par exemple A2 ou B."
+
+#: strictdoc/features/diff_and_changelog/templates/features/diff_and_changelog/legend.jinja
+msgid "The current state is the project as you see it now. It includes the changes that you saved and that are not sent yet."
+msgstr "L'état actuel est le projet tel que vous le voyez maintenant. Il comprend les modifications que vous avez enregistrées et qui ne sont pas encore envoyées."
+
+#: strictdoc/features/diff_and_changelog/templates/features/diff_and_changelog/legend.jinja
+msgid "The version on the left is the starting point, and the one on the right is the end point: the changes go from the left to the right. By default, the page compares the last published version with the current state."
+msgstr "La version de gauche est le point de départ et celle de droite le point d'arrivée : les modifications vont de la gauche vers la droite. Par défaut, la page compare la dernière version publiée à l'état actuel."
+
+#: strictdoc/features/diff_and_changelog/templates/features/diff_and_changelog/legend.jinja
+msgid "The comparison matches the items of the two sides like this:"
+msgstr "La comparaison rapproche les éléments des deux côtés ainsi :"
+
+#: strictdoc/features/diff_and_changelog/templates/features/diff_and_changelog/legend.jinja
+msgid "First by their machine identifier (MID), which each item keeps when it is edited or moved."
+msgstr "D'abord par leur identifiant machine (MID), que chaque élément garde quand il est modifié ou déplacé."
+
+#: strictdoc/features/diff_and_changelog/templates/features/diff_and_changelog/legend.jinja
+msgid "Then by their UID, when they have no MID."
+msgstr "Ensuite par leur UID, quand ils n'ont pas de MID."
+
+#: strictdoc/features/diff_and_changelog/templates/features/diff_and_changelog/legend.jinja
+msgid "An item that has neither is not matched: it appears as removed on the left and as added on the right."
+msgstr "Un élément qui n'a ni l'un ni l'autre n'est pas rapproché : il apparaît comme supprimé à gauche et comme ajouté à droite."
+
+#: strictdoc/features/diff_and_changelog/templates/features/diff_and_changelog/changelog_content.jinja
+msgid "Node added"
+msgstr "Élément ajouté"
+
+#: strictdoc/features/diff_and_changelog/templates/features/diff_and_changelog/changelog_content.jinja
+msgid "Node removed"
+msgstr "Élément supprimé"
+
+#: strictdoc/features/diff_and_changelog/templates/features/diff_and_changelog/changelog_content.jinja
+msgid "Node modified"
+msgstr "Élément modifié"
+
+#: strictdoc/features/diff_and_changelog/templates/features/diff_and_changelog/changelog_content.jinja
+msgid "Document modified"
+msgstr "Document modifié"
+
+#: strictdoc/features/diff_and_changelog/templates/features/diff_and_changelog/changelog_content.jinja
+msgid "Compared versions"
+msgstr "Versions comparées"
+
+#: strictdoc/features/diff_and_changelog/templates/features/diff_and_changelog/changelog_content.jinja
+msgid "Left"
+msgstr "Gauche"
+
+#: strictdoc/features/diff_and_changelog/templates/features/diff_and_changelog/changelog_content.jinja
+msgid "Right"
+msgstr "Droite"
+
+#: strictdoc/features/diff_and_changelog/templates/features/diff_and_changelog/changelog_content.jinja
+msgid "Summary of the changes"
+msgstr "Résumé des modifications"
+
+#: strictdoc/features/diff_and_changelog/templates/features/diff_and_changelog/changelog_content.jinja
+msgid "Nodes modified"
+msgstr "Éléments modifiés"
+
+#: strictdoc/features/diff_and_changelog/templates/features/diff_and_changelog/changelog_content.jinja
+msgid "No documents were modified."
+msgstr "Aucun document n'a été modifié."
+
+#: strictdoc/features/diff_and_changelog/templates/features/diff_and_changelog/changelog_content.jinja
+msgid "Documents modified"
+msgstr "Documents modifiés"
+
+#: strictdoc/features/diff_and_changelog/templates/features/diff_and_changelog/changelog_content.jinja
+msgid "DOCUMENT (included) nodes"
+msgstr "Éléments DOCUMENT (inclus)"
+
+#: strictdoc/features/diff_and_changelog/templates/features/diff_and_changelog/changelog_content.jinja
+msgid "No nodes were modified."
+msgstr "Aucun élément n'a été modifié."
+
+#: strictdoc/features/diff_and_changelog/templates/features/diff_and_changelog/changelog_content.jinja
+#, python-format
+msgid "%(node_type)s nodes"
+msgstr "Éléments %(node_type)s"

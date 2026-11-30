@@ -17,6 +17,7 @@ The web server of a project for the desktop application.
 @relation(SDOC-SRS-1246, scope=file)
 @relation(SDOC-SRS-1247, scope=file)
 @relation(SDOC-SRS-1250, scope=file)
+@relation(SDOC-SRS-1251, scope=file)
 @relation(SDOC-SRS-1252, scope=file)
 @relation(SDOC-SRS-1258, scope=file)
 """
@@ -35,9 +36,6 @@ import uvicorn
 from jinja2 import ChoiceLoader, FileSystemLoader
 from starlette.applications import Starlette
 from starlette.middleware import Middleware
-from starlette.requests import Request
-from starlette.responses import PlainTextResponse, Response
-from starlette.routing import Route
 
 import strictdoc.server.app as server_app
 from strictdoc import __version__
@@ -67,6 +65,9 @@ from strictdoc.features.desktop.paths import (
 from strictdoc.features.desktop.permissions import (
     get_resolve_role,
     get_route_role_overrides,
+)
+from strictdoc.features.desktop.project_comparison import (
+    create_comparison_routes,
 )
 from strictdoc.features.desktop.project_gate import (
     ProjectGate,
@@ -117,9 +118,6 @@ RESOLVE_ROLE_GLOBAL = "desktop_resolve_role"
 
 # The host cannot be set: only the program on this computer reaches the server.
 LOCAL_SERVER_HOST = "127.0.0.1"
-
-# The pages of the comparison of Git revisions, which the application hides.
-COMPARISON_PATHS = ("/diff", "/diff_result")
 
 _POLL_INTERVAL_SECONDS = 0.05
 
@@ -433,7 +431,10 @@ def create_project_application(
         git_access if git_access is not None else GitAccess(),
         send_queue,
     )
-    give_no_comparison(application)
+    give_comparison(
+        application,
+        git_access if git_access is not None else GitAccess(),
+    )
     return application
 
 
@@ -629,24 +630,25 @@ def give_synchronization(
             middleware_.kwargs["role_overrides"] = get_route_role_overrides()
 
 
-def give_no_comparison(application: Starlette) -> None:
+def give_comparison(application: Starlette, git_access: GitAccess) -> None:
     """
-    The comparison of Git revisions (the pages "/diff" and "/diff_result") is
-    not offered: the web server answers these paths with its own message when
-    the feature is off, and the application answers "not found", as for a page
-    that does not exist. The routes come first.
+    Put in the application the comparison of the published versions: its
+    routes "/diff" and "/diff_result" take the place of the ones of the web
+    server (the same paths, the same parameters), which compare Git revisions.
+    Every role that reads the project compares. The routes come first.
 
     @relation(SDOC-SRS-1248, scope=function)
+    @relation(SDOC-SRS-1251, scope=function)
     """
-
-    def answer_not_found(request: Request) -> Response:
-        del request
-        return PlainTextResponse("Not Found", status_code=404)
-
-    application.router.routes[0:0] = [
-        Route(path_, answer_not_found, methods=["GET", "HEAD"])
-        for path_ in COMPARISON_PATHS
-    ]
+    context = application.state.project_context
+    routes = application.router.routes
+    known = len(routes)
+    application.include_router(
+        create_comparison_routes(context.project_config, context, git_access)
+    )
+    added = routes[known:]
+    del routes[known:]
+    routes[0:0] = added
 
 
 def give_author_provider(
@@ -712,7 +714,7 @@ def create_desktop_project_config(
     )
     use_bundled_pdf_tools(project_config)
     enable_git(project_config)
-    disable_comparison(project_config)
+    enable_comparison(project_config)
     if ai_runtime is not None:
         # The assistant of the project is the one of the AI servers of the user.
         ai_runtime.attach(project_config)
@@ -733,19 +735,16 @@ def use_bundled_pdf_tools(project_config: ProjectConfig) -> None:
         project_config.chromedriver = str(tools.chromedriver)
 
 
-def disable_comparison(project_config: ProjectConfig) -> None:
+def enable_comparison(project_config: ProjectConfig) -> None:
     """
-    Turn the feature DIFF off, even when the project declares it: the
-    application does not offer the comparison of Git revisions (see
-    give_no_comparison). The project file is not changed.
+    Turn the feature DIFF on, even when the project does not declare it: the
+    application always offers the comparison of the published versions (see
+    give_comparison). The project file is not changed.
 
-    @relation(SDOC-SRS-1248, scope=function)
+    @relation(SDOC-SRS-1251, scope=function)
     """
-    project_config.project_features = [
-        feature_
-        for feature_ in project_config.project_features
-        if feature_ != ProjectFeature.DIFF
-    ]
+    if ProjectFeature.DIFF not in project_config.project_features:
+        project_config.project_features.append(ProjectFeature.DIFF)
 
 
 def enable_git(project_config: ProjectConfig) -> None:

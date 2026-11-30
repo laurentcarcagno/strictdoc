@@ -1023,11 +1023,12 @@ local version and the other version is not lost.
 
 **Statement**: StrictDoc shall not show Git vocabulary, such as commit, push, pull, branch or
 rebase, nor the name GitLab, in the interface of the desktop application, and
-shall not offer the comparison of Git revisions (DIFF).
+shall offer only the comparison of the published versions (SDOC-SRS-1251),
+without any Git revision.
 
 **Rationale**: The users of the application are authors, not developers. The labels use the
-vocabulary of their work. A comparison of revisions shows Git concepts that
-they do not need.
+vocabulary of their work. The comparison they need is between the versions
+that they published, not between Git revisions.
 
 ### Publication of a version
 
@@ -1054,6 +1055,25 @@ without sending anything, and shall keep the rules of the web server unchanged.
 
 **Rationale**: An author must not stay blocked by a conflict on a document that the author
 edits. A reader only follows the work of the others.
+
+### Comparison of the published versions
+
+**MID**: 00b83db096a84cee9e7aa7b11259e5d0 \
+**UID**: SDOC-SRS-1251 \
+**Status**: Active
+
+**Statement**: StrictDoc shall provide, in the desktop application, a comparison page that
+compares two published versions, or a published version and the current state
+of the project, which includes the changes not yet sent. By default, the page
+shows the last published version on the left and the current state on the
+right. When the project has no published version, the page says so and invites
+the user to publish one. Any other value passed in the address receives a
+message in the vocabulary of the users. The web server and the static export
+shall stay unchanged.
+
+**Rationale**: An author wants to see what changed since the last published version, including
+the work in progress. The page must not expose Git revisions, so it accepts
+only the versions that the user knows.
 
 ### Settings screen
 
