@@ -45,7 +45,7 @@
           modified="{{ side }}"
         {% endif %}
       >
-        {%- with badge_text = "relation" -%}
+        {%- with badge_text = _("relation") if desktop_application is defined else "relation" -%}
           {%- include "components/badge/index.jinja" -%}
         {%- endwith -%}
         <div class="sdoc_pre_content">
@@ -68,7 +68,7 @@
 modified="{{ side }}"
         {% endif %}
 >
-        {%- with badge_text = "child-relation" -%}
+        {%- with badge_text = _("child-relation") if desktop_application is defined else "child-relation" -%}
           {%- include "components/badge/index.jinja" -%}
         {%- endwith -%}
         <div class="sdoc_pre_content">

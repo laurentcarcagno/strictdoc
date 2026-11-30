@@ -102,7 +102,22 @@
     {% for node_type_ in view_object.get_node_types() %}
       {% set requirements_modified = view_object.change_container.change_stats.get_changes_requirements_changed(node_type_) %}
       {% if requirements_modified is not none %}
-        {% set _requirements_modified = requirements_modified~" ("~view_object.change_container.change_stats.get_changes_requirements_stats_string(node_type_)~")" %}
+        {% if is_application %}
+          {% set counters_ = view_object.change_container.change_stats.get_changes_requirements_counters(node_type_) %}
+          {% set counter_texts_ = [] %}
+          {% if counters_[0] is not none %}
+            {% set unused_ = counter_texts_.append(_("%(count)s removed", count=counters_[0])) %}
+          {% endif %}
+          {% if counters_[1] is not none %}
+            {% set unused_ = counter_texts_.append(_("%(count)s modified", count=counters_[1])) %}
+          {% endif %}
+          {% if counters_[2] is not none %}
+            {% set unused_ = counter_texts_.append(_("%(count)s added", count=counters_[2])) %}
+          {% endif %}
+          {% set _requirements_modified = requirements_modified~" ("~counter_texts_|join(", ")~")" %}
+        {% else %}
+          {% set _requirements_modified = requirements_modified~" ("~view_object.change_container.change_stats.get_changes_requirements_stats_string(node_type_)~")" %}
+        {% endif %}
       {% else %}
         {% set _requirements_modified = _("No nodes were modified.") if is_application else "No nodes were modified." %}
       {% endif %}

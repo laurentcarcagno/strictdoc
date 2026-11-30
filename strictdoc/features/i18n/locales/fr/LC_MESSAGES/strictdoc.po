@@ -3979,3 +3979,26 @@ msgstr "Aucun élément n'a été modifié."
 #, python-format
 msgid "%(node_type)s nodes"
 msgstr "Éléments %(node_type)s"
+
+#: strictdoc/features/diff_and_changelog/templates/features/diff_and_changelog/changelog_content.jinja
+#, python-format
+msgid "%(count)s removed"
+msgstr "%(count)s supprimé(s)"
+
+#: strictdoc/features/diff_and_changelog/templates/features/diff_and_changelog/changelog_content.jinja
+#, python-format
+msgid "%(count)s modified"
+msgstr "%(count)s modifié(s)"
+
+#: strictdoc/features/diff_and_changelog/templates/features/diff_and_changelog/changelog_content.jinja
+#, python-format
+msgid "%(count)s added"
+msgstr "%(count)s ajouté(s)"
+
+#: strictdoc/features/diff_and_changelog/templates/features/diff_and_changelog/fields/requirement_fields.jinja
+msgid "relation"
+msgstr "lien"
+
+#: strictdoc/features/diff_and_changelog/templates/features/diff_and_changelog/fields/requirement_fields.jinja
+msgid "child-relation"
+msgstr "lien enfant"

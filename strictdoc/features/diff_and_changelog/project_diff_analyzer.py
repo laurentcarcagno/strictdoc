@@ -206,6 +206,24 @@ class ChangeStats:
         )
         return this_node_type_changes_bucket
 
+    def get_changes_requirements_counters(
+        self, node_type: str
+    ) -> Tuple[Optional[int], Optional[int], Optional[int]]:
+        """
+        Return the counters of a node type: removed, modified, added.
+
+        A counter that has no change is None. The caller writes the words,
+        so that each application can translate them.
+        """
+        node_type_counter = self._node_counter.get(node_type)
+        if node_type_counter is None:
+            return None, None, None
+        return (
+            node_type_counter.get(ChangeType.REQUIREMENT_REMOVED),
+            node_type_counter.get(ChangeType.REQUIREMENT_MODIFIED),
+            node_type_counter.get(ChangeType.REQUIREMENT_ADDED),
+        )
+
     def get_changes_requirements_stats_string(self, node_type: str) -> str:
         """
         Example: 2 removed, 1 modified, 2 added.

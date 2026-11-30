@@ -188,6 +188,28 @@ def _create_project(
     return project
 
 
+def _create_project_with_all_changes(root: Path) -> Project:
+    """
+    The current state, against the version A1: REQ-1 changed, REQ-2 removed,
+    and REQ-3 added with a relation to REQ-1.
+    """
+    project = _create_project(root)
+    document = project.folder / "doc.sdoc"
+    text = document.read_text(encoding="utf-8")
+    start = text.index("[REQUIREMENT]\nMID: 3f8e4d7b")
+    document.write_text(
+        text[:start] + "[REQUIREMENT]\n"
+        "MID: 4a9f5e8cbd214b4ce0f6d3a7b8c92d44\n"
+        "UID: REQ-3\n"
+        "STATEMENT: The system shall stop.\n"
+        "RELATIONS:\n"
+        "- TYPE: Parent\n"
+        "  VALUE: REQ-1\n",
+        encoding="utf-8",
+    )
+    return project
+
+
 class _TextReader(HTMLParser):
     """The text that a page shows: no script, no style."""
 
@@ -585,6 +607,73 @@ def test_014_the_web_server_keeps_its_fields_and_its_legend(
     assert "<select" not in page.text
     assert ">Git branch</div>" in page.text
     assert "http://127.0.0.1:5111/diff?left_revision=HEAD" in page.text
+
+
+def test_026_the_words_of_the_changes_and_the_relations_follow_the_language(
+    tmp_path: Path,
+) -> None:
+    project = _create_project_with_all_changes(tmp_path)
+    client = project.get_client()
+    parameters = {
+        "left_revision": "A1",
+        "right_revision": "current",
+    }
+    i18n.set_language("fr")
+
+    changelog = client.get(
+        "/diff_result", params={**parameters, "tab": "changelog"}
+    )
+    page = client.get("/diff_result", params=parameters)
+
+    text = _read_text(changelog.text)
+    assert "(1 supprimé(s), 1 modifié(s), 1 ajouté(s))" in text
+    assert "removed" not in text
+    assert "modified)" not in text
+    assert 'text="lien"' in page.text
+    assert 'text="lien enfant"' in page.text
+    assert 'text="relation"' not in page.text
+    assert 'text="child-relation"' not in page.text
+
+
+def test_027_the_words_of_the_changes_and_the_relations_stay_in_english(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("STRICTDOC_AUTH_MODE", raising=False)
+    project = _create_project_with_all_changes(tmp_path)
+    # The web server reads the revisions in the current folder.
+    monkeypatch.chdir(project.repository_folder)
+    (project.folder / "strictdoc_config.py").write_text(
+        CONFIGURATION, encoding="utf-8"
+    )
+    server_config = ServerCommandConfig(
+        debug=False,
+        command="server",
+        input_path=str(project.folder),
+        output_path=str(tmp_path / "web_output"),
+        config=None,
+        reload=False,
+        host="127.0.0.1",
+        port=None,
+        watch=False,
+    )
+    config: ProjectConfig = ProjectConfigLoader.load_using_server_config(
+        server_config
+    )
+    client = TestClient(create_app(project_config=config))
+    parameters = {"left_revision": "A1", "right_revision": "HEAD+"}
+    i18n.set_language("fr")
+
+    changelog = client.get(
+        "/diff_result", params={**parameters, "tab": "changelog"}
+    )
+    page = client.get("/diff_result", params=parameters)
+
+    assert changelog.status_code == 200
+    assert page.status_code == 200
+    assert "(1 removed, 1 modified, 1 added)" in _read_text(changelog.text)
+    assert 'text="relation"' in page.text
+    assert 'text="child-relation"' in page.text
+    assert 'text="lien' not in page.text
 
 
 def test_015_the_names_are_checked_against_the_versions() -> None:
