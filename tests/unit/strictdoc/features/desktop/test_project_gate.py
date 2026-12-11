@@ -96,6 +96,13 @@ def _create_application(
         (root / "new.sdoc").write_text("[DOCUMENT]\nTITLE: New\n")
         return PlainTextResponse("written")
 
+    def write_bytecode(_: Request) -> Response:
+        bytecode = root / "__pycache__" / "strictdoc_config.cpython-310.pyc"
+        bytecode.parent.mkdir(parents=True, exist_ok=True)
+        bytecode.write_bytes(b"bytecode")
+        (root / "new.sdoc").write_text("[DOCUMENT]\nTITLE: New\n")
+        return PlainTextResponse("written")
+
     def upload(_: Request) -> Response:
         asset = root / "_assets" / "a.png"
         asset.parent.mkdir(parents=True, exist_ok=True)
@@ -118,6 +125,7 @@ def _create_application(
             Route("/fail", fail, methods=["POST"]),
             Route("/refuse", refuse, methods=["POST"]),
             Route("/ignored", write_ignored, methods=["POST"]),
+            Route("/bytecode", write_bytecode, methods=["POST"]),
             Route("/upload", upload, methods=["POST"]),
             Route("/delete-and-upload", delete_and_upload, methods=["POST"]),
             Route("/nothing", nothing, methods=["POST"]),
@@ -971,3 +979,14 @@ def test_029_a_reader_of_the_application_commits_nothing(
     # The tree was changed by a request that succeeded, for a reader and for
     # an administrator: neither commits it, the route is not one of an author.
     assert results == {"reader": head, "administrator": head}
+
+
+def test_030_the_bytecode_of_python_stays_out(setup: Setup) -> None:
+    setup.client.post("/bytecode")
+
+    assert setup.get_count() == 2
+    names = _git(setup.root, "show", "--name-only", "--format=", "HEAD")
+    assert names == "new.sdoc"
+    assert _git(setup.root, "status", "--porcelain") == "?? __pycache__/"
+    bytecode = setup.root / "__pycache__" / "strictdoc_config.cpython-310.pyc"
+    assert bytecode.exists()

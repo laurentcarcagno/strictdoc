@@ -26,6 +26,9 @@ What it never does:
   combined by nodes: the local file stays, the one of the colleague is saved
   next to it, on this computer only (outside of any commit), and the user is
   told. Nothing is lost and nothing waits;
+- the bytecode of Python ("__pycache__") never stops an update: it is in no
+  commit, and the local file gives way to the one of the repository, which
+  Python writes again when it needs it;
 - a user who may not decide (a reader) never gets a window: when his own
   comments overlap with a change of a colleague on the same node, the merge is
   abandoned, the update waits for one of the two sides to move, and the user
@@ -615,6 +618,7 @@ def _apply_synchronization(
         raise UpdateDeferredError("The update waits for the end of the typing.")
     head_before = heads[0]
     runtime.blocked_heads = None
+    service.prepare_bytecode_for_update(folder)
     if ahead == 0:
         # The watcher is told before Git writes the files: it looks at a
         # change 0.3 seconds after it, and a slow Git must not be seen first.

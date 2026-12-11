@@ -1,16 +1,10 @@
 import os
-import platform
-
-from selenium.webdriver.common.action_chains import ActionChains
-from selenium.webdriver.common.keys import Keys
 
 from tests.end2end.e2e_case import E2ECase
 from tests.end2end.exporter import SDocTestHTMLExporter
 from tests.end2end.helpers.screens.document.screen_document import (
     Screen_Document,
 )
-
-MODIFIER_KEY = Keys.COMMAND if platform.system() == "Darwin" else Keys.CONTROL
 
 path_to_this_test_file_folder = os.path.dirname(os.path.abspath(__file__))
 
@@ -44,27 +38,8 @@ class Test(E2ECase):
                 f'//div[@class="copy_stable_link-button" and @data-path="../../#{target}"]'
             )
 
-            # focus on the input field
-            screen_document.test_case.click_xpath(
-                '//input[@id="copy_stable_link_form_field"]'
-            )
-
-            # Send Ctrl+V to paste clipboard content into input field
-            actions = ActionChains(screen_document.test_case.driver)
-            actions.key_down(MODIFIER_KEY).send_keys("v").key_up(
-                MODIFIER_KEY
-            ).perform()
-
-            # read the content of the input field
-            input_field = screen_document.test_case.find_element(
-                '//input[@id="copy_stable_link_form_field"]'
-            )
-
-            # Get the text from the input field
-            value = input_field.get_attribute("value")
-
-            # check if stable link is as expected
+            # the stable link is read from the clipboard
             assert (
-                value
+                self.paste_text()
                 == exporter.get_output_path_as_uri() + "index.html?a=" + target
             )

@@ -101,11 +101,17 @@ NETWORK_TIMEOUT_SECONDS = 30.0
 # The transports of Git that the application runs.
 ALLOWED_PROTOCOLS = "https:http:file"
 
-# The lines of ".git/info/exclude" that this application writes are in one
-# block between these two lines. The rest of the file is the user's.
+# Where Python writes the bytecode of "strictdoc_config.py", for example.
+_BYTECODE_FOLDER_NAME = "__pycache__"
+
+# The lines of ".git/info/exclude" that this application writes are in blocks
+# of its own, each between two marks. The rest of the file is the user's.
 EXCLUDE_BLOCK_BEGIN = "# BEGIN StrictDoc copies of colleagues (do not edit)"
 EXCLUDE_BLOCK_END = "# END StrictDoc copies of colleagues"
-
+# The block that hides the bytecode of Python, apart from the one of the copies.
+BYTECODE_BLOCK_BEGIN = "# BEGIN StrictDoc bytecode of Python (do not edit)"
+BYTECODE_BLOCK_END = "# END StrictDoc bytecode of Python"
+BYTECODE_EXCLUDE_PATTERN = f"{_BYTECODE_FOLDER_NAME}/"
 # A tree of a version is written in a folder of this name first, then renamed:
 # a folder of the version that exists is a complete one.
 _PARTIAL_SUFFIX = ".partial"
@@ -848,6 +854,64 @@ class DesktopGitService(GitService):
             raise GitServiceError(f"exclude failed: {error}") from error
         return forgotten
 
+    def prepare_bytecode_for_update(self, path: str) -> List[str]:
+        """
+        Clear the way of a fast-forward or a merge from the bytecode of Python.
+        Python writes the files of a "__pycache__" folder when it loads
+        "strictdoc_config.py", and an older version of the application
+        sometimes committed them. Git refuses to overwrite an untracked file
+        or a modified one, so one such file would stop every update.
+
+        The line "__pycache__/" goes to ".git/info/exclude", in a block of its
+        own (written once): Git then overwrites an untracked file. The tracked
+        files of a "__pycache__" folder that are modified or deleted in the
+        working copy go back to the state of HEAD, and nothing else does.
+        The bytecode is not a change of the user, and Python writes it again
+        at the next load, so nothing is lost. It returns the paths, relative
+        to the project, that went back to HEAD.
+
+        Call it with the gate of the project held.
+        """
+        root = self.repository_root(path)
+        repo = self._repo(root)
+        try:
+            exclude_path = self._get_exclude_path(repo, root)
+            lines = _read_exclude_lines(exclude_path)
+            if BYTECODE_BLOCK_BEGIN not in lines:
+                _write_exclude_lines(
+                    exclude_path,
+                    [
+                        *lines,
+                        BYTECODE_BLOCK_BEGIN,
+                        BYTECODE_EXCLUDE_PATTERN,
+                        BYTECODE_BLOCK_END,
+                    ],
+                )
+            listing = str(
+                repo.git.status(
+                    "--porcelain=v1",
+                    "-z",
+                    "--untracked-files=no",
+                    "--no-renames",
+                )
+            )
+            relatives: List[str] = []
+            for entry_ in listing.split("\0"):
+                if len(entry_) < 4:
+                    continue
+                status, relative = entry_[:2], entry_[3:]
+                if (
+                    _BYTECODE_FOLDER_NAME in relative.split("/")
+                    and status[0] == " "
+                    and status[1] in ("M", "D")
+                ):
+                    relatives.append(relative)
+            if len(relatives) > 0:
+                repo.git.checkout("HEAD", "--", *relatives)
+        except (GitCommandError, OSError) as error:
+            raise GitServiceError(f"bytecode failed: {error}") from error
+        return relatives
+
     @staticmethod
     def _read_stage(repo: "Repo", stage: int, relative: str) -> Optional[bytes]:
         try:
@@ -863,7 +927,11 @@ class DesktopGitService(GitService):
         The files that differ from the last commit, as absolute paths: the
         modified, the deleted and the new ones that ".gitignore" does not
         ignore. A submodule is not in the list, nor is a file that waits for a
-        merge to be finished.
+        merge to be finished, nor a file of a "__pycache__" folder: Python
+        writes those when it loads the configuration of the project, and they
+        are not changes of the user. That holds for a "__pycache__" file that
+        is already tracked and that Python rewrote: the exclusion does not
+        hide a tracked file.
         """
         root = self.repository_root(path)
         repo = self._repo(root)
@@ -884,6 +952,8 @@ class DesktopGitService(GitService):
                 continue
             status, relative = entry_[:2], entry_[3:]
             if "U" in status or status in ("AA", "DD"):
+                continue
+            if _BYTECODE_FOLDER_NAME in relative.split("/"):
                 continue
             absolute = os.path.join(root, relative)
             if os.path.isdir(os.path.join(absolute, ".git")) or os.path.isfile(
@@ -929,6 +999,7 @@ class DesktopGitService(GitService):
                         )
                     if behind > 0:
                         with get_project_gate(root).hold():
+                            self.prepare_bytecode_for_update(root)
                             repo.git.merge("--ff-only", remote_branch)
                 repo.git.push(REMOTE, branch)
                 if tag is not None:

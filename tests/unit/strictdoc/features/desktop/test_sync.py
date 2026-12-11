@@ -13,7 +13,7 @@ import os
 import re
 import time
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterator, List, Optional
+from typing import Any, Callable, Dict, Iterator, List, Optional, Set
 
 import pytest
 from git import Actor, GitCommandError, Repo
@@ -25,6 +25,9 @@ from starlette.testclient import TestClient
 
 from strictdoc.features.desktop import workspace
 from strictdoc.features.desktop.git_access import (
+    BYTECODE_BLOCK_BEGIN,
+    BYTECODE_BLOCK_END,
+    BYTECODE_EXCLUDE_PATTERN,
     EXCLUDE_BLOCK_BEGIN,
     EXCLUDE_BLOCK_END,
     DesktopGitService,
@@ -1291,7 +1294,9 @@ def _get_exclude_lines(project: Project) -> List[str]:
     return [
         line_
         for line_ in path.read_text(encoding="utf-8").split("\n")
-        if line_ != "" and not line_.startswith("#")
+        if line_ != ""
+        and not line_.startswith("#")
+        and line_ != BYTECODE_EXCLUDE_PATTERN
     ]
 
 
@@ -1562,3 +1567,201 @@ def test_050_the_notice_says_how_to_share_the_copy(project: Project) -> None:
 
     assert "on this computer only" in text
     assert "rename the file" in text
+
+
+# The bytecode of Python never stops an update.
+
+BYTECODE = "__pycache__/strictdoc_config.cpython-310.pyc"
+
+
+def _use_file_address(project: Project) -> None:
+    """The project reaches its bare repository by a "file://" address."""
+    repo = Repo(project.folder)
+    try:
+        repo.git.remote("set-url", "origin", project.bare.as_uri())
+    finally:
+        repo.close()
+
+
+def _write_bytecode_here(project: Project, content: bytes) -> None:
+    """Write the file as Python does when it loads the configuration."""
+    target = project.folder / BYTECODE
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(content)
+
+
+def _share_bytecode(project: Project) -> None:
+    """The bytecode is tracked, as in a project served by an older version."""
+    project.colleague_sends({BYTECODE: b"bytecode 1"})
+    assert project.synchronize("author") is True
+
+
+def _get_bytecode_authors(project: Project) -> Set[str]:
+    repo = Repo(project.folder)
+    try:
+        listing = str(repo.git.log("--format=%ae", "--", "__pycache__"))
+    finally:
+        repo.close()
+    return set(listing.split())
+
+
+def _get_bytecode_difference(project: Project) -> str:
+    repo = Repo(project.folder)
+    try:
+        return str(repo.git.diff("HEAD^2", "HEAD", "--", "__pycache__"))
+    finally:
+        repo.close()
+
+
+def test_051_an_untracked_bytecode_does_not_stop_the_fast_forward(
+    project: Project,
+) -> None:
+    """
+    An untracked bytecode file at the path that a colleague sent.
+    """
+    _use_file_address(project)
+    _write_bytecode_here(project, b"bytecode here")
+    project.colleague_sends({BYTECODE: b"bytecode of the colleague"})
+    project.colleague_changes("shall steer", "shall steer left")
+
+    assert project.synchronize("author") is True
+
+    assert "steer left" in project.read()
+    assert project.get_parents() == 1
+    assert (project.folder / BYTECODE).read_bytes() == (
+        b"bytecode of the colleague"
+    )
+    assert _get_status(project) == ""
+    assert _get_bytecode_authors(project) == {"colleague@example.org"}
+
+
+def test_052_an_untracked_bytecode_does_not_stop_the_merge(
+    project: Project,
+) -> None:
+    """
+    An untracked bytecode file at the path that a colleague sent, with a
+    commit of the user: the update is a merge.
+    """
+    _use_file_address(project)
+    _write_bytecode_here(project, b"bytecode here")
+    project.colleague_sends({BYTECODE: b"bytecode of the colleague"})
+    project.colleague_changes("shall steer", "shall steer left")
+    project.change_statement("shall brake", "shall brake hard", AUTHOR_ACTOR)
+
+    assert project.synchronize("author") is True
+
+    text = project.read()
+    assert "brake hard" in text
+    assert "steer left" in text
+    assert project.get_parents() == 2
+    assert (project.folder / BYTECODE).read_bytes() == (
+        b"bytecode of the colleague"
+    )
+    assert _get_status(project) == ""
+    assert _get_bytecode_difference(project) == ""
+    assert _get_bytecode_authors(project) == {"colleague@example.org"}
+    assert project.queue.notified == [str(project.folder)]
+
+
+def test_053_a_shared_bytecode_written_here_does_not_stop_the_fast_forward(
+    project: Project,
+) -> None:
+    """
+    A tracked bytecode file that Python rewrote, and a colleague who sends
+    another one.
+    """
+    _use_file_address(project)
+    _share_bytecode(project)
+    _write_bytecode_here(project, b"bytecode here")
+    project.colleague_sends({BYTECODE: b"bytecode 2"})
+    project.colleague_changes("shall steer", "shall steer left")
+
+    assert project.synchronize("author") is True
+
+    assert "steer left" in project.read()
+    assert project.get_parents() == 1
+    assert (project.folder / BYTECODE).read_bytes() == b"bytecode 2"
+    assert _get_status(project) == ""
+    # A tracked file that Python rewrote is not a change of the user.
+    _write_bytecode_here(project, b"bytecode here again")
+    service = DesktopGitService(str(project.folder), GitAccess())
+    assert service.list_changed_paths(str(project.folder)) == []
+
+
+def test_054_a_shared_bytecode_written_here_does_not_stop_the_merge(
+    project: Project,
+) -> None:
+    """
+    A tracked bytecode file that Python rewrote, a colleague who sends
+    another one, and a commit of the user: the update is a merge.
+    """
+    _use_file_address(project)
+    _share_bytecode(project)
+    _write_bytecode_here(project, b"bytecode here")
+    project.colleague_sends({BYTECODE: b"bytecode 2"})
+    project.colleague_changes("shall steer", "shall steer left")
+    project.change_statement("shall brake", "shall brake hard", AUTHOR_ACTOR)
+
+    assert project.synchronize("author") is True
+
+    text = project.read()
+    assert "brake hard" in text
+    assert "steer left" in text
+    assert project.get_parents() == 2
+    assert (project.folder / BYTECODE).read_bytes() == b"bytecode 2"
+    assert _get_bytecode_difference(project) == ""
+    assert _get_bytecode_authors(project) == {"colleague@example.org"}
+
+
+def test_055_the_bytecode_line_is_in_a_block_of_its_own_written_once(
+    project: Project,
+) -> None:
+    """
+    The line that hides "__pycache__" is in a block of the application, apart
+    from the block of the copies, and the lines of the user stay.
+    """
+    _use_file_address(project)
+    exclude = project.folder / ".git" / "info" / "exclude"
+    exclude.write_text(exclude.read_text() + "/mine.log\n", encoding="utf-8")
+    _write_bytecode_here(project, b"bytecode here")
+
+    project.colleague_changes("shall steer", "shall steer left")
+    assert project.synchronize("author") is True
+    project.colleague_changes("steer left", "steer far left")
+    assert project.synchronize("author") is True
+
+    lines = exclude.read_text(encoding="utf-8").split("\n")
+    assert lines.count(BYTECODE_BLOCK_BEGIN) == 1
+    begin = lines.index(BYTECODE_BLOCK_BEGIN)
+    end = lines.index(BYTECODE_BLOCK_END)
+    assert lines[begin + 1 : end] == [BYTECODE_EXCLUDE_PATTERN]
+    assert "/mine.log" in lines
+    assert EXCLUDE_BLOCK_BEGIN not in lines
+    assert _is_excluded(project, BYTECODE) is True
+    assert _get_status(project) == ""
+
+
+def test_056_the_sending_fast_forwards_over_a_shared_bytecode_written_here(
+    project: Project,
+) -> None:
+    """
+    The sending fast-forwards first: a tracked bytecode file that Python
+    rewrote does not stop it.
+    """
+    _use_file_address(project)
+    _share_bytecode(project)
+    _write_bytecode_here(project, b"bytecode here")
+    project.colleague_sends({BYTECODE: b"bytecode 2"})
+
+    service = DesktopGitService(str(project.folder), GitAccess())
+    service.push(str(project.folder))
+
+    assert (project.folder / BYTECODE).read_bytes() == b"bytecode 2"
+    repo = Repo(project.folder)
+    try:
+        head = str(repo.git.rev_parse("HEAD"))
+        remote_head = str(repo.git.rev_parse("origin/main"))
+    finally:
+        repo.close()
+    assert head == remote_head
+    assert _get_status(project) == ""

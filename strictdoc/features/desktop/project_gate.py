@@ -18,7 +18,7 @@ grammar, the title. It commits nothing else:
   committed: the commit would finish it with the files of the moment;
 - what ".gitignore" ignores stays out, and so do the uploads that wait for
   their document (GitCommitter.pending_paths): the next save of a document
-  commits them with it;
+  commits them with it. The bytecode of Python ("__pycache__") stays out too;
 - only the changes of a user who may commit them are committed: the route must
   be one that needs the role of an author at least (the table of the roles),
   and permissions.py must say that the role of the user commits. A reader
