@@ -23,6 +23,12 @@ class CatalogError(Exception):
     """A catalog cannot list the projects. The message is for the user."""
 
 
+class CatalogUnreachableError(CatalogError):
+    """
+    The server of the catalog did not answer: the last known list may be used.
+    """
+
+
 @dataclass(frozen=True)
 class CatalogProject:
     # Stable key of the project: the settings use it to remember the folder.

@@ -4387,9 +4387,14 @@ in each. Opening a project, from that list or from the project picker at the top
 of the sidebar, makes it the current project of the browser (a cookie); the same
 addresses then show that project, so the links of its pages are unchanged. With
 no current project, the server shows the list. Every request still checks the
-role of the user in the current project. Two browser tabs show the project
-chosen last. Another host name gets a bare "Not found". `/healthz` answers "ok"
-on every host.
+role of the user in the current project. The cookie is shared by all the tabs of
+the browser: a link followed in any tab shows the project chosen last. A save
+made from a page of another project is refused with the message "This page
+belongs to another project; reload it.", and nothing is changed. Reload the page
+to work in the current project. The draft pages of the AI assistant are an
+exception: they do not carry the project of the page, so the server does not
+check what they send. The server does not check reads. Another host name gets a
+bare "Not found". `/healthz` answers "ok" on every host.
 
 A slug has 1 to 32 lower case letters, digits or `-`. Each project folder must
 exist, be inside `--data-root` when it is given (links that leave it are
@@ -4953,18 +4958,42 @@ The tokens that GitLab gives go to the keyring of the system and are renewed
 without asking you. If the home screen says that the sign-in settings are
 incomplete, your administrator has not given the address of the GitLab server or
 the identifier of the OAuth application yet (see the deployment section below).
-When the server cannot be reached, the screen says that you are offline and the
-application tries again by itself.
+When the server cannot be reached and your access token has ended, the screen
+says that you are offline and the application tries again by itself.
 
 **Choose a project.** The home screen is a catalog of the projects that you may
 open, each with your role (reader, author or administrator). A search field
 filters it by name. A project where you are only a guest does not show. The
-first time you open a project, the application asks for a folder: an empty
-folder receives a copy of the project, and a folder that already holds a copy is
-used as it is. The application remembers the folder. The first opening of a
+application keeps the catalog on your computer for 5 minutes: within that time
+the home screen shows the kept list and does not ask GitLab again. The *Refresh*
+button reads the catalog again at once. A new sign-in and the next launch of the
+application do the same, and signing out deletes the kept list. The first time
+you open a project, the application asks for a folder: an empty folder receives
+a copy of the project with its submodules, and a folder that already holds a
+copy is used as it is. A submodule that is on another server than the project is
+refused before anything is downloaded for it. The copy of the project stays and
+the other submodules come. A submodule that cannot be downloaded does not cancel
+the copy either. The next update tries again. An SSH address of the same server
+as the project (`git@host:path` or `ssh://host/path`) is brought over HTTPS with
+your token. When the application copies the project, it does not show the
+warnings about a refused or failed submodule: the first *Update the project*
+shows them. The message of a refusal names the submodule: "A part of the
+project, <path>, is on another server (<server>) than the project (<project
+server>): the application cannot bring it. Ask the administrator of the project
+to put it on the same server." The message of a failure reads: "A part of the
+project, <path>, could not be brought for now. The application tries again at
+the next update." The application remembers the folder. The first opening of a
 project shows a waiting screen while the project loads. The three projects
 opened last stay running, so that going back to one of them is immediate
 (`kept_servers` in the settings file).
+
+Opening a project asks GitLab for your role again. When the server cannot be
+reached, a project that is already on your computer still opens, with the role
+that the last list gave. The home screen then shows that list with its date:
+"The server cannot be reached: this list dates from <date>. Only the projects
+already on this computer can be opened." A project that was never copied does
+not open and the screen says so. The list is used only for the user who read
+it. Your commits wait on your computer, as described below.
 
 **Edit and save.** Editing works as in the web version of StrictDoc. Each save
 makes a Git commit under the name of your GitLab account and sends it to the
@@ -4978,10 +5007,13 @@ says "Changes not sent" and tells why. A reader sends nothing.
 **Update and merge.** The application looks for the changes of your colleagues
 every 5 minutes (see the settings) and when you choose *Update the project* in
 the menu of the project. If you and a colleague changed the same document, a
-merge window asks which version to keep. *Later* closes it, and the button
-*Choose now* of the box at the bottom right opens it again. For a file that is
-not a document, your version stays and the version of your colleague is saved
-next to it, on your computer only: no commit takes it.
+merge window asks which version to keep. The update waits while a page has an
+editor open. *Later* closes the merge window, and the button *Choose now* of
+the box at the bottom right opens it again. The update also brings the
+submodules of the project, at every level, to the commits that the project
+names. For a file that is not a document, your version stays and the version
+of your colleague is saved next to it, on your computer only: no commit takes
+it.
 
 **Publish a version.** An administrator can choose *Publish a version* in the
 menu of the project: a draft version (A1, A2, ...) or the next major version (A,
@@ -5025,10 +5057,30 @@ next sign-in asks for your Keycloak identifier again.
 **PDF export.** The export to PDF is the one of StrictDoc. It uses the Chrome of
 the package, not a browser of your computer.
 
+**Limits.** The role that the application uses without the server is the one
+of the last list read. A change of your access level on GitLab reaches the
+application when it reads the catalog again. Every submodule of a project must
+be on the same server as the project. The update brings the submodules after
+the files of the project. When a submodule is refused or cannot be downloaded,
+the window of the update gives the result of the project ("The project was
+updated." or "The project is up to date.") and then the warning of that
+submodule, one sentence as above. The files of the project are never reported
+as a failure because of a submodule. The download of the submodules does not
+block the project: each network command stops after 30 seconds, not the
+download as a whole, and the next update tries again.
+A submodule commit that no branch and no tag of the server holds is taken for
+work done on your computer: the update leaves that submodule as it is and says
+"The part of the project, <path>, has changes that are only on this computer.
+The update leaves them as they are and does not bring this part. Ask the
+administrator of the project what to do with them." The Git screen follows the
+same rules when you update the submodules there, and refuses to add a submodule
+whose address is on another server.
+
 **Where the data are.** On Linux, by default:
 
 ```text
 ~/.config/StrictDoc/settings.json   settings (no secret)
+~/.cache/StrictDoc/catalog.json      last list of the projects, with the roles
 ~/.cache/StrictDoc/                  generated pages and index, per project
 ~/.local/share/StrictDoc/webview     profile of the window
 ~/.local/share/StrictDoc/git         Git configuration of the application
@@ -5083,7 +5135,10 @@ The catalog lists the projects of one GitLab group, sub-groups included and
 archived projects left out. The group is the field `gitlab_projects_root` of the
 same file, `HERMES/DOCUMENTATION/PROJETS` by default. The catalog asks GitLab
 with the token of the user, so it shows the projects where the user has at least
-the Reporter level.
+the Reporter level. The application keeps the list for 5 minutes on the
+workstation. The submodules of a project must be on the same GitLab server as
+the project (`gitlab_url`): the application sends its token to that server
+only.
 
 **Protected branch.** The application sends every commit to the branch of the
 project without force. If that branch is protected (usually `main`), allow the

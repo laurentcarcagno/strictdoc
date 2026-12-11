@@ -1027,6 +1027,12 @@ class DesktopGitService(GitService):
     def submodule_add(
         self, path: str, url: str, relative_path: str, author: Author
     ) -> None:
+        # Imported here: the module of the workspace needs this one.
+        from strictdoc.features.desktop.workspace import (  # noqa: PLC0415
+            SubmoduleRefusedError,
+            get_submodule_address,
+        )
+
         if has_credentials_in_url(url):
             raise UnsafeRepositoryError(
                 gettext(
@@ -1034,12 +1040,56 @@ class DesktopGitService(GitService):
                     "password."
                 )
             )
+        try:
+            address = get_submodule_address(self.repository_root(path), url)
+        except SubmoduleRefusedError as error:
+            raise UnsafeRepositoryError(str(error)) from error
+        # A relative address stays as it is: Git resolves it to the same
+        # address, and ".gitmodules" keeps the form that does not name a host.
         with self._reach_remote(path):
-            super().submodule_add(path, url, relative_path, author)
+            super().submodule_add(
+                path,
+                url if url.startswith(("./", "../")) else address,
+                relative_path,
+                author,
+            )
 
     def submodule_update(self, path: str) -> None:
-        with self._reach_remote(path):
-            super().submodule_update(path)
+        """
+        Bring the submodules as the update of the project does: the same
+        refusals, the changes that are only on this computer kept, and the
+        index built again. The network does not hold the gate of the project.
+        """
+        # Imported here: these modules need this one.
+        from strictdoc.features.desktop import (  # noqa: PLC0415
+            project_runtime,
+        )
+        from strictdoc.features.desktop.project_gate import (  # noqa: PLC0415
+            get_project_gate,
+        )
+        from strictdoc.features.desktop.workspace import (  # noqa: PLC0415
+            UpdateDeferredError,
+            update_submodules,
+        )
+
+        root = self.repository_root(path)
+        try:
+            report = update_submodules(
+                root,
+                git_access=self._git_access,
+                gate=get_project_gate(root),
+                runtime=project_runtime.get_project_runtime(root),
+            )
+        except UpdateDeferredError as error:
+            raise GitServiceError(
+                gettext(
+                    "An update of the project waits: it applies when you "
+                    "close the editor."
+                )
+            ) from error
+        if len(report.warnings) > 0:
+            # The other parts are brought: the screen shows what was left out.
+            raise GitServiceError(" ".join(report.warnings))
 
     def _repo(self, root: str, author: Optional[Author] = None) -> "Repo":
         repo = super()._repo(root, author)

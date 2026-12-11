@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Dict, Iterator, List, Optional, Tuple
 
 import pytest
-from git import Actor, Repo
+from git import Actor, GitCommandError, Repo
 from starlette.testclient import TestClient
 
 from strictdoc.features.desktop.git_access import (
@@ -591,12 +591,26 @@ def test_016_a_submodule_of_another_origin_gets_no_token(
     url = _create_project_with_submodule(
         session_server, tmp_path, f"{other_server.url}/sub.git", submodule_sha
     )
-    folder = tmp_path / "workspace"
     access = _create_access(session_server.url)
-    clone_project(url, str(folder), git_access=access)
 
-    with pytest.raises(GitServiceError):
-        DesktopGitService(str(folder), access).submodule_update(str(folder))
+    # The application leaves the submodule out, with a warning, before any
+    # request to its server. The project itself stays.
+    warnings = clone_project(url, str(tmp_path / "refused"), git_access=access)
+    assert len(warnings) == 1
+    assert other_server.url in warnings[0]
+    assert (tmp_path / "refused" / "doc.sdoc").is_file()
+    assert other_server.seen_credentials == set()
+    assert other_server.unauthenticated_request_count == 0
+
+    # A recursive clone with the Git environment of the application: the
+    # token still never goes to the other server.
+    with pytest.raises(GitCommandError):
+        Repo.clone_from(
+            url,
+            str(tmp_path / "workspace"),
+            env=access.build_environment(),
+            multi_options=["--recurse-submodules"],
+        )
 
     assert other_server.seen_credentials == set()
     assert other_server.unauthenticated_request_count > 0
@@ -1419,3 +1433,94 @@ def test_037_the_push_follows_origin_when_another_remote_comes_first(
     assert _run_git(project, "rev-parse", "HEAD") == _run_git(
         bare, "rev-parse", "main"
     )
+
+
+@pytest.mark.parametrize(
+    "address", ["git@127.0.0.1:sub.git", "ssh://git@127.0.0.1/sub.git"]
+)
+def test_038_an_ssh_address_of_the_same_server_is_brought_over_https(
+    machine: Machine,
+    server_factory: "ServerFactory",
+    tmp_path: Path,
+    address: str,
+) -> None:
+    del machine
+    server = server_factory.create("session")
+    submodule_work = _create_work_repository(tmp_path / "work-sub", "sub")
+    submodule_sha = submodule_work.head.commit.hexsha
+    submodule_work.close()
+    _publish_repository(server, "sub", tmp_path / "work-sub")
+    url = _create_project_with_submodule(
+        server, tmp_path, address, submodule_sha
+    )
+    folder = tmp_path / "workspace"
+
+    warnings = clone_project(
+        url, str(folder), git_access=_create_access(server.url)
+    )
+
+    assert warnings == []
+    assert (folder / "sub" / "doc.sdoc").is_file()
+    assert _run_git(
+        folder, "config", "--local", "submodule.sub.url"
+    ).startswith(server.url)
+    assert server.seen_credentials == {f"oauth2:{TOKEN}"}
+
+
+def test_039_the_git_screen_update_refuses_another_server_without_a_request(
+    machine: Machine,
+    server_factory: "ServerFactory",
+    tmp_path: Path,
+) -> None:
+    del machine
+    session_server = server_factory.create("session")
+    other_server = server_factory.create("other")
+    submodule_work = _create_work_repository(tmp_path / "work-sub", "sub")
+    submodule_sha = submodule_work.head.commit.hexsha
+    submodule_work.close()
+    _publish_repository(other_server, "sub", tmp_path / "work-sub")
+    url = _create_project_with_submodule(
+        session_server, tmp_path, f"{other_server.url}/sub.git", submodule_sha
+    )
+    access = _create_access(session_server.url)
+    folder = tmp_path / "workspace"
+    # A clone without the submodules.
+    Repo.clone_from(url, str(folder), env=access.build_environment()).close()
+
+    with pytest.raises(GitServiceError) as error_info:
+        DesktopGitService(str(folder), access).submodule_update(str(folder))
+
+    assert other_server.url in str(error_info.value)
+    assert other_server.unauthenticated_request_count == 0
+    assert other_server.seen_credentials == set()
+
+
+@pytest.mark.parametrize("kind", ["absolute", "relative"])
+def test_040_the_git_screen_add_refuses_another_server_without_a_request(
+    machine: Machine,
+    server_factory: "ServerFactory",
+    tmp_path: Path,
+    kind: str,
+) -> None:
+    del machine
+    session_server = server_factory.create("session")
+    other_server = server_factory.create("other")
+    other_host = other_server.url.split("://", 1)[1]
+    address = (
+        f"{other_server.url}/sub.git"
+        if kind == "absolute"
+        else f"../../{other_host}/sub.git"
+    )
+    url = _create_remote_project(session_server, tmp_path)
+    access = _create_access(session_server.url)
+    folder = tmp_path / "workspace"
+    clone_project(url, str(folder), git_access=access)
+
+    with pytest.raises(GitServiceError) as error_info:
+        DesktopGitService(str(folder), access).submodule_add(
+            str(folder), address, "libs/sub", AUTHOR
+        )
+
+    assert other_host in str(error_info.value)
+    assert other_server.unauthenticated_request_count == 0
+    assert not (folder / ".gitmodules").exists()

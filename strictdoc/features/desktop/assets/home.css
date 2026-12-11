@@ -74,6 +74,18 @@ body {
   font-size: 1.15rem;
 }
 
+.catalog__refresh {
+  float: right;
+  margin: 0;
+  padding: 0.2rem 0.6rem;
+  border: 1px solid var(--home-border);
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+
 .catalog__search {
   box-sizing: border-box;
   width: 100%;

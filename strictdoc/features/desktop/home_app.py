@@ -5,6 +5,10 @@ It is a small web application of its own, served by a LocalServer and
 protected by the session middleware of that server. The window opens it when
 the user starts the application without a project.
 
+The catalog of GitLab is kept five minutes in the cache folder of the user.
+When the server cannot be reached, the last known list is shown, and a project
+that is already on the computer opens with the last known role.
+
 @relation(SDOC-SRS-1229, scope=file)
 @relation(SDOC-SRS-1230, scope=file)
 @relation(SDOC-SRS-1231, scope=file)
@@ -24,6 +28,7 @@ the user starts the application without a project.
 
 import logging
 import os
+import time
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -63,9 +68,14 @@ from strictdoc.features.desktop.ai_settings import (
 from strictdoc.features.desktop.application_language import (
     apply_application_language,
 )
+from strictdoc.features.desktop.catalog_cache import (
+    CatalogCache,
+    CatalogReading,
+    list_catalog,
+    read_catalog,
+)
 from strictdoc.features.desktop.commit_author import create_author_provider
 from strictdoc.features.desktop.git_access import create_git_access
-from strictdoc.features.desktop.gitlab_client import create_catalog_client
 from strictdoc.features.desktop.oauth_gitlab import (
     CALLBACK_PATH,
     GitLabSignIn,
@@ -115,14 +125,10 @@ from strictdoc.features.i18n import i18n
 from strictdoc.features.i18n.i18n import gettext
 from strictdoc.features.i18n.languages import DEFAULT_LANGUAGE, set_language
 from strictdoc.features.project_catalog.catalog import (
-    CatalogError,
     CatalogProject,
     DesktopIdentity,
 )
-from strictdoc.features.project_catalog.registry import (
-    GITLAB_PROVIDER_NAME,
-    create_catalog,
-)
+from strictdoc.features.project_catalog.registry import GITLAB_PROVIDER_NAME
 
 logger = logging.getLogger(__name__)
 
@@ -193,6 +199,7 @@ def create_home_app(
     server_factory: Optional[ProjectServerFactory] = None,
     secret_store: Optional[SecretStore] = None,
     clear_cookies: Optional[Callable[[], bool]] = None,
+    catalog_cache: Optional[CatalogCache] = None,
 ) -> FastAPI:
     # The language of the user, for the home screen and for every project.
     apply_application_language(load_settings(settings_path))
@@ -204,6 +211,7 @@ def create_home_app(
     )
     if principals is None:
         principals = ProjectPrincipals(token_keeper)
+    cache = catalog_cache if catalog_cache is not None else CatalogCache()
     # The only credential that Git gets: the token of the signed-in user.
     git_access = create_git_access(token_keeper)
     # The commits that wait to be sent: read again at the launch, for every
@@ -270,6 +278,13 @@ def create_home_app(
             manager.pause_timers()
         else:
             manager.resume_timers()
+        # The end of a session forgets the list of its user. A new session,
+        # or a restored one, reads the catalog again; the file stays as the
+        # fallback of an offline start.
+        if token_keeper.session is None:
+            cache.clear()
+        else:
+            cache.expire()
 
     token_keeper.add_session_listener(on_session_changed)
     gitlab_sign_in = (
@@ -320,17 +335,30 @@ def create_home_app(
     @application.get("/", response_class=HTMLResponse)
     def home() -> HTMLResponse:
         settings = load_settings(settings_path)
+        identity = _get_identity(token_keeper)
         return render_home(
             settings,
             running_identifiers=manager.get_open_identifiers(),
-            gitlab_client=create_catalog_client(settings, token_keeper),
-            identity=_get_identity(token_keeper),
+            identity=identity,
             user=_get_user(token_keeper),
             sign_in_status=token_keeper.status,
             is_sign_in_refused=token_keeper.is_refused,
             storage_error=token_keeper.storage_error,
             unsent_messages=_get_unsent_messages(settings, send_queue),
+            catalog_reading=read_catalog(
+                settings,
+                keeper=token_keeper,
+                cache=cache,
+                identity=identity,
+                is_cache_used=True,
+            ),
         )
+
+    @application.post("/catalog/refresh")
+    def refresh_catalog() -> Response:
+        """The next reading of the catalog asks the server."""
+        cache.expire()
+        return RedirectResponse("/", status_code=303)
 
     def render_settings(
         form: SettingsForm,
@@ -589,6 +617,7 @@ def create_home_app(
             keeper=token_keeper,
             principals=principals,
             manager=manager,
+            cache=cache,
         )
         if isinstance(project, HTMLResponse):
             return project
@@ -621,6 +650,7 @@ def create_home_app(
             keeper=token_keeper,
             principals=principals,
             manager=manager,
+            cache=cache,
         )
         if isinstance(project, HTMLResponse):
             return project
@@ -674,6 +704,7 @@ def render_home(
     gitlab_client: Optional[Any] = None,
     identity: DesktopIdentity = ANONYMOUS_IDENTITY,
     unsent_messages: Optional[Mapping[str, str]] = None,
+    catalog_reading: Optional[CatalogReading] = None,
 ) -> HTMLResponse:
     """
     The home page. A catalog that fails is an error shown in the page. The
@@ -681,26 +712,34 @@ def render_home(
     without one, the page offers the sign-in when the settings allow it. A
     user whose access token has ended with no network is told that the
     application is offline.
+
+    The catalog comes from catalog_reading when the caller read it (with the
+    cache). Without a reading, the page reads the catalog itself with the
+    GitLab client, with no cache. A list that is the last known one, because
+    the server is out of reach, carries its date.
     """
-    projects: List[CatalogProject] = []
-    error: Optional[str] = None
-    # The catalog of GitLab lists what the user can see: it needs the user.
-    is_sign_in_required = (
-        settings.catalog_provider == GITLAB_PROVIDER_NAME
-        and gitlab_client is None
-    )
+    if catalog_reading is None:
+        # The catalog of GitLab lists what the user can see: it needs the user.
+        if (
+            settings.catalog_provider == GITLAB_PROVIDER_NAME
+            and gitlab_client is None
+        ):
+            catalog_reading = CatalogReading([], is_sign_in_required=True)
+        else:
+            catalog_reading = list_catalog(settings, gitlab_client, identity)
+    projects = catalog_reading.projects
+    error = catalog_reading.error
+    is_sign_in_required = catalog_reading.is_sign_in_required
+    last_known_date: Optional[str] = None
+    if catalog_reading.is_last_known and catalog_reading.saved_at is not None:
+        last_known_date = time.strftime(
+            "%Y-%m-%d %H:%M", time.localtime(catalog_reading.saved_at)
+        )
     # The sign-in is for a user who is signed out, or whose sign-in is for
     # another GitLab than the one of the settings.
     is_sign_in_offered = is_sign_in_configured(settings) and (
         user is None or is_sign_in_required
     )
-    if not is_sign_in_required:
-        try:
-            projects = create_catalog(settings, gitlab_client).list_projects(
-                identity
-            )
-        except CatalogError as exception_:
-            error = str(exception_)
     output = TEMPLATES.get_template("home.jinja.html").render(
         assets=ASSETS_URL,
         # The first launch: no project has ever been opened.
@@ -715,6 +754,8 @@ def render_home(
         is_sign_in_refused=is_sign_in_refused and user is None,
         storage_error=storage_error,
         is_sign_in_offered=is_sign_in_offered,
+        last_known_date=last_known_date,
+        is_refresh_offered=not is_sign_in_required,
         unsent_messages=unsent_messages if unsent_messages is not None else {},
     )
     return HTMLResponse(output, headers={"Cache-Control": "no-store"})
@@ -782,6 +823,7 @@ def _find_project(
     keeper: TokenKeeper,
     principals: ProjectPrincipals,
     manager: ProjectServerManager,
+    cache: CatalogCache,
 ) -> Union[CatalogProject, HTMLResponse]:
     """
     The project of the catalog, or the page that says it cannot be used.
@@ -789,12 +831,17 @@ def _find_project(
     The catalog is read at each opening, and the role that it gives goes to the
     server of the project. A project that the user cannot see any more (the
     rights were removed) is not opened, and its server, if it runs, stops.
+    When the server cannot be reached, the last known role is used, and only
+    for a project that is already on the computer.
     """
-    gitlab_client = create_catalog_client(settings, keeper)
-    if (
-        settings.catalog_provider == GITLAB_PROVIDER_NAME
-        and gitlab_client is None
-    ):
+    reading = read_catalog(
+        settings,
+        keeper=keeper,
+        cache=cache,
+        identity=_get_identity(keeper),
+        is_cache_used=False,
+    )
+    if reading.is_sign_in_required:
         return _render_page(
             "message.jinja.html",
             notice=gettext("Sign in to see your projects.")
@@ -804,16 +851,29 @@ def _find_project(
                 "server and the OAuth application are needed."
             ),
         )
-    try:
-        projects = create_catalog(settings, gitlab_client).list_projects(
-            _get_identity(keeper)
-        )
-    except CatalogError as exception_:
-        return _render_page("message.jinja.html", notice=str(exception_))
-    for project_ in projects:
+    if reading.error is not None:
+        return _render_page("message.jinja.html", notice=reading.error)
+    for project_ in reading.projects:
         if project_.identifier == identifier:
+            if reading.is_last_known and not _is_on_computer(
+                settings, identifier
+            ):
+                return _render_page(
+                    "message.jinja.html",
+                    notice=gettext(
+                        "The server cannot be reached: this project is not "
+                        "on this computer yet. Open it when the network is "
+                        "back."
+                    ),
+                )
             principals.set_role(identifier, project_.role)
             return project_
+    if reading.is_last_known:
+        # Nothing is known of the rights: no server stops.
+        return _render_page(
+            "message.jinja.html",
+            notice=gettext("The project is not in the catalog."),
+        )
     principals.set_role(identifier, None)
     manager.stop_project(identifier)
     if identifier in settings.project_folders:
@@ -821,6 +881,12 @@ def _find_project(
     else:
         notice = gettext("The project is not in the catalog.")
     return _render_page("message.jinja.html", notice=notice)
+
+
+def _is_on_computer(settings: DesktopSettings, identifier: str) -> bool:
+    """True when the project has a folder that exists: it was cloned."""
+    folder = settings.project_folders.get(identifier)
+    return folder is not None and os.path.isdir(folder)
 
 
 def _choose_folder(opener: ProjectOpener, project: CatalogProject) -> Response:

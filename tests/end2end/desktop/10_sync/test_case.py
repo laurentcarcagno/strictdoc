@@ -124,6 +124,35 @@ def _push_change_of_colleague(
     repo.close()
 
 
+def _push_submodule_of_colleague(
+    remote_url: str,
+    root: str,
+    old_text: str,
+    new_text: str,
+    path: str,
+    address: str,
+) -> None:
+    """
+    The colleague changes a sentence and adds a submodule at a path, then
+    sends both. The link needs no files: the address leads nowhere.
+    """
+    clone_path = os.path.join(root, f"colleague_{time.monotonic_ns()}")
+    repo = Repo.clone_from(remote_url, clone_path)
+    document = Path(clone_path, "doc.sdoc")
+    text = document.read_text(encoding="utf-8")
+    assert old_text in text
+    document.write_text(text.replace(old_text, new_text), encoding="utf-8")
+    Path(clone_path, ".gitmodules").write_text(
+        f'[submodule "{path}"]\n\tpath = {path}\n\turl = {address}\n',
+        encoding="utf-8",
+    )
+    repo.index.add(["doc.sdoc", ".gitmodules"])
+    repo.git.update_index("--add", "--cacheinfo", f"160000,{'a' * 40},{path}")
+    repo.index.commit("Change", author=COLLEAGUE, committer=COLLEAGUE)
+    repo.git.push("origin", "main")
+    repo.close()
+
+
 def _read_document(folder: str) -> str:
     return Path(folder, "doc.sdoc").read_text(encoding="utf-8")
 
@@ -348,6 +377,40 @@ class Test(DesktopCase):
                     WAIT_SECONDS,
                     "The window does not say that the project is up to date.",
                 )
+
+    def test_005_the_update_on_request_says_updated_and_names_the_part_left_out(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as root:
+            remote_url, _ = _create_remote(root)
+            workspace = os.path.join(root, "workspace")
+            os.makedirs(workspace)
+            with self._open_project(remote_url, workspace):
+                Screen_ProjectIndex(self).do_click_on_first_document()
+                _push_submodule_of_colleague(
+                    remote_url,
+                    root,
+                    "The system shall steer.",
+                    "The system shall steer left.",
+                    "libs/sub",
+                    "https://other.example.org/group/sub.git",
+                )
+
+                TreeContextMenu(self).do_click_action("tree-update-action")
+                _wait_for(
+                    lambda: (
+                        "The project was updated."
+                        in self.get_text('[data-testid="update-message"]')
+                    ),
+                    WAIT_SECONDS,
+                    "The window does not say that the project was updated.",
+                )
+
+                # The part that was left out is named next to the result.
+                assert "libs/sub" in self.get_text(
+                    '[data-testid="update-message"]'
+                )
+                assert "steer left" in _read_document(workspace)
 
     # ---- What the tests do with the application
 

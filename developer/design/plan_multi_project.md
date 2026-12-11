@@ -30,6 +30,8 @@ traceability index, the output, the roles and the audit log of one project never
 
 ### 3.1 One application per project, chosen by host name
 
+*Replaced later by one address and a cookie that names the project; see the last sub-section of section 9.*
+
 The existing per-project application is reused as it is: for each project the server builds `create_app(project_config=...)`. A small ASGI
 dispatcher (`strictdoc/features/projects/dispatcher.py`) sits in front and picks the application by the `Host` header:
 
@@ -188,3 +190,15 @@ Branch `feature/membership`. The "create project" screen that was left out is do
 - Keycloak directory (`features/projects/directory.py`): service account `strictdoc-directory` (role `view-users`), users read through the admin API with a cache of 5 minutes, suggested and checked on the members page (project administrators only); with Keycloak down the name is typed by hand. Checked against the real Keycloak of the platform with a throwaway client, directly and through the relay. `deploy.sh --projects` itself is not run live. The old `alpine/socat` relay could not be pulled (no access to docker.io), so both relays now run `relay.py` in the app image.
 - Not done: no invitation by e-mail; the live instance still runs one
   project (`--projects` is not deployed yet).
+
+### Delivered later: one address, the project chosen by a cookie, a page that writes only in its own project
+
+The choice of the project by host name (3.1) was replaced by one address for every project (commit `7c4a76e53`). The portal (`/_projects/select/<slug>`) and the project picker of the sidebar set the cookie `sdoc_project`; the dispatcher reads it and passes the request to the application of that project, or redirects to `/_projects` when it names no known project. The role is still checked by each project on every request, as section 6 says: the cookie only chooses the application.
+
+The cookie is common to all the tabs of a browser, which is the defect that 3.1 gave as the reason for rejecting it: a page of alpha stayed open, beta was opened in another tab, the cookie then named beta, and a save from the page of alpha was written into beta. The fix (decision E-08) is a refusal, delivered as follows:
+
+- Every page that extends `base.jinja.html` carries `<meta name="sdoc-project" content="<slug>">` on a server with several projects (`sdoc_project_slug`, set by `ProjectManager.build`).
+- `nav.js` reads that tag, adds the header `X-Sdoc-Project` to every `fetch` to the same origin, and adds the parameter `sdoc_project` to the address of every form sent with `post`.
+- `ProjectDispatcher.__call__` (`features/projects/dispatcher.py`) answers 409 to a write (any method but GET, HEAD, OPTIONS) whose page project (header, else parameter; an empty value counts as none) differs from the cookie. The body is the translated text "This page belongs to another project; reload it.", the header `x-sdoc-project-mismatch: 1` is set, and nothing reaches the project. `nav.js` shows the text in a banner (`data-testid="project-mismatch-notice"`) and does not let Turbo apply the answer.
+- Not checked: reads; writes that name no project (API clients, scripts, the desktop application); the draft pages of the AI assistant (`features/llm/templates/features/llm/draft.jinja.html`), which do not extend `base.jinja.html`, have no `nav.js`, and so send no project (a known limit); the portal `/_projects`; websockets; `/healthz`.
+- Tests: `tests/unit_server/strictdoc/server/47_projects/test_page_of_another_project.py` (`test_001` to `test_008`) and the end2end test `tests/end2end/projects/page_of_another_project/test_case.py`.

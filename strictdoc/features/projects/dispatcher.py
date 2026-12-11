@@ -12,11 +12,31 @@ application of a request:
 Each project keeps its own application as it is, so every absolute URL of its
 pages (/actions/..., /_static/...) stays valid. The cookie only chooses the
 application: the project still checks the role of the user on every request.
+
+A page carries its project (a meta tag) and sends it back with every write: in
+the header x-sdoc-project, or in the parameter sdoc_project of a form. The
+cookie is shared by every tab of the browser, so a write from the page of
+another project than the current one receives a 409 and changes nothing.
+The dispatcher does not check reads, writes that name no project (API
+clients, scripts, the desktop application), the portal, websockets or
+/healthz.
 """
 
 from contextlib import AsyncExitStack
 from http.cookies import CookieError, SimpleCookie
-from typing import Any, Awaitable, Callable, Dict, List, Mapping, Optional
+from typing import (
+    Any,
+    Awaitable,
+    Callable,
+    Dict,
+    List,
+    Mapping,
+    Optional,
+    Tuple,
+)
+from urllib.parse import parse_qs
+
+from strictdoc.features.i18n.i18n import gettext
 
 Scope = Dict[str, Any]
 Receive = Callable[[], Awaitable[Dict[str, Any]]]
@@ -25,6 +45,12 @@ ASGIApp = Callable[[Scope, Receive, Send], Awaitable[None]]
 
 PORTAL_PREFIX = "/_projects"
 PROJECT_COOKIE = "sdoc_project"
+PROJECT_HEADER = "x-sdoc-project"
+PROJECT_QUERY = "sdoc_project"
+MISMATCH_HEADER = "x-sdoc-project-mismatch"
+# The name of the template variable that holds the slug of a project.
+PROJECT_SLUG_GLOBAL = "sdoc_project_slug"
+READ_METHODS = ("GET", "HEAD", "OPTIONS")
 
 
 def host_of(scope: Scope) -> str:
@@ -54,6 +80,31 @@ def cookie_of(scope: Scope, name: str) -> Optional[str]:
 
 def is_portal_path(path: str) -> bool:
     return path == PORTAL_PREFIX or path.startswith(PORTAL_PREFIX + "/")
+
+
+def page_project_of(scope: Scope) -> Optional[str]:
+    """
+    The project that the page of the request names: the header
+    x-sdoc-project, else the parameter sdoc_project of the address. None when
+    there is none (an empty value counts as none).
+    """
+    for name_, value_ in scope.get("headers", []):
+        if name_ == PROJECT_HEADER.encode():
+            header_value: str = value_.decode("latin-1").strip()
+            if len(header_value) > 0:
+                return header_value
+    query = parse_qs(scope.get("query_string", b"").decode("latin-1"))
+    for query_value_ in query.get(PROJECT_QUERY, []):
+        if len(query_value_) > 0:
+            return query_value_
+    return None
+
+
+def is_write(scope: Scope) -> bool:
+    """True for an http request that may change something."""
+    if scope["type"] != "http":
+        return False
+    return str(scope.get("method", "GET")).upper() not in READ_METHODS
 
 
 class ProjectDispatcher:
@@ -111,7 +162,33 @@ class ProjectDispatcher:
                 # more): the list of the projects.
                 await self._redirect(send, PORTAL_PREFIX)
             return
+        if self._is_from_another_project(scope):
+            await self._respond(
+                send,
+                409,
+                gettext(
+                    "This page belongs to another project; reload it."
+                ).encode(),
+                headers=[
+                    (MISMATCH_HEADER.encode(), b"1"),
+                    (b"cache-control", b"no-store"),
+                ],
+            )
+            return
         await app(scope, receive, send)
+
+    @staticmethod
+    def _is_from_another_project(scope: Scope) -> bool:
+        """
+        A write that a page of a project sends while the cookie names
+        another one.
+        """
+        if not is_write(scope) or is_portal_path(scope.get("path", "")):
+            return False
+        page_project = page_project_of(scope)
+        return page_project is not None and page_project != cookie_of(
+            scope, PROJECT_COOKIE
+        )
 
     @staticmethod
     async def _redirect(send: Send, location: str) -> None:
@@ -128,7 +205,12 @@ class ProjectDispatcher:
         await send({"type": "http.response.body", "body": b""})
 
     @staticmethod
-    async def _respond(send: Send, status: int, body: bytes) -> None:
+    async def _respond(
+        send: Send,
+        status: int,
+        body: bytes,
+        headers: Optional[List[Tuple[bytes, bytes]]] = None,
+    ) -> None:
         await send(
             {
                 "type": "http.response.start",
@@ -136,6 +218,7 @@ class ProjectDispatcher:
                 "headers": [
                     (b"content-type", b"text/plain; charset=utf-8"),
                     (b"content-length", str(len(body)).encode()),
+                    *(headers if headers is not None else []),
                 ],
             }
         )

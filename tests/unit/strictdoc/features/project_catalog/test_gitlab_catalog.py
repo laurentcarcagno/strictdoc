@@ -6,7 +6,7 @@
 import copy
 import json
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 import pytest
 from gitlab.exceptions import GitlabGetError
@@ -15,6 +15,7 @@ from strictdoc.features.project_catalog.catalog import (
     CatalogError,
     CatalogProject,
     CatalogRole,
+    CatalogUnreachableError,
     DesktopIdentity,
 )
 from strictdoc.features.project_catalog.gitlab_catalog import GitLabCatalog
@@ -79,8 +80,12 @@ class FakeGroupProjects:
 class FakeGroups:
     def __init__(self, group_projects: FakeGroupProjects) -> None:
         self.group = FakeObject(projects=group_projects)
+        # The exception that get raises, when a test sets one.
+        self.error: Optional[Exception] = None
 
     def get(self, path: str) -> FakeObject:
+        if self.error is not None:
+            raise self.error
         if path != ROOT_GROUP_PATH:
             raise GitlabGetError("404 Group Not Found", 404)
         return self.group
@@ -205,3 +210,30 @@ def test_009_gitlab_error_becomes_a_catalog_error() -> None:
 
     with pytest.raises(CatalogError, match="OTHER/GROUP"):
         catalog.list_projects(IDENTITY)
+
+
+def test_010_a_network_failure_is_an_unreachable_catalog() -> None:
+    from requests import (  # noqa: PLC0415
+        ConnectionError as RequestsConnectionError,
+    )
+
+    client = FakeClient(_read_records())
+    client.groups.error = RequestsConnectionError("refused")
+    catalog = GitLabCatalog(client, ROOT_GROUP_PATH)
+
+    with pytest.raises(CatalogUnreachableError, match=ROOT_GROUP_PATH):
+        catalog.list_projects(IDENTITY)
+
+
+def test_011_a_server_error_is_unreachable_and_a_refusal_is_not() -> None:
+    client = FakeClient(_read_records())
+    catalog = GitLabCatalog(client, ROOT_GROUP_PATH)
+
+    client.groups.error = GitlabGetError("503", 503)
+    with pytest.raises(CatalogUnreachableError):
+        catalog.list_projects(IDENTITY)
+
+    client.groups.error = GitlabGetError("403", 403)
+    with pytest.raises(CatalogError) as caught:
+        catalog.list_projects(IDENTITY)
+    assert not isinstance(caught.value, CatalogUnreachableError)

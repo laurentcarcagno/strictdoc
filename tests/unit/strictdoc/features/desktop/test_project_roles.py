@@ -9,7 +9,7 @@ import re
 import time
 import urllib.request
 from pathlib import Path
-from typing import Any, Iterator, List, Optional, Tuple
+from typing import Any, Callable, Iterator, List, Optional, Tuple
 from urllib.parse import parse_qs, urlparse
 
 import pytest
@@ -18,6 +18,7 @@ from starlette.applications import Starlette
 from starlette.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
+from strictdoc.features.desktop.catalog_cache import CatalogCache
 from strictdoc.features.desktop.commit_author import CommitAuthorError
 from strictdoc.features.desktop.gitlab_client import (
     create_catalog_client,
@@ -101,8 +102,14 @@ class Environment:
     signed in, and project servers that are fakes.
     """
 
-    def __init__(self, tmp_path: Path, fake_gitlab: FakeGitLab) -> None:
+    def __init__(
+        self,
+        tmp_path: Path,
+        fake_gitlab: FakeGitLab,
+        clock: Callable[[], float] = time.time,
+    ) -> None:
         self.tmp_path: Path = tmp_path
+        self.clock: Callable[[], float] = clock
         self.fake_gitlab: FakeGitLab = fake_gitlab
         self.settings_path: Path = tmp_path / "config" / "settings.json"
         self.clone_url: str = self._create_bare_repository()
@@ -123,7 +130,7 @@ class Environment:
         )
         self.servers: List[FakeProjectServer] = []
         self.keeper: TokenKeeper = TokenKeeper(
-            MemorySecretStore(), use_timer=False
+            MemorySecretStore(), use_timer=False, clock=clock
         )
         self.principals: ProjectPrincipals = ProjectPrincipals(self.keeper)
         self.manager: ProjectServerManager = ProjectServerManager(
@@ -136,16 +143,22 @@ class Environment:
         self.opener: ProjectOpener = ProjectOpener(
             manager=self.manager, settings_path=self.settings_path
         )
+        self.catalog_cache: CatalogCache = CatalogCache(
+            tmp_path / "cache" / "catalog.json", clock=clock
+        )
         self.application = create_home_app(
             settings_path=self.settings_path,
             opener=self.opener,
             keeper=self.keeper,
             principals=self.principals,
+            catalog_cache=self.catalog_cache,
         )
 
     def sign_in(self) -> None:
         """Sign in through the authorization page of the fake GitLab."""
-        sign_in = GitLabSignIn(session_listener=self.keeper.adopt_sign_in)
+        sign_in = GitLabSignIn(
+            session_listener=self.keeper.adopt_sign_in, clock=self.clock
+        )
         authorization_url = sign_in.start(
             settings=load_settings(self.settings_path), port=PORT
         )
@@ -305,6 +318,9 @@ def test_003_the_role_follows_the_access_level_of_gitlab(
         (MAINTAINER, "administrator"),
     ):
         fake_gitlab.access_levels[1] = level_
+        # The home screen keeps the catalog for five minutes (E-09): the
+        # button "Refresh" makes the next reading ask the server.
+        client.post("/catalog/refresh")
         assert f'data-role="{role_}"' in client.get("/").text
 
 

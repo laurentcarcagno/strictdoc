@@ -823,7 +823,8 @@ project, and without showing an error to the user when the remote is not
 reachable.
 
 **Rationale**: The user sees the documents at once and gets the changes of the others as
-soon as they arrive. Working offline stays possible.
+soon as they arrive. A failed update, for example with no network, is only
+written to the log: the user keeps working on the local copy.
 
 ### Sign-in through GitLab OAuth in the application window
 

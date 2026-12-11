@@ -5,6 +5,10 @@ The catalog receives a python-gitlab client that is already authenticated, so
 the GitLab queries run with the rights of the user. It lists the projects of
 the root group and of its sub-groups.
 
+A server that does not answer (a network error, a timeout, an HTTP 5xx) raises
+CatalogUnreachableError, so that the caller can use the last known list. A
+refusal of the server (401, 403, 404) raises the plain CatalogError.
+
 @relation(SDOC-SRS-1227, scope=file)
 @relation(SDOC-SRS-1228, scope=file)
 """
@@ -17,6 +21,7 @@ from strictdoc.features.project_catalog.catalog import (
     CatalogError,
     CatalogProject,
     CatalogRole,
+    CatalogUnreachableError,
     DesktopIdentity,
 )
 
@@ -53,17 +58,32 @@ class GitLabCatalog:
                     if project_.id not in roles:
                         roles[project_.id] = role_
                         projects[project_.id] = project_
-        except GitlabError as exception_:
-            raise CatalogError(
-                "GitLab cannot list the projects of the group "
-                f"{self.root_group_path}: {exception_}"
+        except OSError as exception_:
+            # requests.ConnectionError and requests.Timeout are OSError.
+            raise CatalogUnreachableError(
+                self._create_message(exception_)
             ) from exception_
+        except GitlabError as exception_:
+            if (
+                exception_.response_code is None
+                or exception_.response_code >= 500
+            ):
+                raise CatalogUnreachableError(
+                    self._create_message(exception_)
+                ) from exception_
+            raise CatalogError(self._create_message(exception_)) from exception_
         return sorted(
             (
                 self._project_to_catalog_project(project_, roles[id_])
                 for id_, project_ in projects.items()
             ),
             key=lambda project_: project_.display_path,
+        )
+
+    def _create_message(self, exception: Exception) -> str:
+        return (
+            "GitLab cannot list the projects of the group "
+            f"{self.root_group_path}: {exception}"
         )
 
     def _project_to_catalog_project(

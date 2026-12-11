@@ -104,6 +104,9 @@ UNGATED_ROUTES = (
     # The update on request: the network is slow, so it takes the gate for
     # the change of the files only (project_sync.py).
     ("POST", "/actions/git/sync"),
+    # The parts of the project: the network is slow, so update_submodules
+    # takes the gate for the change of the files only (workspace.py).
+    ("POST", "/actions/git/submodule_update"),
     # The publication of a version reads the server, and sends one tag: it
     # takes the gate for its checks only (project_publish.py).
     ("POST", "/actions/git/version_document"),

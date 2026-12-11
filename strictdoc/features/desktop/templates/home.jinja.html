@@ -6,7 +6,10 @@
   running_identifiers (the projects whose server runs), user (the GitLab user
   who signed in, or none), is_sign_in_offered (the sign-in can be started),
   is_offline, is_sign_in_refused, storage_error, is_sign_in_required,
-  unsent_messages (the text of each project that has changes not sent).
+  unsent_messages (the text of each project that has changes not sent),
+  last_known_date (the date of the list when the server cannot be reached and
+  the last known list is shown, or none), is_refresh_offered (the button that
+  reads the catalog again is shown).
 #}
 {%- set role_labels = {
   "reader": _("reader"),
@@ -106,7 +109,18 @@
   {%- endif %}
 
   <section class="catalog" data-testid="catalog">
+    {%- if is_refresh_offered %}
+    <form method="post" action="/catalog/refresh">
+      <button type="submit" class="catalog__refresh"
+              data-testid="catalog-refresh">{{ _("Refresh") }}</button>
+    </form>
+    {%- endif %}
     <h2 class="catalog__title">{{ _("Projects") }}</h2>
+    {%- if last_known_date is not none %}
+    <p class="notice" role="status" data-testid="catalog-last-known">
+      {{ _("The server cannot be reached: this list dates from %(date)s. Only the projects already on this computer can be opened.", date=last_known_date) }}
+    </p>
+    {%- endif %}
 
     {%- if is_sign_in_required and is_sign_in_offered %}
     <p class="catalog__empty" data-testid="catalog-sign-in-required">

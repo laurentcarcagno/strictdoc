@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <html lang="{{ sdoc_language() }}">
 <head>
+  {#- The project of the page, on a server with several projects. -#}
+  {% if sdoc_project_slug is defined %}<meta name="sdoc-project" content="{{ sdoc_project_slug }}"/>{% endif %}
   {% block head %}
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>

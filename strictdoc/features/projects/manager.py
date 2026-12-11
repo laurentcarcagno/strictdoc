@@ -25,7 +25,10 @@ from strictdoc.features.git_config.config import GitConfig
 from strictdoc.features.git_config.setup import provision_repository
 from strictdoc.features.i18n.i18n import gettext
 from strictdoc.features.projects.directory import KeycloakDirectory
-from strictdoc.features.projects.dispatcher import ProjectDispatcher
+from strictdoc.features.projects.dispatcher import (
+    PROJECT_SLUG_GLOBAL,
+    ProjectDispatcher,
+)
 from strictdoc.features.projects.registry import (
     SLUG_PATTERN,
     ProjectSpec,
@@ -177,6 +180,12 @@ class ProjectManager:
         config.member_role = members.role_of
         config.members_admin = members
         app = self._create_app(project_config=config)
+        # The pages name their project (meta tag of base.jinja.html), so the
+        # dispatcher can refuse a write from the page of another project.
+        html_templates = app.state.project_context.html_templates
+        html_templates.jinja_environment().environment.globals[
+            PROJECT_SLUG_GLOBAL
+        ] = spec.slug
         self.specs[spec.slug] = spec
         self.apps[spec.slug] = app
         self.contexts[spec.slug] = app.state.project_context

@@ -52,6 +52,13 @@ REFRESH_GRANT = "grant"
 # GitLab refuses the refresh token: {"error": "invalid_grant"}.
 REFRESH_INVALID_GRANT = "invalid_grant"
 
+# What the catalog (the projects of the group) answers.
+CATALOG_GRANT = "grant"
+# The server cannot answer: 503.
+CATALOG_UNAVAILABLE = "unavailable"
+# The server refuses the user: 403.
+CATALOG_FORBIDDEN = "forbidden"
+
 # What the revocation endpoint does.
 REVOKE_GRANT = "grant"
 # GitLab does not answer well: 503.
@@ -88,6 +95,10 @@ class FakeGitLab:
         self.projects: Dict[int, Dict[str, Any]] = {}
         self.access_levels: Dict[int, int] = {}
         self.project_request_count: int = 0
+        # With another mode than CATALOG_GRANT, the requests for the projects
+        # of the group are refused, and counted here.
+        self.catalog_mode: str = CATALOG_GRANT
+        self.refused_catalog_count: int = 0
         # The life of the access tokens that the server gives, in seconds.
         self.expires_in: int = 7200
         self.refresh_mode: str = REFRESH_GRANT
@@ -339,6 +350,13 @@ class FakeGitLab:
         """
         if not self._has_good_token(handler):
             self.send_json(handler, 401, {"message": "401 Unauthorized"})
+            return
+        if self.catalog_mode != CATALOG_GRANT:
+            self.refused_catalog_count += 1
+            if self.catalog_mode == CATALOG_UNAVAILABLE:
+                self.send_json(handler, 503, {"message": "503 Unavailable"})
+            else:
+                self.send_json(handler, 403, {"message": "403 Forbidden"})
             return
         parts = path[len("/api/v4/groups/") :].split("/projects")
         if parts[0] not in (GROUP_PATH, str(GROUP_ID)):

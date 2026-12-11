@@ -79,6 +79,7 @@ from strictdoc.features.desktop.workspace import (
     UpdateDeferredError,
     WorkspaceError,
     fetch_project,
+    update_submodules,
 )
 from strictdoc.features.git_config.config import GitConfig
 from strictdoc.features.git_config.git_service import (
@@ -246,6 +247,7 @@ def synchronize_project(
     send_queue: Optional[Any] = None,
     timeout_seconds: float = PULL_TIMEOUT_SECONDS,
     is_forced: bool = False,
+    on_submodule_warning: Optional[Callable[[str], None]] = None,
 ) -> SyncOutcome:
     """
     Synchronize the project in the folder. It returns UPDATED when the files
@@ -257,6 +259,16 @@ def synchronize_project(
     something to bring (the caller tries again when the editor is closed), and
     WorkspaceError when it cannot be done: no network, no server, nobody to
     sign the merge. The files are then as they were.
+
+    The submodules follow, when no merge waits for the user: they are brought
+    to the commits that the project names, with the gate held and never while
+    a page has an editor open. A clone whose submodules are missing is
+    completed at its next synchronization, even when the server has nothing
+    new. Files of a submodule that changed make the outcome UPDATED. A
+    submodule that is left out (another server, changes only on this computer,
+    a server that does not answer) never replaces the outcome: each warning
+    goes to on_submodule_warning, one sentence ready to show, and the log
+    already has it.
 
     is_forced: the user asked (the button "Update"). A merge that the user put
     off with "later" is then proposed again.
@@ -278,7 +290,7 @@ def synchronize_project(
     on_commit = _create_on_commit(send_queue, folder, role)
     with gate.hold():
         try:
-            return _apply_synchronization(
+            outcome = _apply_synchronization(
                 service,
                 folder,
                 runtime=runtime,
@@ -289,6 +301,28 @@ def synchronize_project(
             )
         except GitServiceError as error:
             raise WorkspaceError(str(error)) from error
+    if outcome is SyncOutcome.BLOCKED:
+        return outcome
+    try:
+        is_merge_waiting = service.is_operation_in_progress(folder)
+    except GitServiceError as error:
+        raise WorkspaceError(str(error)) from error
+    if is_merge_waiting:
+        # The user decides first: nothing else is touched.
+        return outcome
+    report = update_submodules(
+        folder,
+        git_access=git_access,
+        gate=gate,
+        runtime=runtime,
+        timeout_seconds=timeout_seconds,
+    )
+    if on_submodule_warning is not None:
+        for warning_ in report.warnings:
+            on_submodule_warning(warning_)
+    if outcome is SyncOutcome.UP_TO_DATE and len(report.changed_paths) > 0:
+        return SyncOutcome.UPDATED
+    return outcome
 
 
 def get_merge_key(service: DesktopGitService, folder: str) -> str:
@@ -365,6 +399,7 @@ def create_sync_routes(
             )
         # Nobody signed in: the update is refused, as every commit is (409).
         committer.author_provider()
+        warnings: List[str] = []
         try:
             outcome = synchronize_project(
                 folder,
@@ -375,6 +410,7 @@ def create_sync_routes(
                 role=role,
                 send_queue=send_queue,
                 is_forced=True,
+                on_submodule_warning=warnings.append,
             )
         except UpdateDeferredError:
             return _answer(
@@ -388,13 +424,24 @@ def create_sync_routes(
             logger.warning("The update of the project failed: %s", error)
             return _answer("failed", get_failure_text(), HTTP_BAD_GATEWAY)
         service = DesktopGitService(folder, git_access)
+        # The parts that were left out come next to the result of the
+        # project, never in its place.
+        warning = " ".join(warnings)
         if get_merge_key(service, folder) != "":
-            return _answer("merge_waiting", get_merge_waiting_text())
+            return _answer(
+                "merge_waiting", get_merge_waiting_text(), warning=warning
+            )
         if outcome is SyncOutcome.BLOCKED:
-            return _answer("update_blocked", get_update_blocked_text())
+            return _answer(
+                "update_blocked", get_update_blocked_text(), warning=warning
+            )
         if outcome is SyncOutcome.UPDATED:
-            return _answer("updated", "")
-        return _answer("up_to_date", gettext("The project is up to date."))
+            return _answer("updated", "", warning=warning)
+        return _answer(
+            "up_to_date",
+            gettext("The project is up to date."),
+            warning=warning,
+        )
 
     @router.post(RESOLVE_PATH)
     def resolve(
@@ -529,9 +576,11 @@ def get_kept_files_text(kept_files: List[KeptFile]) -> str:
     return " ".join(sentences)
 
 
-def _answer(state: str, message: str, status_code: int = 200) -> Response:
+def _answer(
+    state: str, message: str, status_code: int = 200, warning: str = ""
+) -> Response:
     return JSONResponse(
-        {"state": state, "message": message},
+        {"state": state, "message": message, "warning": warning},
         status_code=status_code,
         headers={"Cache-Control": "no-store"},
     )

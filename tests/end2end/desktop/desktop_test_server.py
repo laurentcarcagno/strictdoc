@@ -131,6 +131,12 @@ class DesktopTestServer(SDocTestServer):
             self.user_path, "config", APPLICATION_NAME, "settings.json"
         )
 
+    def get_catalog_cache_path(self) -> str:
+        assert self.user_path is not None
+        return os.path.join(
+            self.user_path, "cache", APPLICATION_NAME, "catalog.json"
+        )
+
     def get_keyring_path(self) -> str:
         assert self.user_path is not None
         return os.path.join(self.user_path, "keyring.json")

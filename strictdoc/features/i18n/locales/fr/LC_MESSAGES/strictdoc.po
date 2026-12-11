@@ -1976,6 +1976,10 @@ msgstr "Action définitive."
 msgid "This kind of node has no COMMENT field."
 msgstr "Ce type de nœud n'a pas de champ COMMENT."
 
+#: strictdoc/features/projects/dispatcher.py:169
+msgid "This page belongs to another project; reload it."
+msgstr "Cette page appartient à un autre projet ; rechargez-la."
+
 #: strictdoc/export/html/templates/screens/document/_shared/viewtype_menu.jinja:54
 #: strictdoc/export/html/templates/screens/document/_shared/viewtype_menu.jinja:64
 msgid "This page has no content"
@@ -2938,6 +2942,56 @@ msgstr ""
 msgid "The clone of the project failed: %(reason)s"
 msgstr "Le clonage du projet a échoué : %(reason)s"
 
+#: strictdoc/features/desktop/workspace.py
+#, python-format
+msgid ""
+"A part of the project, %(path)s, is on another server (%(server)s) than the "
+"project (%(project_server)s): the application cannot bring it. Ask the "
+"administrator of the project to put it on the same server."
+msgstr ""
+"Une partie du projet, %(path)s, est sur un autre serveur (%(server)s) que le "
+"projet (%(project_server)s) : l'application ne peut pas la récupérer. "
+"Demandez à l'administrateur du projet de la placer sur le même serveur."
+
+#: strictdoc/features/desktop/workspace.py
+#, python-format
+msgid ""
+"The part of the project, %(path)s, has changes that are only on this "
+"computer. The update leaves them as they are and does not bring this part. "
+"Ask the administrator of the project what to do with them."
+msgstr ""
+"La partie du projet, %(path)s, a des modifications qui ne sont que sur cet "
+"ordinateur. La mise à jour les laisse telles quelles et ne met pas cette "
+"partie à jour. Demandez à l'administrateur du projet ce qu'il faut en faire."
+
+#: strictdoc/features/desktop/workspace.py
+#, python-format
+msgid ""
+"A part of the project, %(path)s, could not be brought for now. The "
+"application tries again at the next update."
+msgstr ""
+"Une partie du projet, %(path)s, n'a pas pu être récupérée pour l'instant. "
+"L'application réessaie à la prochaine mise à jour."
+
+#: strictdoc/features/desktop/workspace.py
+msgid ""
+"A part of the project could not be brought for now. The application tries "
+"again at the next update."
+msgstr ""
+"Une partie du projet n'a pas pu être récupérée pour l'instant. L'application "
+"réessaie à la prochaine mise à jour."
+
+#: strictdoc/features/desktop/workspace.py
+#, python-format
+msgid ""
+"This part is on another server (%(server)s) than the project "
+"(%(project_server)s): the application cannot add it. Choose an address on "
+"the same server."
+msgstr ""
+"Cette partie est sur un autre serveur (%(server)s) que le projet "
+"(%(project_server)s) : l'application ne peut pas l'ajouter. Choisissez une "
+"adresse du même serveur."
+
 #: strictdoc/features/desktop/project_opener.py
 #, python-format
 msgid "The project cannot be opened: %(reason)s"
@@ -3108,6 +3162,42 @@ msgstr "Connectez-vous pour voir vos projets."
 #: strictdoc/features/desktop/home_app.py
 msgid "You no longer have access to this project."
 msgstr "Vous n'avez plus accès à ce projet."
+
+#: strictdoc/features/desktop/templates/home.jinja.html
+msgid "Refresh"
+msgstr "Actualiser"
+
+#: strictdoc/features/desktop/templates/home.jinja.html
+msgid ""
+"The server cannot be reached: this list dates from %(date)s. Only the "
+"projects already on this computer can be opened."
+msgstr ""
+"Le serveur ne répond pas : cette liste date du %(date)s. Seuls les projets "
+"déjà présents sur ce poste peuvent s'ouvrir."
+
+#: strictdoc/features/desktop/catalog_cache.py
+msgid ""
+"You are offline and the list of your projects was never read on this "
+"computer."
+msgstr ""
+"Vous êtes hors ligne et la liste de vos projets n'a jamais été lue sur ce "
+"poste."
+
+#: strictdoc/features/desktop/catalog_cache.py
+msgid ""
+"The server cannot be reached and the list of your projects was never read "
+"on this computer."
+msgstr ""
+"Le serveur ne répond pas et la liste de vos projets n'a jamais été lue sur "
+"ce poste."
+
+#: strictdoc/features/desktop/home_app.py
+msgid ""
+"The server cannot be reached: this project is not on this computer yet. "
+"Open it when the network is back."
+msgstr ""
+"Le serveur ne répond pas : ce projet n'est pas encore sur ce poste. Ouvrez-le "
+"au retour du réseau."
 
 #: strictdoc/features/desktop/templates/home.jinja.html
 msgid "Sign out"
