@@ -3,9 +3,6 @@ from strictdoc.backend.sdoc.errors.document_tree_error import DocumentTreeError
 from strictdoc.backend.sdoc.models.document import SDocDocument
 from strictdoc.backend.sdoc.models.grammar_element import GrammarElement
 from strictdoc.backend.sdoc.models.node import SDocNode
-from strictdoc.backend.sdoc_source_code.models.source_file_info import (
-    SourceFileTraceabilityInfo,
-)
 from strictdoc.core.constants import GraphLinkType
 from strictdoc.core.document_iterator import SDocDocumentIterator
 from strictdoc.core.graph.abstract_bucket import ALL_EDGES
@@ -14,7 +11,6 @@ from strictdoc.core.project_config import (
     ProjectConfig,
     ProjectConfigLoader,
     ProjectFeature,
-    SourceNodesEntry,
 )
 from strictdoc.core.traceability_index import TraceabilityIndex
 from strictdoc.core.traceability_index_builder import TraceabilityIndexBuilder
@@ -54,12 +50,9 @@ __all__ = [
     "SDocDocument",
     "SDocDocumentIterator",
     "SDocNode",
-    "SourceFileTraceabilityInfo",
     "SDocDocument",
     "SDocDocumentIterator",
     "SDocNode",
-    "SourceFileTraceabilityInfo",
-    "SourceNodesEntry",
     "StrictDocPlugin",
     "TraceabilityIndex",
     "TraceabilityIndexBuilder",

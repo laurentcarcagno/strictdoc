@@ -1,8 +1,3 @@
-"""
-@relation(SDOC-SRS-1257, scope=file)
-@relation(SDOC-SRS-1258, scope=file)
-"""
-
 import os
 import sys
 from pathlib import Path

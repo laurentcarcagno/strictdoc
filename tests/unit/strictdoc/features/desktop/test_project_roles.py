@@ -1,9 +1,3 @@
-"""
-@relation(SDOC-SRS-1236, scope=file)
-@relation(SDOC-SRS-1237, scope=file)
-@relation(SDOC-SRS-1240, scope=file)
-"""
-
 import json
 import re
 import time

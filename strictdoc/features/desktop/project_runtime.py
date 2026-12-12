@@ -12,8 +12,6 @@ computer sleeps, if a hidden window slows its timers, if the page freezes. So
 every change of the files from outside the saves of the user also raises the
 revision, and a form that was opened on an older revision is not saved (see
 project_gate.py): its text stays on the screen.
-
-@relation(SDOC-SRS-1246, scope=file)
 """
 
 import logging

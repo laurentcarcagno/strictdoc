@@ -9,7 +9,6 @@ from typing import List
 HTML_TEMPLATES_DIR = os.path.join("strictdoc", "export", "html", "templates")
 HTML_TEMPLATE_DIRS = [
     HTML_TEMPLATES_DIR,
-    os.path.join("strictdoc", "features", "deep_trace", "templates"),
     os.path.join("strictdoc", "features", "comments", "templates"),
     os.path.join("strictdoc", "features", "diff_and_changelog", "templates"),
     os.path.join("strictdoc", "features", "document_versions", "templates"),
@@ -21,16 +20,12 @@ HTML_TEMPLATE_DIRS = [
     os.path.join("strictdoc", "features", "html2pdf", "templates"),
     os.path.join("strictdoc", "features", "item_page", "templates"),
     os.path.join("strictdoc", "features", "llm", "templates"),
-    os.path.join("strictdoc", "features", "nestor", "templates"),
     os.path.join("strictdoc", "features", "page_view", "templates"),
     os.path.join("strictdoc", "features", "project_index", "templates"),
     os.path.join("strictdoc", "features", "project_statistics", "templates"),
     os.path.join("strictdoc", "features", "roles", "templates"),
     os.path.join("strictdoc", "features", "search", "templates"),
-    os.path.join("strictdoc", "features", "source_coverage", "templates"),
-    os.path.join("strictdoc", "features", "source_file_view", "templates"),
     os.path.join("strictdoc", "features", "traceability_matrix", "templates"),
-    os.path.join("strictdoc", "features", "tree_map", "templates"),
     os.path.join("strictdoc", "features", "trace", "templates"),
 ]
 BINARY_HTML_TEMPLATES_DIR = os.path.join("templates", "html")
@@ -50,14 +45,10 @@ HTML_STATIC_DIRS = [
     os.path.join("strictdoc", "features", "mermaid", "assets"),
     os.path.join("strictdoc", "features", "roles", "assets"),
     os.path.join("strictdoc", "features", "milkdown", "assets"),
-    os.path.join("strictdoc", "features", "nestor", "assets"),
     os.path.join("strictdoc", "features", "page_view", "assets"),
     os.path.join("strictdoc", "features", "plantuml", "assets"),
     os.path.join("strictdoc", "features", "project_index", "assets"),
-    os.path.join("strictdoc", "features", "source_coverage", "assets"),
-    os.path.join("strictdoc", "features", "source_file_view", "assets"),
     os.path.join("strictdoc", "features", "traceability_matrix", "assets"),
-    os.path.join("strictdoc", "features", "tree_map", "assets"),
 ]
 BINARY_HTML_STATIC_DIR = "_static"
 

@@ -1,7 +1,3 @@
-#
-# @relation(SDOC-SRS-111, scope=file)
-#
-
 RUN: git init
 RUN: git config user.name "Your Name"
 RUN: git config user.email "you@example.com"

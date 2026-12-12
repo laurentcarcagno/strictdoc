@@ -38,11 +38,6 @@ A request that does not write, and may last (the assistant, the exports, the
 network), does not take the gate: see UNGATED_ROUTES. A function that holds
 the gate and calls another one that asks for it, in the same request, is not
 blocked: the gate is known as held in the context of the request.
-
-@relation(SDOC-SRS-1242, scope=file)
-@relation(SDOC-SRS-1243, scope=file)
-@relation(SDOC-SRS-1246, scope=file)
-@relation(SDOC-SRS-1247, scope=file)
 """
 
 import logging

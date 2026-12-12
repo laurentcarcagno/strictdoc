@@ -1,7 +1,3 @@
-"""
-@relation(SDOC-SRS-24, scope=file)
-"""
-
 import re
 from html import escape
 from typing import Callable, MutableMapping, Sequence, cast

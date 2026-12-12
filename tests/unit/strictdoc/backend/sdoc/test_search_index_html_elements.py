@@ -1,7 +1,3 @@
-"""
-@relation(SDOC-SRS-155, scope=file)
-"""
-
 from strictdoc.backend.sdoc.reader import SDReader
 
 ADMONITION = """\

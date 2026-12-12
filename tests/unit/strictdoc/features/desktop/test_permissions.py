@@ -1,8 +1,3 @@
-"""
-@relation(SDOC-SRS-1242, scope=file)
-@relation(SDOC-SRS-1243, scope=file)
-"""
-
 from typing import Optional
 
 import pytest

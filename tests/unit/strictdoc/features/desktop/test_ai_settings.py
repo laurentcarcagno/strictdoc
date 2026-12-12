@@ -2,10 +2,6 @@
 The AI servers of the application: the form, the keys, the configuration of
 the assistant that follows, the policy of the external servers, and the list
 of the models.
-
-@relation(SDOC-SRS-1253, scope=file)
-@relation(SDOC-SRS-1254, scope=file)
-@relation(SDOC-SRS-1255, scope=file)
 """
 
 import json

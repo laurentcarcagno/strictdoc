@@ -6,8 +6,5 @@ def create_config() -> ProjectConfig:
         project_features=[
             "TRACEABILITY_MATRIX_SCREEN",
         ],
-        exclude_source_paths=[
-            "**.itest",
-        ],
     )
     return config

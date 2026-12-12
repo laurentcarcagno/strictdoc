@@ -6,10 +6,9 @@ Lire d'abord. Les autres documents détaillent chaque couche. L'index est dans
 ## Ce que fait le logiciel
 
 StrictDoc gère des exigences et de la documentation technique. Il lit des
-fichiers texte (`.sdoc`, Markdown, ReqIF, Excel, annotations dans le code
-source), construit en mémoire un graphe de traçabilité, puis soit l'exporte
-(HTML, PDF, DOCX, Excel, ReqIF, JSON, SPDX, Markdown), soit le sert comme
-application web éditable.
+fichiers texte (`.sdoc`, Markdown, ReqIF, Excel), construit en mémoire un
+graphe de traçabilité, puis soit l'exporte (HTML, PDF, DOCX, Excel, ReqIF,
+JSON, SPDX, Markdown), soit le sert comme application web éditable.
 
 Ce dépôt est un fork de StrictDoc 0.30.2 (`strictdoc/__init__.py`) pour le pilote
 ISIS. Branche de référence : `develop` (elle suit `fork/develop`). Remotes : `origin` (GitLab
@@ -27,7 +26,7 @@ pour petit écran, assistant LLM et base de connaissances. Voir
 ```
 fichiers du projet                      strictdoc_config.py / strictdoc.toml
   .sdoc .md .reqif                            |
-  sources annotées @relation                      v
+                                                  v
         |                                 ProjectConfig  (core/project_config.py)
         v                                         |
  1. Backends (strictdoc/backend)   <--- Format.read_from_file(), un par extension
@@ -37,7 +36,6 @@ fichiers du projet                      strictdoc_config.py / strictdoc.toml
  2. Core (strictdoc/core)
     DocumentFinder -> DocumentTree
     TraceabilityIndexBuilder -> TraceabilityIndex + GraphDatabase
-    (+ FileTraceabilityIndex pour code source <-> exigences)
         |
         +---------------------------+
         v                           v
@@ -73,12 +71,12 @@ réutilise le générateur HTML et écrit les pages dans `output/server/html`.
 
 | Paquet | Lignes Python | Remarque |
 |---|---|---|
-| `backend` | 25 300 | `docx` 4 700, `markdown` 3 800, `sdoc_source_code` 4 800, `sdoc` 6 300 |
-| `features` | 25 700 | `llm` 8 700, `launcher` 2 100, `diff_and_changelog` 2 000 |
-| `core` | 10 800 | `project_config.py` 1 760, `traceability_index.py` 1 640 |
-| `server` | 7 450 | `main_router.py` 5 700 lignes à lui seul |
-| `export/html` | 5 900 | |
-| `commands` | 2 400 | |
+| `backend` | 19 500 | `docx` 4 800, `markdown` 4 400, `sdoc` 6 300 |
+| `features` | 35 300 | `desktop` 12 800, `llm` 8 700, `diff_and_changelog` 2 100 |
+| `core` | 8 600 | `project_config.py` 1 560, `traceability_index.py` 1 590 |
+| `server` | 7 200 | `main_router.py` 5 500 lignes à lui seul |
+| `export/html` | 5 500 | |
+| `commands` | 2 300 | |
 | `helpers` | 1 900 | |
 | `cli` | 320 | |
 
@@ -90,7 +88,6 @@ end2end, 161 fichiers de test unitaires et 41 de test serveur.
 | Rôle | Bibliothèque |
 |---|---|
 | Parseur du format `.sdoc` | textX 4 (grammaire en chaînes Python) |
-| Parseur des commentaires de code (marqueurs) | lark, tree-sitter (C, C++, Python, Rust) |
 | Markdown | markdown-it-py (CommonMark) |
 | Templates | Jinja2 (compilés et mis en cache hors petits projets) |
 | Serveur web | FastAPI, uvicorn, WebSockets |
@@ -121,7 +118,8 @@ Tout le travail de développement passe par `invoke` (voir
 
 - `AGENTS.md` : l'agent commence chaque session par une déclaration de
   conformité à AGENTS.md et au guide du développeur
-  (`docs/strictdoc_11_developer_guide.sdoc`, en lecture seule).
+  (`docs/strictdoc_11_developer_guide.md`, modifié par un agent seulement sur
+  demande explicite de l'utilisateur).
 - Ne pas toucher un composant partagé pour une fonction locale sans accord.
 - Ne pas modifier `developer/tasks/<tâche>/` sauf `Context.md`.
 - Toute prose écrite dans le dépôt passe par `developer/skills/humanizer/SKILL.md`.

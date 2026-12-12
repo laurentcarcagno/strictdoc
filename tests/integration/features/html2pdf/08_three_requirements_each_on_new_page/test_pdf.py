@@ -1,6 +1,3 @@
-"""
-@relation(SDOC-SRS-51, scope=file)
-"""
 import re
 
 from pypdf import PdfReader

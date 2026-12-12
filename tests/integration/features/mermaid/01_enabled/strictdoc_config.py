@@ -6,7 +6,6 @@ def create_config() -> ProjectConfig:
         project_features=[
             "TABLE_SCREEN",
             "TRACEABILITY_SCREEN",
-            "DEEP_TRACEABILITY_SCREEN",
         ],
     )
     return config

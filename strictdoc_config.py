@@ -10,18 +10,14 @@ def create_config() -> ProjectConfig:
             # Stable features.
             "TABLE_SCREEN",
             "TRACEABILITY_SCREEN",
-            "DEEP_TRACEABILITY_SCREEN",
             "SEARCH",
             # Stable features but not used by StrictDoc.
             # Experimental features.
             "PROJECT_STATISTICS_SCREEN",
-            "TREE_MAP_SCREEN",
             # "REQIF",
             "TRACEABILITY_MATRIX_SCREEN",
-            "REQUIREMENT_TO_SOURCE_TRACEABILITY",
             "HTML2PDF",
             "DIFF",
-            "NESTOR",
         ],
         include_doc_paths=[
             "/docs/",
@@ -33,43 +29,9 @@ def create_config() -> ProjectConfig:
             "/strictdoc/",
             "/tests/",
         ],
-        include_source_paths=[
-            "/LICENSE",
-            "/NOTICE",
-            "/.github/workflows/",
-            "/strictdoc/**.py",
-            "/strictdoc/**.js",
-            "/strictdoc/**.jinja.rst",
-            "/tests/integration/**itest",
-            "/tests/unit/**.py",
-            "/tests/unit_server/**.py",
-            "/tests/end2end/**.py",
-            "/tasks.py",
-            "/pyproject.toml",
-        ],
-        exclude_source_paths=[
-            "/developer/",
-            # StrictDoc (almost never) uses __init__ files.
-            # The used files will be whitelisted include_source_paths.
-            "**__init__.py",
-            "**.test.py",
-            # Uncomment when it is clear what to do with helpers.
-            "/strictdoc/helpers/*.py",
-            "/tests/unit/strictdoc/helpers/*.py",
-            "/tests/unit/*.py",
-            "/tests/unit/helpers/*.py",
-            "/tests/integration/**ignored.itest",
-            "/tests/end2end/*.py",
-            "/tests/end2end/helpers/**.py",
-        ],
-        test_report_root_dict={
-            "reports/tests_integration.lit.junit.xml": "tests/integration",
-            "reports/tests_integration_html2pdf.lit.junit.xml": "tests/integration",
-        },
         document_line_width=80,
         # Waiting for a fix to be released soon.
         html2pdf_strict=False,
-        launcher_logo_path=None,
         reqif_multiline_is_xhtml=True,
         reqif_enable_mid=True,
         section_behavior="[[SECTION]]",

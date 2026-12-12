@@ -7,8 +7,6 @@ the person who runs the tests. The test server puts the folder of this stub
 first in PYTHONPATH, so that "import keyring" finds it, with or without the
 real package installed. The secrets are in a JSON file of the temporary user
 folder, which the test can read and change.
-
-@relation(SDOC-SRS-1235, scope=file)
 """
 
 import json

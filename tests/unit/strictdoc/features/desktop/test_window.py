@@ -1,8 +1,3 @@
-"""
-@relation(SDOC-SRS-1220, scope=file)
-@relation(SDOC-SRS-1234, scope=file)
-"""
-
 import queue
 import threading
 import time
@@ -124,9 +119,6 @@ def _call_in_request_thread(function: Callable[[], object]) -> object:
 def test_the_cookies_are_cleared_in_the_gui_thread_and_awaited(
     gui: FakeGuiThread, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """
-    @relation(SDOC-SRS-1234, scope=function)
-    """
     events: List[str] = []
     monkeypatch.setattr(window, "_window", FakeWindow(events))
 

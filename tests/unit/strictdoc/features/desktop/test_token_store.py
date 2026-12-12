@@ -1,8 +1,3 @@
-"""
-@relation(SDOC-SRS-1235, scope=file)
-@relation(SDOC-SRS-1239, scope=file)
-"""
-
 import json
 import logging
 import os
@@ -578,9 +573,6 @@ def test_017_the_sign_out_deletes_the_record(
 def test_017b_the_sign_out_revokes_the_tokens_before_it_forgets_them(
     setup: Setup,
 ) -> None:
-    """
-    @relation(SDOC-SRS-1234, scope=function)
-    """
     setup.sign_in()
 
     setup.keeper.sign_out()
@@ -598,9 +590,6 @@ def test_017b_the_sign_out_revokes_the_tokens_before_it_forgets_them(
 def test_017c_a_revocation_that_fails_does_not_keep_the_session(
     setup: Setup, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """
-    @relation(SDOC-SRS-1234, scope=function)
-    """
     setup.sign_in()
     setup.revoker.error = RuntimeError("refresh-0 and access-0 are secret")
 
@@ -617,9 +606,6 @@ def test_017c_a_revocation_that_fails_does_not_keep_the_session(
 
 
 def test_017d_without_a_session_nothing_is_revoked(setup: Setup) -> None:
-    """
-    @relation(SDOC-SRS-1234, scope=function)
-    """
     setup.keeper.sign_out()
 
     assert setup.revoker.calls == []
@@ -952,9 +938,6 @@ def test_028_a_sign_out_during_a_renewal_is_not_undone(setup: Setup) -> None:
 def test_028b_a_renewal_during_the_revocation_waits_for_it(
     setup: Setup,
 ) -> None:
-    """
-    @relation(SDOC-SRS-1234, scope=function)
-    """
     setup.sign_in()
     setup.clock.now += LIFETIME
     revocation_started = threading.Event()
@@ -995,9 +978,6 @@ def test_028b_a_renewal_during_the_revocation_waits_for_it(
 def test_028c_a_sign_out_after_a_renewal_revokes_the_pair_of_the_renewal(
     setup: Setup,
 ) -> None:
-    """
-    @relation(SDOC-SRS-1234, scope=function)
-    """
     renewal = _start_renewal_during_which(setup)
     sign_out = _sign_out_in_a_thread(setup)
     time.sleep(0.3)

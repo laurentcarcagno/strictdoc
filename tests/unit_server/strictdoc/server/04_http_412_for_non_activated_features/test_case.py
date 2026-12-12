@@ -32,11 +32,19 @@ def test(project_config: ProjectConfig):
     response = client.get("/traceability_matrix.html")
     assert response.status_code == 412
 
+    # The source coverage and source file screens are removed.
     response = client.get("/source_coverage.html")
-    assert response.status_code == 412
+    assert response.status_code == 404
 
+    response = client.get("/_source_files/file.py.html")
+    assert response.status_code == 404
+
+    # The tree map and the deep traceability screens are removed.
     response = client.get("/tree_map.html")
-    assert response.status_code == 412
+    assert response.status_code == 404
+
+    response = client.get("/sample-DEEP-TRACE.html")
+    assert response.status_code == 404
 
     response = client.get("/project_statistics.html")
     assert response.status_code == 412

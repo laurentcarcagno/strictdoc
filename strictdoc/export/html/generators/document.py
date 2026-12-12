@@ -1,7 +1,3 @@
-"""
-@relation(SDOC-SRS-54, scope=file)
-"""
-
 import os
 
 import orjson

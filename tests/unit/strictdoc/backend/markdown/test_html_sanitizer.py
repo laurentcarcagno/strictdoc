@@ -1,7 +1,3 @@
-"""
-@relation(SDOC-SRS-24, scope=file)
-"""
-
 import pytest
 
 from strictdoc.backend.markdown.html_sanitizer import (

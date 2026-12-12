@@ -20,8 +20,6 @@ from strictdoc.helpers.parallelizer import Parallelizer
 class ManageAssetsCommand(BaseCommand):
     """
     Identify and remove orphaned assets, and asset folders.
-
-    @relation(SDOC-LLR-217, scope=class)
     """
 
     HELP = "Manages project assets (images)."

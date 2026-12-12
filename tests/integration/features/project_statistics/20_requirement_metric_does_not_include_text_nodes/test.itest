@@ -2,8 +2,6 @@
 # This test verifies the following functionality:
 # The TEXT nodes DO NOT contribute to the requirements statistics.
 #
-# @relation(SDOC-SRS-97, scope=file)
-#
 
 RUN: %strictdoc export %S --output-dir %T | filecheck %s
 CHECK: Export completed.

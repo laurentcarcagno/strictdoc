@@ -1,18 +1,13 @@
-"""
-@relation(SDOC-SRS-39, scope=file)
-"""
-
 import datetime
 import ipaddress
 import json
 import mimetypes
 import os
 import re
+import sys
 import tempfile
 import types
-from dataclasses import dataclass, field
 from enum import Enum
-from pathlib import Path
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -99,20 +94,10 @@ def parse_relation_tuple(column_name: str) -> Optional[Tuple[str, str]]:
     return match_result.group(1), match_result.group(4)
 
 
-@dataclass
-class SourceNodesEntry:
-    path: str
-    uid: str
-    node_type: str
-    sdoc_to_source_map: Dict[str, str] = field(default_factory=dict)
-    full_path: Optional[Path] = None
-
-
 class ProjectFeature(str, Enum):
     # Stable features.
     TABLE_SCREEN = "TABLE_SCREEN"
     TRACEABILITY_SCREEN = "TRACEABILITY_SCREEN"
-    DEEP_TRACEABILITY_SCREEN = "DEEP_TRACEABILITY_SCREEN"
 
     # Experimental features.
     SEARCH = "SEARCH"
@@ -124,19 +109,50 @@ class ProjectFeature(str, Enum):
     GIT = "GIT"
     DIFF = "DIFF"
     PROJECT_STATISTICS_SCREEN = "PROJECT_STATISTICS_SCREEN"
-    TREE_MAP_SCREEN = "TREE_MAP_SCREEN"
     TRACEABILITY_MATRIX_SCREEN = "TRACEABILITY_MATRIX_SCREEN"
-    REQUIREMENT_TO_SOURCE_TRACEABILITY = "REQUIREMENT_TO_SOURCE_TRACEABILITY"
-    SOURCE_FILE_LANGUAGE_PARSERS = "SOURCE_FILE_LANGUAGE_PARSERS"
 
     MERMAID = "MERMAID"
-    NESTOR = "NESTOR"
 
     ALL_FEATURES = "ALL_FEATURES"
 
+    # Removed features. The members exist so that a Python configuration
+    # which still names one loads and gets the warning for
+    # REMOVED_PROJECT_FEATURES. They are not part of all().
+    DEEP_TRACEABILITY_SCREEN = "DEEP_TRACEABILITY_SCREEN"
+    NESTOR = "NESTOR"
+    REQUIREMENT_TO_SOURCE_TRACEABILITY = "REQUIREMENT_TO_SOURCE_TRACEABILITY"
+    SOURCE_FILE_LANGUAGE_PARSERS = "SOURCE_FILE_LANGUAGE_PARSERS"
+    TREE_MAP_SCREEN = "TREE_MAP_SCREEN"
+
     @staticmethod
     def all() -> List[str]:  # noqa: A003
-        return list(map(lambda c: c.value, ProjectFeature))
+        return [
+            feature_.value
+            for feature_ in ProjectFeature
+            if feature_.value not in REMOVED_PROJECT_FEATURES
+        ]
+
+
+# Features removed from StrictDoc. A configuration that still lists one gets
+# a warning that names it, and the feature is ignored.
+REMOVED_PROJECT_FEATURES: Tuple[str, ...] = (
+    "DEEP_TRACEABILITY_SCREEN",
+    "NESTOR",
+    "REQUIREMENT_TO_SOURCE_TRACEABILITY",
+    "SOURCE_FILE_LANGUAGE_PARSERS",
+    "TREE_MAP_SCREEN",
+)
+
+# Options removed from StrictDoc. A configuration that still sets one gets a
+# warning that names it, and the option is ignored.
+REMOVED_PROJECT_OPTIONS: Tuple[str, ...] = (
+    "launcher_logo_path",
+    "source_root_path",
+    "include_source_paths",
+    "exclude_source_paths",
+    "test_report_root_dict",
+    "source_nodes",
+)
 
 
 class ProjectConfigDefault:
@@ -148,7 +164,6 @@ class ProjectConfigDefault:
     DEFAULT_FEATURES: List[str] = [
         ProjectFeature.TABLE_SCREEN,
         ProjectFeature.TRACEABILITY_SCREEN,
-        ProjectFeature.DEEP_TRACEABILITY_SCREEN,
         ProjectFeature.SEARCH,
     ]
     DEFAULT_SERVER_HOST = "127.0.0.1"
@@ -174,10 +189,6 @@ def resolve_favicon_variant(
 
 @auto_described
 class ProjectConfig:
-    """
-    @relation(SDOC-SRS-119, scope=class)
-    """
-
     def __init__(
         self,
         *,
@@ -198,7 +209,7 @@ class ProjectConfig:
         exclude_source_paths: Optional[List[str]] = None,
         grammars: Optional[Dict[str, str]] = None,
         test_report_root_dict: Optional[Dict[str, str]] = None,
-        source_nodes: Optional[List[SourceNodesEntry]] = None,
+        source_nodes: Optional[List[object]] = None,
         html2pdf_strict: bool = False,
         html2pdf_template: Optional[str] = None,
         html2pdf_forced_page_break_nodes: Optional[List[str]] = None,
@@ -244,7 +255,8 @@ class ProjectConfig:
         ] = ProjectConfigDefault.DEFAULT_SECTION_BEHAVIOR,
         statistics_generator: Optional[str] = None,
         document_line_width: Optional[int] = None,
-        # Logo path can be set in the project config to customize the launcher's appearance for a specific project.
+        # Removed option: still accepted so that old configurations load. It
+        # is ignored with a warning.
         launcher_logo_path: Optional[str] = None,
         # Favicon path can be set in the project config to customize the
         # browser-tab favicon. Applies in every mode, including the
@@ -304,13 +316,33 @@ class ProjectConfig:
             f"array: '{project_features_}'."
         )
 
+        removed_features: List[str] = []
         for feature in project_features_:
             if isinstance(feature, Feature):
+                continue
+            if feature in REMOVED_PROJECT_FEATURES:
+                feature_name = ProjectFeature(feature).value
+                if feature_name not in removed_features:
+                    removed_features.append(feature_name)
                 continue
             assert feature in ProjectFeature.all(), (
                 f"config: project_features: unknown feature declared: "
                 f"'{feature}'."
             )
+
+        for removed_feature_ in removed_features:
+            print(  # noqa: T201
+                f"warning: config: project_features: the feature "
+                f"'{removed_feature_}' has been removed from StrictDoc and "
+                f"is ignored. Remove it from the project configuration.",
+                file=sys.stderr,
+            )
+        project_features_ = [
+            feature_
+            for feature_ in project_features_
+            if isinstance(feature_, Feature)
+            or feature_ not in REMOVED_PROJECT_FEATURES
+        ]
 
         if ProjectFeature.ALL_FEATURES in project_features_:
             custom_features = [
@@ -387,49 +419,9 @@ class ProjectConfig:
         self.exclude_doc_paths: List[str] = exclude_doc_paths
 
         #
-        # include_source_paths
-        #
-        include_source_paths = include_source_paths or []
-        assert isinstance(include_source_paths, list), include_source_paths
-        for include_source_path in include_source_paths:
-            try:
-                validate_mask(include_source_path)
-            except SyntaxError as exception_:
-                raise ValueError(
-                    f"config: include_source_paths: {exception_}"
-                ) from exception_
-        self.include_source_paths: List[str] = include_source_paths
-
-        #
-        # exclude_source_paths
-        #
-        exclude_source_paths = exclude_source_paths or []
-        assert isinstance(exclude_source_paths, list), exclude_source_paths
-        for exclude_source_path in exclude_source_paths:
-            try:
-                validate_mask(exclude_source_path)
-            except SyntaxError as exception_:
-                raise ValueError(
-                    f"config: exclude_source_paths: {exception_}"
-                ) from exception_
-        self.exclude_source_paths: List[str] = exclude_source_paths
-
-        #
-        # source_root_path
-        #
-        self.source_root_path: Optional[str] = source_root_path
-
-        #
         # grammars - Grammar aliases.
         #
         self.grammars: Dict[str, str] = grammars or {}
-
-        self.test_report_root_dict: Dict[str, str] = (
-            test_report_root_dict if test_report_root_dict is not None else {}
-        )
-        self.source_nodes: List[SourceNodesEntry] = (
-            source_nodes if source_nodes is not None else []
-        )
 
         # Settings derived from the command-line parameters.
 
@@ -616,8 +608,10 @@ class ProjectConfig:
             custom_node_uid_function
         )
 
-        # Optional launcher logo path (absolute or workspace-relative).
-        self.launcher_logo_path: Optional[str] = launcher_logo_path
+        init_arguments: Dict[str, object] = dict(locals())
+        for removed_option_ in REMOVED_PROJECT_OPTIONS:
+            if init_arguments[removed_option_] is not None:
+                _print_removed_option_warning(removed_option_)
 
         # Optional custom favicon path, project-relative. Validated and
         # resolved to an absolute path in validate_and_finalize().
@@ -644,9 +638,6 @@ class ProjectConfig:
         document: "SDocDocument",
         traceability_index: "TraceabilityIndex",
     ) -> Optional[str]:
-        """
-        @relation(SDOC-LLR-209, scope=function)
-        """
         if self.custom_node_prefix_function is None:
             return None
         return self.custom_node_prefix_function(
@@ -663,9 +654,6 @@ class ProjectConfig:
         document: "SDocDocument",
         traceability_index: "TraceabilityIndex",
     ) -> Optional[str]:
-        """
-        @relation(SDOC-LLR-210, scope=function)
-        """
         if self.custom_node_uid_function is None:
             return None
         return self.custom_node_uid_function(
@@ -689,9 +677,6 @@ class ProjectConfig:
         from strictdoc.backend.excel.export.excel_format import (  # noqa: PLC0415
             ExcelFormat,
         )
-        from strictdoc.backend.gcov.gcov_format import (  # noqa: PLC0415
-            GCovJSONFormat,
-        )
         from strictdoc.backend.json.json_format import (  # noqa: PLC0415
             JSONFormat,
         )
@@ -704,20 +689,11 @@ class ProjectConfig:
         from strictdoc.backend.sdoc.sdoc_format import (  # noqa: PLC0415
             SDocFormat,
         )
-        from strictdoc.backend.sdoc_source_code.test_reports.junit_xml_format import (  # noqa: PLC0415
-            JUnitXMLFormat,
-        )
-        from strictdoc.backend.sdoc_source_code.test_reports.robot_xml_format import (  # noqa: PLC0415
-            RobotXMLFormat,
-        )
         from strictdoc.backend.spdx.spdx_format import (  # noqa: PLC0415
             SPDXFormat,
         )
         from strictdoc.export.html.html_format import (  # noqa: PLC0415
             HTMLFormat,
-        )
-        from strictdoc.features.doxygen.doxygen_format import (  # noqa: PLC0415
-            DoxygenFormat,
         )
         from strictdoc.features.html2pdf.html2pdf_format import (  # noqa: PLC0415
             HTML2PDFFormat,
@@ -731,11 +707,7 @@ class ProjectConfig:
             ReqIFFormat(),
             SDocFormat(),
             MarkdownFormat(),
-            DoxygenFormat(),
             SPDXFormat(),
-            JUnitXMLFormat(),
-            GCovJSONFormat(),
-            RobotXMLFormat(),
             JSONFormat(),
         ]
 
@@ -746,15 +718,11 @@ class ProjectConfig:
         from strictdoc.features.project_statistics.feature import (  # noqa: PLC0415
             ProjectStatisticsFeature,
         )
-        from strictdoc.features.tree_map.feature import (  # noqa: PLC0415
-            TreeMapFeature,
-        )
 
         return {
             feature.HANDLE: feature
             for feature in [
                 ProjectStatisticsFeature(),
-                TreeMapFeature(),
             ]
         }
 
@@ -822,13 +790,6 @@ class ProjectConfig:
             self.server_port = server_port_
 
         self.input_paths = [server_config.get_full_input_path()]
-        if self.source_root_path is None:
-            source_root_path = self.input_paths[0]
-            # If the input argument is a relative path, convert it to an
-            # absolute path.
-            source_root_path = os.path.abspath(source_root_path)
-            source_root_path = source_root_path.rstrip("/")
-            self.source_root_path = source_root_path
 
         # When setting the output dir, the CLI argument takes precedence.
         output_dir = self.output_dir
@@ -860,13 +821,6 @@ class ProjectConfig:
             self.project_title = export_config.project_title
 
         self.input_paths = export_config.input_paths
-        if self.source_root_path is None:
-            source_root_path = export_config.input_paths[0]
-            # If the input argument is a relative path, convert it to an
-            # absolute path.
-            source_root_path = os.path.abspath(source_root_path)
-            source_root_path = source_root_path.rstrip("/")
-            self.source_root_path = source_root_path
 
         #
         # Adjust the default output dir to the user-provided dir if needed.
@@ -989,26 +943,6 @@ class ProjectConfig:
         if self.git is not None:
             self.git.validate()
 
-        #
-        # Validate source nodes config.
-        #
-        if (
-            len(self.source_nodes) > 0
-            and ProjectFeature.REQUIREMENT_TO_SOURCE_TRACEABILITY
-            not in self.project_features
-        ):
-            print(  # noqa: T201
-                "warning: defining source_nodes without enabling REQUIREMENT_TO_SOURCE_TRACEABILITY "
-                "has no effect"
-            )
-
-        if ProjectFeature.SOURCE_FILE_LANGUAGE_PARSERS in self.project_features:
-            print(  # noqa: T201
-                "info: the SOURCE_FILE_LANGUAGE_PARSERS feature is no longer "
-                "experimental and is now enabled by default. "
-                "It can be safely removed from the project configuration."
-            )
-
         if ProjectFeature.MERMAID in self.project_features:
             DEPRECATION_ENGINE.add_message(
                 "MERMAID_feature_deprecated",
@@ -1082,29 +1016,8 @@ class ProjectConfig:
             )
 
         #
-        # Resolve the source root path.
-        #
-        if os.path.isdir(project_path):
-            source_root_path = self.source_root_path
-            if source_root_path is not None:
-                original_source_root_path = source_root_path
-                if not os.path.isabs(source_root_path):
-                    source_root_path = os.path.join(
-                        project_path, source_root_path
-                    )
-                    source_root_path = os.path.abspath(source_root_path)
-                if not os.path.isdir(source_root_path):
-                    raise ValueError(
-                        "config: "
-                        "source_root_path: "
-                        f"Provided path does not exist: "
-                        f"{original_source_root_path}."
-                    )
-                self.source_root_path = source_root_path
-
-        #
         # Read exclude paths from .gitignore. Add them to the user project's
-        # both SDoc and source file search paths.
+        # SDoc search paths.
         #
         path_to_gitignore = os.path.join(project_path, ".gitignore")
         if os.path.isfile(path_to_gitignore):
@@ -1122,7 +1035,6 @@ class ProjectConfig:
                     patterns.append(line)
 
             self.exclude_doc_paths.extend(patterns)
-            self.exclude_source_paths.extend(patterns)
 
         #
         # Validate that the provided grammar shortcuts all point to existing
@@ -1179,19 +1091,10 @@ class ProjectConfig:
     def is_activated_trace_screen(self) -> bool:
         return ProjectFeature.TRACEABILITY_SCREEN in self.project_features
 
-    def is_activated_deep_trace_screen(self) -> bool:
-        return ProjectFeature.DEEP_TRACEABILITY_SCREEN in self.project_features
-
     def is_activated_project_statistics(self) -> bool:
         return (
             self.get_feature(ProjectFeature.PROJECT_STATISTICS_SCREEN)
             is not None
-        )
-
-    def is_activated_requirements_to_source_traceability(self) -> bool:
-        return (
-            ProjectFeature.REQUIREMENT_TO_SOURCE_TRACEABILITY
-            in self.project_features
         )
 
     def is_activated_requirements_coverage(self) -> bool:
@@ -1259,44 +1162,6 @@ class ProjectConfig:
     def get_project_hash(self) -> str:
         assert self.input_paths is not None and len(self.input_paths) > 0
         return get_md5(self.input_paths[0])
-
-    def get_relevant_source_nodes_entry(
-        self, path_to_file: str
-    ) -> Optional[SourceNodesEntry]:
-        """
-        Get relevant source_nodes config item for a given source code file.
-
-        Returns data for the first entry from source_nodes that is a parent path of path_to_file.
-        If path_to_file is absolute, source node config entries are assumed to be in the source_root_path.
-        """
-
-        source_root_path = self.source_root_path
-        assert source_root_path is not None
-        assert os.path.exists(source_root_path), source_root_path
-
-        source_file_path = Path(path_to_file)
-        for sdoc_source_config_entry_ in self.source_nodes:
-            # FIXME: Move the setting of full paths to .finalize() of this config
-            #        class when it is implemented.
-            if sdoc_source_config_entry_.full_path is None:
-                sdoc_source_config_entry_.full_path = Path(
-                    source_root_path
-                ) / Path(sdoc_source_config_entry_.path)
-
-            if source_file_path.is_absolute():
-                if (
-                    sdoc_source_config_entry_.full_path
-                    in source_file_path.parents
-                ):
-                    return sdoc_source_config_entry_
-            else:
-                if (
-                    Path(sdoc_source_config_entry_.path)
-                    in source_file_path.parents
-                ):
-                    return sdoc_source_config_entry_
-
-        return None
 
 
 class ProjectConfigLoader:
@@ -1367,10 +1232,6 @@ class ProjectConfigLoader:
         # FIXME: Encapsulate all this in project_config.integrate_manage_autouid_config(),
         #        following the example of integrate_export_config().
         project_config.input_paths = [manage_autouid_config.input_path]
-        if project_config.source_root_path is None:
-            project_config.source_root_path = str(
-                Path(manage_autouid_config.input_path).resolve()
-            )
         project_config.auto_uid_mode = True
         project_config.autouuid_include_sections = (
             manage_autouid_config.include_sections
@@ -1395,10 +1256,6 @@ class ProjectConfigLoader:
         )
 
         project_config.input_paths = [format_config.input_path]
-        if project_config.source_root_path is None:
-            project_config.source_root_path = str(
-                Path(format_config.input_path).resolve()
-            )
 
         # FIXME: Traceability Index is coupled with HTML output.
         project_config.export_output_html_root = "NOT_RELEVANT"
@@ -1419,10 +1276,6 @@ class ProjectConfigLoader:
         )
 
         project_config.input_paths = [manage_new_config.project_root_path]
-        if project_config.source_root_path is None:
-            project_config.source_root_path = str(
-                Path(manage_new_config.project_root_path).resolve()
-            )
 
         # FIXME: Traceability Index is coupled with HTML output.
         project_config.export_output_html_root = "NOT_RELEVANT"
@@ -1445,9 +1298,6 @@ class ProjectConfigLoader:
         # FIXME: Encapsulate all this in project_config.integrate_manage_assets_config(),
         #        following the example of integrate_export_config().
         project_config.input_paths = [manage_assets_config.input_path]
-        project_config.source_root_path = str(
-            Path(manage_assets_config.input_path).resolve()
-        )
 
         # FIXME: Traceability Index is coupled with HTML output.
         project_config.export_output_html_root = "NOT_RELEVANT"
@@ -1547,11 +1397,6 @@ class ProjectConfigLoader:
         )
         include_doc_paths: List[str] = []
         exclude_doc_paths: List[str] = []
-        source_root_path = None
-        include_source_paths: List[str] = []
-        exclude_source_paths: List[str] = []
-        test_report_root_dict: Dict[str, str] = {}
-        source_nodes: List[SourceNodesEntry] = []
         html2pdf_strict: bool = False
         html2pdf_template: Optional[str] = None
         custom_css_path: Optional[str] = None
@@ -1599,18 +1444,6 @@ class ProjectConfigLoader:
 
             exclude_doc_paths = project_content.get(
                 "exclude_doc_paths", exclude_doc_paths
-            )
-
-            source_root_path = project_content.get(
-                "source_root_path", source_root_path
-            )
-
-            include_source_paths = project_content.get(
-                "include_source_paths", include_source_paths
-            )
-
-            exclude_source_paths = project_content.get(
-                "exclude_source_paths", exclude_source_paths
             )
 
             html2pdf_strict = project_content.get(
@@ -1661,18 +1494,6 @@ class ProjectConfigLoader:
                 "html2pdf_disable_ssl_check", html2pdf_disable_ssl_check
             )
 
-            if (
-                test_report_root_dict_ := project_content.get(
-                    "test_report_root_dict", None
-                )
-            ) is not None:
-                assert isinstance(test_report_root_dict_, list), (
-                    test_report_root_dict
-                )
-                for test_report_root_entry_ in test_report_root_dict_:
-                    assert isinstance(test_report_root_entry_, dict)
-                    test_report_root_dict.update(test_report_root_entry_)
-
             section_behavior = project_content.get(
                 "section_behavior", section_behavior
             )
@@ -1682,22 +1503,9 @@ class ProjectConfigLoader:
                 "document_line_width", document_line_width
             )
 
-            if "source_nodes" in project_content:
-                source_nodes_config = project_content["source_nodes"]
-                assert isinstance(source_nodes_config, list)
-                for item_ in source_nodes_config:
-                    source_node_path = next(iter(item_))
-                    source_node_item = item_[source_node_path]
-                    source_nodes.append(
-                        SourceNodesEntry(
-                            path=source_node_path,
-                            uid=source_node_item["uid"],
-                            node_type=source_node_item["node_type"],
-                            sdoc_to_source_map=source_node_item["map"]
-                            if "map" in source_node_item
-                            else {},
-                        )
-                    )
+            for removed_option_ in REMOVED_PROJECT_OPTIONS:
+                if removed_option_ in project_content:
+                    _print_removed_option_warning(removed_option_)
 
         if "server" in config_dict:
             server_content = config_dict["server"]
@@ -1726,11 +1534,6 @@ class ProjectConfigLoader:
             lazy_document_loading_threshold=lazy_document_loading_threshold,
             include_doc_paths=include_doc_paths,
             exclude_doc_paths=exclude_doc_paths,
-            source_root_path=source_root_path,
-            include_source_paths=include_source_paths,
-            exclude_source_paths=exclude_source_paths,
-            test_report_root_dict=test_report_root_dict,
-            source_nodes=source_nodes,
             html2pdf_strict=html2pdf_strict,
             html2pdf_template=html2pdf_template,
             custom_css_path=custom_css_path,
@@ -1750,3 +1553,12 @@ class ProjectConfigLoader:
             language=language,
             _config_last_update=config_last_update,
         )
+
+
+def _print_removed_option_warning(option_name: str) -> None:
+    print(  # noqa: T201
+        f"warning: config: the option '{option_name}' has been removed from "
+        f"StrictDoc and is ignored. Remove it from the project "
+        f"configuration.",
+        file=sys.stderr,
+    )

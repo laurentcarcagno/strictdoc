@@ -9,10 +9,6 @@ application keeps no client secret.
 
 The tokens are never written in a message, a log or a representation of an
 object.
-
-@relation(SDOC-SRS-1234, scope=file)
-@relation(SDOC-SRS-1235, scope=file)
-@relation(SDOC-SRS-1238, scope=file)
 """
 
 import base64
@@ -215,8 +211,6 @@ def revoke_token(*, gitlab_url: str, client_id: str, token: str) -> bool:
     does not work after the sign-out. It returns True when GitLab accepted. It
     never raises: a revocation that fails leaves the sign-out as it is, and
     the token ends by itself. Nothing of the token goes to a message.
-
-    @relation(SDOC-SRS-1234, scope=function)
     """
     request = urllib.request.Request(
         f"{_normalize_gitlab_url(gitlab_url)}/oauth/revoke",

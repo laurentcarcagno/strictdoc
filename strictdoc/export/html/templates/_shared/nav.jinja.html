@@ -106,19 +106,6 @@
   </a>
 {%- endif -%}
 
-{%- if view_object.project_config.is_activated_requirements_to_source_traceability() -%}
-  <a
-    data-link="source_coverage"
-    class="nav_button"
-    href="{{ view_object.render_url('source_coverage.html') }}"
-    title="{{ _("Source coverage") }}"
-    data-testid="project-tree-link-source-coverage"
-  >
-    {% include "icons/ico16_source.svg" %}
-    <span class="nav_button__label">{{ _("Source coverage") }}</span>
-  </a>
-{%- endif -%}
-
 {%- set project_statistics_feature = view_object.project_config.get_feature("PROJECT_STATISTICS_SCREEN") -%}
 {%- if project_statistics_feature is not none -%}
   <a
@@ -133,21 +120,6 @@
   </a>
 {%- endif -%}
 
-{%- set tree_map_feature = view_object.project_config.get_feature(
-  "TREE_MAP_SCREEN"
-) -%}
-{%- if tree_map_feature is not none -%}
-  <a
-    data-link="tree-map"
-    class="nav_button"
-    href="{{ view_object.render_url('tree_map.html') }}"
-    title="{{ _("Project map") }}"
-    data-testid="project-tree-link-tree-map"
-  >
-    {% include tree_map_feature.screen_icon() %}
-    <span class="nav_button__label">{{ _("Project map") }}</span>
-  </a>
-{%- endif -%}
 {%- endset -%}
 
 {%- set nav_group_review -%}

@@ -1,8 +1,6 @@
 """
 The Format abstraction: top-level abstraction for all formats that
 StrictDoc can export to and/or import from.
-
-@relation(SDOC-SRS-119, scope=file)
 """
 
 import argparse
@@ -130,8 +128,8 @@ class Format(ABC):
         supported_extensions() positionally when both lists are the same
         length (e.g. ReqIFFormat's ["reqif-sdoc", "reqifz-sdoc"] <->
         [".reqif", ".reqifz"]); otherwise falls back to the first handle.
-        Returns None if this Format has no CLI handle at all (e.g.
-        JUnitXMLFormat) or doesn't support the given extension.
+        Returns None if this Format has no CLI handle at all or doesn't
+        support the given extension.
         """
         handles = cls.handles()
         if not handles:

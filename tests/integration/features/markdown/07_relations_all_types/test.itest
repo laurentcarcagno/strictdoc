@@ -21,35 +21,19 @@ CHECK-HTML: id="REQ-PARENT-EXPLICIT-CHILD"
 CHECK-HTML: RELATIONS (Child):
 CHECK-HTML: class="requirement__link-child" href="{{.*}}#REQ-CHILD"
 
-# REQ-FILE-C has a file relation to a C function
+# The File relations are read, neither resolved nor displayed
 CHECK-HTML: id="REQ-FILE-C"
-CHECK-HTML: RELATIONS (File):
-CHECK-HTML: class="requirement__link-file" href="{{.*}}/_source_files/file.c.html#REQ-FILE-C#1#1"
-CHECK-HTML: file.c, <i>lines: 1-1</i>, function my_function()
-
-# REQ-FILE-PY has a file relation to a Python class
 CHECK-HTML: id="REQ-FILE-PY"
-CHECK-HTML: RELATIONS (File):
-CHECK-HTML: class="requirement__link-file" href="{{.*}}/_source_files/file.py.html#REQ-FILE-PY#1#2"
-CHECK-HTML: file.py, <i>lines: 1-2</i>, class MyClass
-
-# REQ-FILE-RUST has a file relation without Element
 CHECK-HTML: id="REQ-FILE-RUST"
-CHECK-HTML: RELATIONS (File):
-CHECK-HTML: class="requirement__link-file" href="{{.*}}/_source_files/file.rs.html#REQ-FILE-RUST#1#1"
-CHECK-HTML: file.rs, <i>lines: 1-1</i>, entire file
-
-# REQ-FILE-LINE-RANGE has a file relation to an explicit line range
 CHECK-HTML: id="REQ-FILE-LINE-RANGE"
-CHECK-HTML: RELATIONS (File):
-CHECK-HTML: class="requirement__link-file" href="{{.*}}/_source_files/file.c.html#REQ-FILE-LINE-RANGE#10#20"
-CHECK-HTML: file.c, <i>lines: 10-20</i>, range
 
 # REQ-MULTI has two Parent relations
 CHECK-HTML: id="REQ-MULTI"
 CHECK-HTML: RELATIONS (Parent):
 CHECK-HTML: class="requirement__link-parent" href="{{.*}}#REQ-PARENT"
 CHECK-HTML: class="requirement__link-parent" href="{{.*}}#REQ-PARENT-EXPLICIT-CHILD"
-CHECK-HTML: RELATIONS (File):
-CHECK-HTML: class="requirement__link-file" href="{{.*}}/_source_files/file.c.html#REQ-MULTI#1#23"
-CHECK-HTML: file.c, <i>lines: 1-23</i>, entire file
+
+RUN: %cat %T/html/%THIS_TEST_FOLDER/input.html | filecheck %s --dump-input=fail --check-prefix CHECK-NO-FILE
+CHECK-NO-FILE: id="REQ-PARENT"
+CHECK-NO-FILE-NOT: RELATIONS (File):
+CHECK-NO-FILE-NOT: _source_files

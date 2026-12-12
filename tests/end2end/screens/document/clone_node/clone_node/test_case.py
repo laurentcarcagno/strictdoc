@@ -1,7 +1,3 @@
-"""
-@relation(SDOC-SRS-161, scope=file)
-"""
-
 import requests
 from selenium.webdriver.common.by import By
 

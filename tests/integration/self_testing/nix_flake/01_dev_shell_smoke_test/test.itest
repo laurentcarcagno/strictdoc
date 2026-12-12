@@ -12,7 +12,7 @@ RUN: cd "%strictdoc_root" && nix --extra-experimental-features "nix-command flak
 
 # Two dependencies resolved from uv.lock: one shipped as a binary wheel, one
 # that nixpkgs does not carry at all.
-RUN: cd "%strictdoc_root" && nix --extra-experimental-features "nix-command flakes" develop --command python3 -c "import pandas, tree_sitter_c; print('dependencies ok')" | filecheck %s --check-prefix=CHECK-DEPS
+RUN: cd "%strictdoc_root" && nix --extra-experimental-features "nix-command flakes" develop --command python3 -c "import orjson, html2pdf4doc; print('dependencies ok')" | filecheck %s --check-prefix=CHECK-DEPS
 
 CHECK-DEPS: dependencies ok
 

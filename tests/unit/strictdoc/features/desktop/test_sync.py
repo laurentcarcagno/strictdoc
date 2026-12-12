@@ -2,10 +2,6 @@
 The synchronization of a project of the desktop application: the update, the
 merge that is made alone, the merge that waits for the user, the files that
 are not documents, the roles, and the timers.
-
-@relation(SDOC-SRS-1245, scope=file)
-@relation(SDOC-SRS-1247, scope=file)
-@relation(SDOC-SRS-1250, scope=file)
 """
 
 import json
@@ -1315,9 +1311,6 @@ def _is_excluded(project: Project, relative: str) -> bool:
 def test_041_the_copy_of_the_colleague_is_in_no_commit_and_not_in_status(
     project: Project,
 ) -> None:
-    """
-    @relation(SDOC-SRS-1247, scope=function)
-    """
     _commit_picture_of_user(project, "picture.png")
     project.colleague_sends({"picture.png": b"\x89PNG theirs"})
 
@@ -1345,9 +1338,6 @@ def test_041_the_copy_of_the_colleague_is_in_no_commit_and_not_in_status(
 def test_042_two_copies_of_the_same_file_write_one_line_each(
     project: Project,
 ) -> None:
-    """
-    @relation(SDOC-SRS-1247, scope=function)
-    """
     _commit_picture_of_user(project, "picture.png")
     project.colleague_sends({"picture.png": b"\x89PNG theirs"})
     assert project.synchronize("author") is True
@@ -1373,9 +1363,6 @@ def test_042_two_copies_of_the_same_file_write_one_line_each(
 
 
 def test_043_a_line_that_exists_is_not_written_again(project: Project) -> None:
-    """
-    @relation(SDOC-SRS-1247, scope=function)
-    """
     service = DesktopGitService(str(project.folder), GitAccess())
     repo = Repo(project.folder)
     try:
@@ -1406,9 +1393,6 @@ def test_043_a_line_that_exists_is_not_written_again(project: Project) -> None:
 def test_044_a_name_with_special_characters_is_excluded_as_it_is(
     project: Project, name: str, other: str
 ) -> None:
-    """
-    @relation(SDOC-SRS-1247, scope=function)
-    """
     _commit_picture_of_user(project, name)
     project.colleague_sends({name: b"\x89PNG theirs"})
 
@@ -1432,9 +1416,6 @@ def test_044_a_name_with_special_characters_is_excluded_as_it_is(
 
 
 def test_045_a_backslash_in_the_name_is_escaped(project: Project) -> None:
-    """
-    @relation(SDOC-SRS-1247, scope=function)
-    """
     service = DesktopGitService(str(project.folder), GitAccess())
     repo = Repo(project.folder)
     try:
@@ -1470,9 +1451,6 @@ def _keep_a_copy(project: Project) -> Path:
 def test_046_the_lines_of_the_application_are_in_a_block_of_their_own(
     project: Project,
 ) -> None:
-    """
-    @relation(SDOC-SRS-1247, scope=function)
-    """
     exclude = project.folder / ".git" / "info" / "exclude"
     exclude.write_text(exclude.read_text() + "/mine.log\n", encoding="utf-8")
 
@@ -1490,9 +1468,6 @@ def test_046_the_lines_of_the_application_are_in_a_block_of_their_own(
 def test_047_a_copy_that_is_removed_is_forgotten_at_the_next_update(
     project: Project,
 ) -> None:
-    """
-    @relation(SDOC-SRS-1247, scope=function)
-    """
     copy = _keep_a_copy(project)
     # While the copy is there, its line stays through an update.
     assert project.synchronize("author") is False
@@ -1513,9 +1488,6 @@ def test_047_a_copy_that_is_removed_is_forgotten_at_the_next_update(
 
 
 def test_048_a_copy_that_is_renamed_is_shared(project: Project) -> None:
-    """
-    @relation(SDOC-SRS-1247, scope=function)
-    """
     copy = _keep_a_copy(project)
     assert _get_status(project) == ""
 
@@ -1530,9 +1502,6 @@ def test_048_a_copy_that_is_renamed_is_shared(project: Project) -> None:
 def test_049_only_the_lines_of_missing_files_are_forgotten(
     project: Project,
 ) -> None:
-    """
-    @relation(SDOC-SRS-1247, scope=function)
-    """
     first = _keep_a_copy(project)
     project.colleague_sends({"picture.png": b"\x89PNG theirs again"})
     assert project.synchronize("author") is True
@@ -1558,9 +1527,6 @@ def test_049_only_the_lines_of_missing_files_are_forgotten(
 
 
 def test_050_the_notice_says_how_to_share_the_copy(project: Project) -> None:
-    """
-    @relation(SDOC-SRS-1247, scope=function)
-    """
     _keep_a_copy(project)
 
     text = project.runtime.sync_notice_text

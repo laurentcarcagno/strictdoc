@@ -1,7 +1,3 @@
-"""
-@relation(SDOC-SRS-28, scope=file)
-"""
-
 from types import SimpleNamespace
 
 import pytest

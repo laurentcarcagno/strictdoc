@@ -15,19 +15,12 @@ en bas de ce document.
 | `export` | | `ExportAction` : orchestre l'export (voir [01](01-cli-et-commandes.md)) | |
 | `search` | `SEARCH` | recherche plein texte, requêtes, facettes (type, statut, liens) | `SearchScreenViewObject`, route `/search`, `static_html_search.js` |
 | `trace` | `TRACEABILITY_SCREEN` | vue traçabilité d'un document | `<doc>-TRACE.html` |
-| `deep_trace` | `DEEP_TRACEABILITY_SCREEN` | traçabilité profonde (jusqu'aux feuilles) | `<doc>-DEEP-TRACE.html` |
 | `traceability_matrix` | `TRACEABILITY_MATRIX_SCREEN` | matrice exigences vers exigences | `traceability_matrix.html` |
 | `project_statistics` | `PROJECT_STATISTICS_SCREEN` | métriques du projet | `project_statistics.html` |
-| `tree_map` | `TREE_MAP_SCREEN` | carte arborescente de la couverture (« Project map » dans la barre latérale) | `tree_map.html` |
-| `source_coverage` | `REQUIREMENT_TO_SOURCE_TRACEABILITY` | couverture du code par les exigences | `source_coverage.html` |
-| `source_file_view` | `REQUIREMENT_TO_SOURCE_TRACEABILITY` | un fichier source avec ses marqueurs | `_source_files/<chemin>.html` |
 | `diff_and_changelog` | `DIFF` | différences entre deux révisions Git ou deux dossiers (« Compare versions » dans la barre latérale) | `/diff`, `/diff_result`, `--generate-diff-*` |
 | `html2pdf` | `HTML2PDF` | export PDF | `output/html2pdf/pdf/*.pdf` |
-| `doxygen` | | fichier de tags Doxygen | `strictdoc.tag` |
 | `project_index` | | arbre du projet, carte du projet, barre latérale | `index.html`, `/fragments/project_tree` |
-| `nestor` | `NESTOR` | graphe Nestor (bundle JS) | `/__nestor` |
-| `launcher` | | fenêtre Tk de lancement (`strictdoc launcher`) | |
-| `mathjax`, `mermaid`, `plantuml` | `MATHJAX`, `MERMAID` | ressources JS pour formules et diagrammes | |
+| `mathjax`, `mermaid`, `plantuml` | `MERMAID` | ressources JS pour formules et diagrammes | |
 | `milkdown` | | bundle de l'éditeur Markdown | voir [06](06-frontend-et-export-html.md) |
 
 ## `search`
@@ -54,37 +47,23 @@ Ajouts du fork dans `search/facets.py` (`SDOC-SRS-1214`) :
   facettes se combine par ET avec le texte ; une valeur inconnue est ignorée.
 - `collect_statuses` liste les valeurs de `STATUS` du projet pour le menu.
 
-## `trace`, `deep_trace`, `traceability_matrix`
+## `trace`, `traceability_matrix`
 
 Générateurs minces (`generator.py`, 40 lignes) qui produisent la page du
-document avec le gabarit « trace » ou « deep trace ». La matrice
+document avec le gabarit « trace ». La matrice
 (`traceability_matrix/generator.py`, `view_object.py`) croise les documents deux
 à deux selon `traceability_matrix_relation_columns`.
 
-## `project_statistics` et `tree_map` (les deux `Feature` migrées)
+## `project_statistics` (seule `Feature` migrée)
 
-Seules features qui implémentent `core/feature.Feature`
+Seule feature qui implémente `core/feature.Feature`
 (`feature.py` : `HANDLE`, `supports_export`, `export`, `supports_server`,
 `screen_filename`, `render_screen`, `screen_icon`).
 
 - `project_statistics` : `generator.py` calcule des `MetricSection` (`metric.py`)
   sur l'index, en quatre sections : informations générales, sections,
-  exigences, fichiers source ; `statistics_generator` du `ProjectConfig` peut pointer vers
+  exigences, TBD/TBC ; `statistics_generator` du `ProjectConfig` peut pointer vers
   un générateur personnalisé. Écran rendu par `screen.py`.
-- `tree_map` : `data_generator.py` (500 lignes) construit un `TreeMap`
-  (`models.py`) : un rectangle par document, nœud ou fichier, colorié par ratio
-  de couverture (`_get_coverage_color`) ; le navigateur le dessine
-  (`assets/tree_map/*.js`). `plotly` et `pandas` sont listés dans les
-  dépendances de `pyproject.toml`, mais aucun module Python ne les importe.
-
-## `source_coverage` et `source_file_view`
-
-Alimentées par `FileTraceabilityIndex` ([04](04-core-index-et-tracabilite.md)).
-`source_file_view/generator.py` colore les fichiers avec Pygments (lexeurs C,
-C++, Python, JS, TOML, YAML, RST, TeX, Jinja), insère les liens des marqueurs
-vers les nœuds et affiche les plages couvertes. `source_coverage` dresse la liste
-des fichiers avec leur couverture. Le serveur les génère à la demande (branche
-`_source_files` de `generate_document`).
 
 ## `diff_and_changelog` (2 050 lignes)
 
@@ -130,15 +109,6 @@ tracer des barres de changement dans le PDF.
 `generator.py` (`index.html`), `project_map_generator.py` (carte JS de l'arbre),
 `sidebar.py` (route `/fragments/project_tree`, ajoutée par le fork pour que
 chaque écran serveur montre l'arbre).
-
-## `launcher`
-
-`strictdoc launcher` ouvre une application Tk (`launcher_frame.py`, 1 930
-lignes) qui choisit un dossier de travail, lit le titre du projet dans
-`strictdoc_config.py` ou `strictdoc.toml`, mémorise ses réglages dans
-`.strictdoc_launcher.json` et lance l'export ou le serveur par un sous-processus
-`strictdoc.cli.main`. `git_action.py` : actions Git de la fenêtre. Disponible seulement si
-`tkinter` est installé (`is_launcher_available()`).
 
 ## Bibliothèques JS
 

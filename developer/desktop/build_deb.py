@@ -13,9 +13,6 @@ Layout of the package:
 - /usr/share/applications/strictdoc-desktop.desktop   the menu entry
 - /usr/share/icons/hicolor/scalable/apps/             the icon
 - postrm: removes what the application wrote in /opt/strictdoc-desktop
-
-@relation(SDOC-SRS-1256, scope=file)
-@relation(SDOC-SRS-1258, scope=file)
 """
 
 import argparse

@@ -8,9 +8,6 @@ and nothing is extracted.
 
 The download cache is a folder given with --cache-dir, or a temporary folder
 that the script deletes at the end. It is never in the profile of the user.
-
-@relation(SDOC-SRS-1257, scope=file)
-@relation(SDOC-SRS-1258, scope=file)
 """
 
 import argparse

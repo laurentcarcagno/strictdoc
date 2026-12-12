@@ -381,8 +381,7 @@
          * Column sorting
          *
          * The sort logic (save originalRows, sort by textContent, restore on reset)
-         * mirrors source_coverage_screen.js — a shared pattern, candidate for future
-         * extraction into a common helper.
+         * is a candidate for a shared helper.
          *
          * Three-state cycle per column: none → asc → desc → none.
          * State is stored in data-sort attribute on <th>; CSS uses it to show
@@ -405,7 +404,7 @@
             const tbody = getTbody();
             if (!tbody) return;
             const rows = Array.from(tbody.querySelectorAll(':scope > tr'));
-            // Same comparator as source_coverage_screen.js (textContent / localeCompare).
+            // Compare by textContent with localeCompare.
             rows.sort((a, b) => {
                 const cellA = (a.children[index] || {}).textContent || '';
                 const cellB = (b.children[index] || {}).textContent || '';

@@ -17,9 +17,6 @@ The tokens are in no variable of the environment of the application: a
 program that the application starts would read them. Git gets the access
 token in the environment of its own process only (git_access.py). The value is
 never logged.
-
-@relation(SDOC-SRS-1235, scope=file)
-@relation(SDOC-SRS-1239, scope=file)
 """
 
 import json
@@ -362,8 +359,6 @@ class TokenKeeper:
         End the session: GitLab is asked to revoke the tokens, then the record
         is deleted. A revocation that fails changes nothing to the rest: the
         user is signed out here, and the tokens end by themselves.
-
-        @relation(SDOC-SRS-1234, scope=function)
         """
         # No renewal runs from the reading of the session to its end: one that
         # gave a new pair of tokens meanwhile would leave that pair valid at

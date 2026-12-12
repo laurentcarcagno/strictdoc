@@ -2,10 +2,6 @@
 The queue that sends the commits to the server. The tests run the real Git on
 bare repositories of the disk, and a server that does not answer for the
 shutdown. Nothing reaches the network or reads a credential of the computer.
-
-@relation(SDOC-SRS-1242, scope=file)
-@relation(SDOC-SRS-1243, scope=file)
-@relation(SDOC-SRS-1244, scope=file)
 """
 
 import os

@@ -124,8 +124,6 @@ class GitCommitter:
         Commit the paths. After a commit that was made, the function
         after_commit is called (the desktop application sends the commit from
         it), and its failure never fails the save.
-
-        @relation(SDOC-SRS-1242, scope=function)
         """
         committed = self.service.commit_paths(
             paths, message, self.author_provider()

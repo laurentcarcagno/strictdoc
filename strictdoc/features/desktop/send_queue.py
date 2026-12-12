@@ -37,10 +37,6 @@ A refusal of the server, a protected branch for example, is a refusal.
 
 The queue tries again after a growing wait, up to one minute, and at once
 when the user saves or when a session comes back.
-
-@relation(SDOC-SRS-1242, scope=file)
-@relation(SDOC-SRS-1243, scope=file)
-@relation(SDOC-SRS-1244, scope=file)
 """
 
 import logging

@@ -180,9 +180,6 @@ def _make_handler(touched):
 
 
 def test_handler_ignores_the_events_of_a_read(tmp_path):
-    """
-    @relation(SDOC-SRS-126, scope=function)
-    """
     touched = []
     handler = _make_handler(touched)
     path = str(tmp_path / "doc.sdoc")
@@ -196,9 +193,6 @@ def test_handler_ignores_the_events_of_a_read(tmp_path):
 
 
 def test_handler_still_reports_a_write(tmp_path):
-    """
-    @relation(SDOC-SRS-126, scope=function)
-    """
     touched = []
     handler = _make_handler(touched)
     path = str(tmp_path / "doc.sdoc")
@@ -211,9 +205,6 @@ def test_handler_still_reports_a_write(tmp_path):
 def test_reading_a_watched_file_triggers_nothing_and_keeps_the_inhibition(
     tmp_path,
 ):
-    """
-    @relation(SDOC-SRS-126, scope=function)
-    """
     called = []
     document_path = tmp_path / "doc.sdoc"
     document_path.write_text("[DOCUMENT]\nTITLE: Doc\n", encoding="utf8")
@@ -236,9 +227,6 @@ def test_reading_a_watched_file_triggers_nothing_and_keeps_the_inhibition(
 
 
 def test_a_write_after_the_inhibition_is_inhibited(tmp_path):
-    """
-    @relation(SDOC-SRS-126, scope=function)
-    """
     called = []
     document_path = tmp_path / "doc.sdoc"
     document_path.write_text("[DOCUMENT]\nTITLE: Doc\n", encoding="utf8")
@@ -261,9 +249,6 @@ def test_a_write_after_the_inhibition_is_inhibited(tmp_path):
 
 
 def test_event_types_of_a_read_are_the_ones_that_the_module_has():
-    """
-    @relation(SDOC-SRS-126, scope=function)
-    """
     assert get_event_types_without_change(
         SimpleNamespace(
             EVENT_TYPE_OPENED="opened",
@@ -273,9 +258,6 @@ def test_event_types_of_a_read_are_the_ones_that_the_module_has():
 
 
 def test_a_watchdog_without_the_constants_still_loads_the_handler(tmp_path):
-    """
-    @relation(SDOC-SRS-126, scope=function)
-    """
     # An old watchdog: neither constant exists, or only one of them.
     assert get_event_types_without_change(SimpleNamespace()) == ()
     assert get_event_types_without_change(

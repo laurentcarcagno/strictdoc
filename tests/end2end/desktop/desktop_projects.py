@@ -1,8 +1,6 @@
 """
 The projects that the end2end tests of the desktop application open: remotes
 on the disk (bare repositories) and the catalog file that lists them.
-
-@relation(SDOC-SRS-1230, scope=file)
 """
 
 import json

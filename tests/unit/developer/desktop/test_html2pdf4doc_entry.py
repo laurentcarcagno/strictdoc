@@ -1,7 +1,3 @@
-"""
-@relation(SDOC-SRS-1258, scope=file)
-"""
-
 from typing import Any
 
 from developer.desktop import html2pdf4doc_entry

@@ -36,7 +36,6 @@ from starlette.responses import (
 )
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
-from strictdoc.backend.json.json_generator import JSONGenerator
 from strictdoc.backend.reqif.p01_sdoc.reqif_to_sdoc_converter import (
     P01_ReqIFToSDocConverter,
 )
@@ -59,9 +58,6 @@ from strictdoc.backend.sdoc.models.model import (
 )
 from strictdoc.backend.sdoc.models.node import (
     SDocNode,
-)
-from strictdoc.backend.sdoc_source_code.models.source_file_info import (
-    SourceFileTraceabilityInfo,
 )
 from strictdoc.core.analyzers.document_stats import DocumentTreeStats
 from strictdoc.core.analyzers.document_uid_analyzer import DocumentUIDAnalyzer
@@ -163,9 +159,6 @@ from strictdoc.features.html2pdf.pdf_print_driver import (
 from strictdoc.features.i18n.i18n import gettext
 from strictdoc.features.item_page.router import create_item_page_router
 from strictdoc.features.llm.router import create_llm_routers
-from strictdoc.features.nestor.view_object import (
-    NestorViewObject,
-)
 from strictdoc.features.project_index.sidebar import create_sidebar_router
 from strictdoc.features.project_index.view_object import (
     ProjectTreeViewObject,
@@ -279,14 +272,6 @@ def search_node_matches_plain_text_query(
             ):
                 return True
         return False
-    if isinstance(node, SourceFileTraceabilityInfo):
-        if node.source_file is None:
-            return False
-        return search_text_matches_plain_text_query(
-            node.source_file.in_doctree_source_file_rel_path,
-            phrase=phrase,
-            pattern=pattern,
-        )
     return False
 
 
@@ -298,9 +283,6 @@ def resolve_uploaded_asset_subfolder(
     requirement_mid_permanent: bool,
     requirement_uid: Optional[str],
 ) -> Optional[str]:
-    """
-    @relation(SDOC-LLR-213, scope=function)
-    """
     if mids_enabled or requirement_mid_permanent:
         return requirement_mid
     # We cannot reliably track an asset for a node that does not exist yet.
@@ -837,10 +819,6 @@ def create_main_router(
     def get_edit_requirement(
         node_id: str, context_document_mid: str
     ) -> Response:
-        """
-        @relation(SDOC-SRS-55, scope=function)
-        """
-
         requirement: SDocNode = (
             export_action.traceability_index.get_node_by_mid(MID(node_id))
         )
@@ -953,10 +931,6 @@ def create_main_router(
     def document__update_requirement(
         request_form_data: FormData = Depends(parse_form_data),
     ) -> Response:
-        """
-        @relation(SDOC-SRS-55, scope=function)
-        """
-
         request_dict = dict(request_form_data)
         requirement_mid = request_dict["requirement_mid"]
         requirement: SDocNode = (
@@ -2580,10 +2554,6 @@ def create_main_router(
         "/actions/document/cancel_edit_requirement", response_class=Response
     )
     def cancel_edit_requirement(requirement_mid: str) -> Response:
-        """
-        @relation(SDOC-SRS-55, scope=function)
-        """
-
         assert isinstance(requirement_mid, str) and len(requirement_mid) > 0, (
             f"{requirement_mid}"
         )
@@ -2761,8 +2731,6 @@ def create_main_router(
     ) -> JSONResponse:
         """
         Handle upload of assets (images for now).
-
-        @relation(SDOC-LLR-215, scope=function)
         """
         document: Optional[SDocDocument] = (
             export_action.traceability_index.get_node_by_mid_weak(
@@ -2830,7 +2798,6 @@ def create_main_router(
         )
         asset_manager = export_action.traceability_index.asset_manager
 
-        # @relation(SDOC-LLR-213, scope=range_start)
         mids_enabled = True
         if hasattr(document, "config") and document.config is not None:
             if document.config.enable_mid is not True:
@@ -2858,7 +2825,6 @@ def create_main_router(
                     "Please save the requirement first before uploading any images."
                 ),
             )
-        # @relation(SDOC-LLR-213, scope=range_end)
 
         # Create a node-specific subfolder based on the requirement_mid for assets of this node, in the _assets
         # folder relative to the document location.
@@ -2958,10 +2924,6 @@ def create_main_router(
     def move_node(
         request_form_data: FormData = Depends(parse_form_data),
     ) -> Response:
-        """
-        @relation(SDOC-SRS-92, scope=function)
-        """
-
         request_dict: Dict[str, str] = dict(request_form_data)
         moved_node_mid: str = request_dict["moved_node_mid"]
         target_mid: str = request_dict["target_mid"]
@@ -3256,10 +3218,6 @@ def create_main_router(
         "/actions/project_index/new_document", response_class=Response
     )
     def get_new_document(folder: str = "") -> Response:
-        """
-        @relation(SDOC-SRS-107, scope=function)
-        """
-
         output = env().render_template_as_markup(
             "actions/project_index/stream_new_document.jinja.html",
             error_object=ErrorObject(),
@@ -3463,10 +3421,6 @@ def create_main_router(
         document_path: str = Form(""),
         reviewers: str = Form(""),
     ) -> Response:
-        """
-        @relation(SDOC-SRS-107, scope=function)
-        """
-
         error_object = ErrorObject()
         if document_title is None or len(document_title) == 0:
             error_object.add_error(
@@ -3723,7 +3677,6 @@ def create_main_router(
             document.meta.get_html_doc_path(),
             document.meta.get_html_table_path(),
             document.meta.get_html_traceability_path(),
-            document.meta.get_html_deep_traceability_path(),
             document.meta.get_html_pdf_path(),
         ]
         for html_path in html_paths:
@@ -3852,10 +3805,6 @@ def create_main_router(
 
     @read_router.get("/actions/document/edit_config", response_class=Response)
     def document__edit_config(document_mid: str) -> Response:
-        """
-        @relation(SDOC-SRS-57, scope=function)
-        """
-
         document: SDocDocument = (
             export_action.traceability_index.get_node_by_mid(MID(document_mid))
         )
@@ -3954,10 +3903,6 @@ def create_main_router(
     def document__save_edit_config(
         request_form_data: FormData = Depends(parse_form_data),
     ) -> Response:
-        """
-        @relation(SDOC-SRS-57, scope=function)
-        """
-
         request_dict: Dict[str, str] = dict(request_form_data)
         document_mid: str = request_dict["document_mid"]
         document: SDocDocument = (
@@ -4136,10 +4081,6 @@ def create_main_router(
         "/actions/document/cancel_edit_config", response_class=Response
     )
     def document__cancel_edit_config(document_mid: str) -> Response:
-        """
-        @relation(SDOC-SRS-57, scope=function)
-        """
-
         document: SDocDocument = (
             export_action.traceability_index.get_node_by_mid(MID(document_mid))
         )
@@ -4229,10 +4170,6 @@ def create_main_router(
 
     @read_router.get("/actions/document/edit_grammar", response_class=Response)
     def document__edit_grammar(document_mid: str) -> Response:
-        """
-        @relation(SDOC-SRS-56, scope=function)
-        """
-
         document: SDocDocument = (
             export_action.traceability_index.get_node_by_mid(MID(document_mid))
         )
@@ -4255,10 +4192,6 @@ def create_main_router(
     def document__save_grammar(
         request_form_data: FormData = Depends(parse_form_data),
     ) -> Response:
-        """
-        @relation(SDOC-SRS-56, scope=function)
-        """
-
         request_dict: Dict[str, str] = dict(request_form_data)
         document_mid: str = request_dict["document_mid"]
         document: SDocDocument = (
@@ -4342,10 +4275,6 @@ def create_main_router(
         "/actions/document/add_grammar_element", response_class=Response
     )
     def document__add_grammar_element(document_mid: str) -> Response:
-        """
-        @relation(SDOC-SRS-56, scope=function)
-        """
-
         form_object: GrammarFormObject = GrammarFormObject(
             document_mid=document_mid,
             fields=[],  # Not used in this limited partial template.
@@ -4367,10 +4296,6 @@ def create_main_router(
     def document__edit_grammar_element(
         document_mid: str, element_mid: str
     ) -> Response:
-        """
-        @relation(SDOC-SRS-56, scope=function)
-        """
-
         document: SDocDocument = (
             export_action.traceability_index.get_node_by_mid(MID(document_mid))
         )
@@ -4397,10 +4322,6 @@ def create_main_router(
     def document__save_grammar_element(
         request_form_data: FormData = Depends(parse_form_data),
     ) -> Response:
-        """
-        @relation(SDOC-SRS-56, scope=function)
-        """
-
         request_dict: Dict[str, str] = dict(request_form_data)
         document_mid: str = request_dict["document_mid"]
         document: SDocDocument = (
@@ -4487,10 +4408,6 @@ def create_main_router(
         "/actions/document/add_grammar_field", response_class=Response
     )
     def document__add_grammar_field(document_mid: str) -> Response:
-        """
-        @relation(SDOC-SRS-56, scope=function)
-        """
-
         form_object: GrammarElementFormObject = GrammarElementFormObject(
             document_mid=document_mid,
             element_mid="NOT_RELEVANT",
@@ -4515,10 +4432,6 @@ def create_main_router(
         "/actions/document/add_grammar_relation", response_class=Response
     )
     def document__add_grammar_relation(document_mid: str) -> Response:
-        """
-        @relation(SDOC-SRS-56, scope=function)
-        """
-
         form_object = GrammarElementFormObject(
             document_mid=document_mid,
             element_mid="NOT_RELEVANT",
@@ -4909,31 +4822,6 @@ def create_main_router(
                         ):
                             result.append(node)
 
-                if (
-                    export_action.traceability_index.document_tree.source_tree
-                    is not None
-                ):
-                    for source_file_ in export_action.traceability_index.document_tree.source_tree.source_files:
-                        source_file_info_: SourceFileTraceabilityInfo = export_action.traceability_index.get_file_traceability_index().get_coverage_info(
-                            source_file_.in_doctree_source_file_rel_path_posix
-                        )
-                        if facet_query is not None and not (
-                            facet_query.evaluate(source_file_info_)
-                        ):
-                            continue
-                        if not has_text_query or (
-                            (
-                                node_query is not None
-                                and node_query.evaluate(source_file_info_)
-                            )
-                            or search_node_matches_plain_text_query(
-                                source_file_info_,
-                                phrase=plain_text_query_phrase,
-                                pattern=plain_text_query_pattern,
-                            )
-                        ):
-                            result.append(source_file_info_)
-
                 search_results = result
             # Catch unexpected errors but exclude from code coverage, because
             # it is not clear yet how to write a test that triggers this.
@@ -4970,8 +4858,6 @@ def create_main_router(
 
         The UID of the node identified by the optional parameter "exclude_requirement_mid" is excluded,
         so that a node cannot be linked to itself.
-
-        @relation(SDOC-SRS-120, scope=function)
         """
         output = ""
         if q is not None:
@@ -5232,29 +5118,6 @@ def create_main_router(
             headers={"Cache-Control": "no-cache"},
         )
 
-    # Nestor is a highly experimental feature that is unlikely to make it to the
-    # stable feature set. Excluding it from code coverage.
-    @write_router.get("/__nestor", response_class=Response)  # pragma: no cover
-    def get_nestor() -> Response:  # pragma: no cover
-        output_json_root = os.path.join(project_config.output_dir, "html")
-        Path(output_json_root).mkdir(parents=True, exist_ok=True)
-        JSONGenerator().export_tree(
-            export_action.traceability_index, project_config, output_json_root
-        )
-        path_to_json = os.path.join("index.json")
-        view_object = NestorViewObject(
-            traceability_index=export_action.traceability_index,
-            project_config=project_config,
-            templates=html_templates,
-            path_to_json=path_to_json,
-        )
-        output = view_object.render_screen(html_templates.jinja_environment())
-
-        return Response(
-            content=output,
-            status_code=200,
-        )
-
     docx_read_router, docx_write_router = create_docx_routers(
         project_config=project_config,
         export_action=export_action,
@@ -5380,10 +5243,6 @@ def create_main_router(
             return get_asset(request, full_path)
 
     def get_document(request: Request, url_to_document: str) -> Response:
-        """
-        @relation(SDOC-SRS-4, scope=function)
-        """
-
         document_relative_path: SDocRelativePath = SDocRelativePath.from_url(
             url_to_document
         )
@@ -5441,24 +5300,7 @@ def create_main_router(
                 )
 
             def generate_document() -> Optional[Response]:
-                if document_relative_path.relative_path.startswith(
-                    "_source_files"
-                ):
-                    if document_relative_path.relative_path.endswith(
-                        "source_coverage.html"
-                    ):
-                        html_generator.export_source_coverage_screen(
-                            traceability_index=export_action.traceability_index,
-                        )
-                    else:
-                        try:
-                            html_generator.export_single_source_file_screen(
-                                traceability_index=export_action.traceability_index,
-                                path_to_source_file=document_relative_path.relative_path,
-                            )
-                        except FileNotFoundError:
-                            return _error_response(HTTP_STATUS_NOT_FOUND)
-                elif document_relative_path.relative_path == "index.html":
+                if document_relative_path.relative_path == "index.html":
                     html_generator.export_project_tree_screen(
                         traceability_index=export_action.traceability_index,
                     )
@@ -5474,20 +5316,6 @@ def create_main_router(
                             status_code=HTTP_STATUS_PRECONDITION_FAILED,
                         )
                     html_generator.export_requirements_coverage_screen(
-                        traceability_index=export_action.traceability_index,
-                    )
-                elif (
-                    document_relative_path.relative_path
-                    == "source_coverage.html"
-                ):
-                    if not project_config.is_activated_requirements_to_source_traceability():
-                        return Response(
-                            content=gettext(
-                                "The Requirements to Source Files feature is not activated in the project config."
-                            ),
-                            status_code=HTTP_STATUS_PRECONDITION_FAILED,
-                        )
-                    html_generator.export_source_coverage_screen(
                         traceability_index=export_action.traceability_index,
                     )
                 elif (
@@ -5521,15 +5349,6 @@ def create_main_router(
                             )
                         )
                         document_type_to_generate = DocumentType.TABLE
-                    elif document_relative_path.relative_path.endswith(
-                        "-DEEP-TRACE.html"
-                    ):
-                        base_document_url = (
-                            document_relative_path.relative_path.replace(
-                                "-DEEP-TRACE", ""
-                            )
-                        )
-                        document_type_to_generate = DocumentType.DEEPTRACE
                     elif document_relative_path.relative_path.endswith(
                         "-TRACE.html"
                     ):

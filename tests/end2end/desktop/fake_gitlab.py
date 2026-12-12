@@ -7,12 +7,6 @@ It follows what the test GitLab does (see D2-0): a registered application, a
 loopback callback address with any port, and, once the user is signed in to
 GitLab, an authorization page that answers 200 with a page whose script sets
 window.location to the callback address. It is not a 302 redirect.
-
-@relation(SDOC-SRS-1234, scope=file)
-@relation(SDOC-SRS-1235, scope=file)
-@relation(SDOC-SRS-1237, scope=file)
-@relation(SDOC-SRS-1238, scope=file)
-@relation(SDOC-SRS-1240, scope=file)
 """
 
 import base64

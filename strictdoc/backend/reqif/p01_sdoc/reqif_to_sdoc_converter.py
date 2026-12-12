@@ -1,7 +1,3 @@
-"""
-@relation(SDOC-SRS-72, SDOC-SRS-153, scope=file)
-"""
-
 import re
 from typing import Any, Dict, List, Optional, Tuple, Union
 

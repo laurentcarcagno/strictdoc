@@ -11,15 +11,6 @@ Each open project is synchronized when it is opened and then every
 "sync_interval_minutes" (project_sync.py). The timers end with the server of
 the project, with the application, and with the session: a user who signed out
 receives nothing, and the timers start again when somebody signs in.
-
-@relation(SDOC-SRS-1232, scope=file)
-@relation(SDOC-SRS-1233, scope=file)
-@relation(SDOC-SRS-1236, scope=file)
-@relation(SDOC-SRS-1238, scope=file)
-@relation(SDOC-SRS-1241, scope=file)
-@relation(SDOC-SRS-1245, scope=file)
-@relation(SDOC-SRS-1246, scope=file)
-@relation(SDOC-SRS-1252, scope=file)
 """
 
 import logging

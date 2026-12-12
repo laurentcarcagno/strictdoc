@@ -1,7 +1,3 @@
-"""
-@relation(SDOC-SRS-18, scope=file)
-"""
-
 from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING, Dict, Final, Generator, List, Optional, Union
 
@@ -10,9 +6,6 @@ if TYPE_CHECKING:
 
 from strictdoc.backend.sdoc.models.document_config import (
     DocumentConfig,
-)
-from strictdoc.backend.sdoc_source_code.models.source_file_info import (
-    SourceFileTraceabilityInfo,
 )
 from strictdoc.core.document_meta import DocumentMeta
 from strictdoc.helpers.mid import MID
@@ -196,7 +189,4 @@ SDocIteratedElementIF = Union[
 ]
 
 
-SDocExtendedElementIF = Union[
-    SDocElementIF,
-    SourceFileTraceabilityInfo,
-]
+SDocExtendedElementIF = SDocElementIF

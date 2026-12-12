@@ -1,7 +1,3 @@
-"""
-@relation(SDOC-SRS-55, scope=file)
-"""
-
 import datetime
 from copy import copy
 from dataclasses import dataclass

@@ -4,9 +4,6 @@ from typing import List, Union
 from markupsafe import Markup
 
 from strictdoc.backend.sdoc.models.node import SDocNode
-from strictdoc.backend.sdoc_source_code.models.source_file_info import (
-    SourceFileTraceabilityInfo,
-)
 from strictdoc.core.document_iterator import SDocDocumentIterator
 from strictdoc.core.project_config import ProjectConfig
 from strictdoc.core.traceability_index import TraceabilityIndex
@@ -34,8 +31,6 @@ class ProgressStatisticsGenerator:
     ) -> Markup:
         """
         Export default project statistics to an HTML page.
-
-        @relation(SDOC-SRS-97, scope=function)
         """
 
         git_client = GitClient()
@@ -113,21 +108,6 @@ class ProgressStatisticsGenerator:
                             document_tree_stats.total_tbc += 1
 
         document_tree_stats.sort_requirements_status_breakdown()
-
-        if traceability_index.document_tree.source_tree is not None:
-            for (
-                source_file_
-            ) in traceability_index.document_tree.source_tree.source_files:
-                document_tree_stats.total_source_files += 1
-                source_file_info_: SourceFileTraceabilityInfo = traceability_index.get_file_traceability_index().get_coverage_info(
-                    source_file_.in_doctree_source_file_rel_path_posix
-                )
-                if source_file_info_.get_coverage() == 100:
-                    document_tree_stats.total_source_files_complete_coverage += 1
-                elif source_file_info_.get_coverage() == 0:
-                    document_tree_stats.total_source_files_no_coverage += 1
-                else:
-                    document_tree_stats.total_source_files_partial_coverage += 1
 
         #
         # Create all metrics.
@@ -258,52 +238,6 @@ class ProgressStatisticsGenerator:
                         + ")",
                     )
                 )
-
-        #
-        # Source files metrics.
-        #
-
-        section = MetricSection(name=gettext("Source files"), metrics=[])
-        metrics.append(section)
-
-        section.metrics.append(
-            Metric(
-                name=gettext("Total source files"),
-                value=str(document_tree_stats.total_source_files),
-                link="search?q=node.is_source_file()",
-            )
-        )
-        section.metrics.append(
-            Metric(
-                name=gettext(
-                    "Total source files with complete requirements coverage"
-                ),
-                value=str(
-                    document_tree_stats.total_source_files_complete_coverage
-                ),
-                link="search?q=node.is_source_file_with_complete_coverage()",
-            )
-        )
-        section.metrics.append(
-            Metric(
-                name=gettext(
-                    "Total source files with partial requirements coverage"
-                ),
-                value=str(
-                    document_tree_stats.total_source_files_partial_coverage
-                ),
-                link="search?q=node.is_source_file_with_partial_coverage()",
-            )
-        )
-        section.metrics.append(
-            Metric(
-                name=gettext(
-                    "Total source files with no requirements coverage"
-                ),
-                value=str(document_tree_stats.total_source_files_no_coverage),
-                link="search?q=node.is_source_file_with_no_coverage()",
-            )
-        )
 
         #
         # TBD/TBC metrics.

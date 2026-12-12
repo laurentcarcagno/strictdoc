@@ -1,0 +1,5 @@
+RUN: %expect_exit 0 %strictdoc export %S --output-dir %T 2>&1 | filecheck %s --dump-input=fail
+CHECK: warning: config: project_features: the feature 'TREE_MAP_SCREEN' has been removed from StrictDoc and is ignored. Remove it from the project configuration.
+CHECK: Export completed.
+
+RUN: %check_exists --invert --file "%T/html/01_toml_names_the_removed_feature/input-DEEP-TRACE.html"

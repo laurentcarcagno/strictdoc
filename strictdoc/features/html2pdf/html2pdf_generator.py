@@ -1,7 +1,3 @@
-"""
-@relation(SDOC-SRS-51, scope=file)
-"""
-
 import os
 from pathlib import Path
 from typing import List, Tuple

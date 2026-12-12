@@ -1,7 +1,3 @@
-"""
-@relation(SDOC-SRS-155, scope=file)
-"""
-
 QUERY_GRAMMAR = r"""
 Query:
  root_expression = BooleanExpression
@@ -55,14 +51,6 @@ BooleanExpression:
   |
   NodeIsSectionExpression
   |
-  NodeIsSourceFileExpression
-  |
-  NodeIsSourceFileWithCompleteCoverageExpression
-  |
-  NodeIsSourceFileWithPartialCoverageExpression
-  |
-  NodeIsSourceFileWithNoCoverageExpression
-  |
   NodeIsRootExpression
   |
   EqualExpression
@@ -112,22 +100,6 @@ NodeIsRootExpression:
 
 NodeIsSectionExpression:
   _ = 'node.is_section' '()'?
-;
-
-NodeIsSourceFileExpression:
-  _ = 'node.is_source_file()'
-;
-
-NodeIsSourceFileWithCompleteCoverageExpression:
-  _ = 'node.is_source_file_with_complete_coverage()'
-;
-
-NodeIsSourceFileWithPartialCoverageExpression:
-  _ = 'node.is_source_file_with_partial_coverage()'
-;
-
-NodeIsSourceFileWithNoCoverageExpression:
-  _ = 'node.is_source_file_with_no_coverage()'
 ;
 
 EqualExpression:

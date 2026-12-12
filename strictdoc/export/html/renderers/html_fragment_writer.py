@@ -1,7 +1,3 @@
-"""
-@relation(SDOC-SRS-24, scope=file)
-"""
-
 from markupsafe import Markup
 
 from strictdoc.backend.markdown.html_sanitizer import sanitize_html_fragment

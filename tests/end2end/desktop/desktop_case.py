@@ -1,7 +1,5 @@
 """
 The base class of the end2end tests of the desktop application.
-
-@relation(SDOC-SRS-1229, scope=file)
 """
 
 from tests.end2end.e2e_case import E2ECase

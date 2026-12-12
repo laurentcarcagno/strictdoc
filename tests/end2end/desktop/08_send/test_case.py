@@ -1,10 +1,6 @@
 """
 The changes that the user saves are sent to the server, and none is lost when
 the server cannot be reached or when the application closes.
-
-@relation(SDOC-SRS-1242, scope=file)
-@relation(SDOC-SRS-1243, scope=file)
-@relation(SDOC-SRS-1244, scope=file)
 """
 
 import os

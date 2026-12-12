@@ -21,7 +21,7 @@ Quatre rôles, chacun inclut les précédents : `reader` < `reviewer` < `author`
 | `middleware.py` | `PrincipalMiddleware`. `auth_mode="none"` (défaut) : anonyme et administrateur ; `"proxy"` : n'accepte que les requêtes venant de `trusted_proxies` avec les en-têtes, sinon 401. Les en-têtes `X-Auth-Request-*` ne sont jamais lus |
 | `enforcement.py` | `RoleMiddleware` : cherche la route (`match_route_key`) et refuse (403) si le rôle est insuffisant. Un navigateur (en-tête `Accept` HTML) reçoit la page `templates/features/roles/refused.jinja.html` dans le cadre du projet, avec la raison et un lien de retour ; si le rendu échoue, une page nue |
 | `route_roles.py` | table `ROUTE_ROLES` : `(méthode, chemin)` vers rôle minimal ; `check_routes_classified` ; **aucun défaut, une route sans entrée empêche le démarrage** |
-| `audit.py` | `AuditLog`, `AuditMiddleware` : une ligne JSON par requête POST/PUT/PATCH/DELETE (et `GET /__nestor`) : utilisateur, rôle, route, MID, statut, y compris les refus. Fichier tournant, dans `audit_dir` ou `output_dir` |
+| `audit.py` | `AuditLog`, `AuditMiddleware` : une ligne JSON par requête POST/PUT/PATCH/DELETE : utilisateur, rôle, route, MID, statut, y compris les refus. Fichier tournant, dans `audit_dir` ou `output_dir` |
 | `router.py` | `GET /whoami`, `GET /audit` (l'écran d'audit est rendu dans le cadre du projet, `templates/features/roles/audit.jinja.html`) |
 | `assets/roles/role_gating.{css,js}` | renseigne `data-role` sur `<html>` d'après `/whoami`. Une action que le rôle ne permet pas **reste affichée, grisée** : `aria-disabled`, un `title` qui nomme le rôle requis (« Needs the author role ») et un clic ignoré. Les sélecteurs `data-testid` des actions concernées sont listés dans `role_gating.js` (tableau `GATED`, rôles `author` et `administrator`) : **une nouvelle action réservée y est ajoutée**. Le serveur refuse de toute façon |
 
@@ -31,7 +31,7 @@ vérifié ensuite commande par commande) et commentaires sont au niveau `reader`
 création, édition, déplacement, suppression de nœuds, imports Word, brouillons LLM
 et résolution de commentaires sont `author` ; configuration et grammaire d'un
 document, titre du projet, suppression de documents, import ReqIF, Git
-(tag, push, synchronisation), membres, audit et Nestor sont `administrator`.
+(tag, push, synchronisation), membres et audit sont `administrator`.
 
 Configuration :
 
@@ -263,7 +263,7 @@ dossiers nouveaux. Les fichiers de l'amont que le fork modifie :
 | `server/app.py`, `project_context.py`, `server.py`, `config.py`, `commands/server*.py` | middlewares de rôles, `ProjectContext`, mode `--projects` |
 | `server/routers/main_router.py` | gardes, inclusion des routeurs des features, extension des routes existantes |
 | `export/html/*` (templates, formulaires, view objects) | panneaux de commentaires, barre de l'assistant, éditeur Markdown, vue en pages, polices IBM Plex |
-| `features/html2pdf`, `trace`, `deep_trace`, `traceability_matrix`, `source_file_view`, `project_index` | PDF sans marques de révision et barres de changement, barre latérale commune |
+| `features/html2pdf`, `trace`, `traceability_matrix`, `project_index` | PDF sans marques de révision et barres de changement, barre latérale commune |
 
 Les tâches de `developer/tasks/<date>_<sujet>/` datées avant le 2026-10-09
 (format et feature, convert, API, table, TOC, etc.) sont des travaux de

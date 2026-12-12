@@ -67,12 +67,7 @@ def screen_should_display_file(
     """
     assert isinstance(file, File), file
 
-    if (
-        file.has_extension(".junit.xml")
-        or file.has_extension(".gcov.json")
-        or file.has_extension(".robot.xml")
-        or file.has_extension(".reqif")
-    ):
+    if file.has_extension(".reqif"):
         return True
 
     if file.has_extension(".gra.md"):

@@ -2,9 +2,6 @@
 The application compares the published versions of the project, and a
 published version with the current state. Any other value gets a message of
 the user, and the web server keeps its own pages.
-
-@relation(SDOC-SRS-1248, scope=file)
-@relation(SDOC-SRS-1251, scope=file)
 """
 
 import asyncio

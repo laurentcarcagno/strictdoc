@@ -1,8 +1,0 @@
-[DOCUMENT]
-TITLE: Hello world doc
-
-[REQUIREMENT]
-UID: REQ-001
-RELATIONS:
-- TYPE: File
-  VALUE: src1/test1.py

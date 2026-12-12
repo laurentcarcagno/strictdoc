@@ -1,7 +1,3 @@
-"""
-@relation(SDOC-SRS-1213, scope=file)
-"""
-
 import subprocess
 from pathlib import Path
 

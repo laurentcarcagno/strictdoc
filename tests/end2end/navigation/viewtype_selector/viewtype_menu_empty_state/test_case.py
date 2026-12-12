@@ -35,7 +35,6 @@ class Test(E2ECase):
             viewtype_selector.assert_viewtype_menu_opened()
             viewtype_selector.assert_menu_item_is_not_empty("table")
             viewtype_selector.assert_menu_item_is_empty("traceability")
-            viewtype_selector.assert_menu_item_is_empty("deep_traceability")
 
             # Close menu.
             viewtype_selector.do_click_viewtype_handler()
@@ -55,6 +54,5 @@ class Test(E2ECase):
             viewtype_selector.assert_viewtype_menu_opened()
             viewtype_selector.assert_menu_item_is_not_empty("table")
             viewtype_selector.assert_menu_item_is_not_empty("traceability")
-            viewtype_selector.assert_menu_item_is_not_empty("deep_traceability")
 
         assert test_setup.compare_sandbox_and_expected_output()

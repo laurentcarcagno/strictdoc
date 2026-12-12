@@ -11,8 +11,6 @@ Without a console it has no standard output, so the file descriptors 1 and 2
 are pointed at the null device. The programs that it starts (chromedriver,
 and Chrome for its version) are console programs too, and selenium starts
 them with no flag: every subprocess gets the flag CREATE_NO_WINDOW.
-
-@relation(SDOC-SRS-1258, scope=file)
 """
 
 import os

@@ -24,8 +24,6 @@ The budget is in tokens, for the user, all the projects together (0: none).
 
 The tests give the paths to the code of the application
 (configure_policy_paths), not to an environment variable.
-
-@relation(SDOC-SRS-1255, scope=file)
 """
 
 import json

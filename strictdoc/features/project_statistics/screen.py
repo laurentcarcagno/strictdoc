@@ -19,9 +19,6 @@ def render_project_statistics_screen(
 ) -> None:
     """
     Export project statistics to a dedicated HTML page.
-
-    @relation(SDOC-SRS-97, scope=function)
-    @relation(SDOC-SRS-154, scope=function)
     """
 
     link_renderer = LinkRenderer(

@@ -1,8 +1,3 @@
-"""
-@relation(SDOC-SRS-1235, scope=file)
-@relation(SDOC-SRS-1239, scope=file)
-"""
-
 import json
 import os
 import sys

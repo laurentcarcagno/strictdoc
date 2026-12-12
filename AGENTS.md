@@ -16,7 +16,7 @@ print it now, then continue.
 ## Source of truth
 
 Follow the StrictDoc Developer Guide (`SDG`) for all tasks in this repository:
-`docs/strictdoc_11_developer_guide.sdoc`.
+`docs/strictdoc_11_developer_guide.md`.
 
 ## Development
 
@@ -70,7 +70,7 @@ requests it. Those files are task artifacts intended for the user;
 
 - In case of uncertainty, default to `SDG`.
 - In case of deviations from the guide, flag them to the developer.
-- `SDG` is read-only and shall not be modified by agents.
+- `SDG` is read-only for agents, unless the user explicitly asks for a change.
 
 ## Agent behavior
 

@@ -1,7 +1,3 @@
-"""
-@relation(SDOC-SRS-55, scope=file)
-"""
-
 from strictdoc.backend.sdoc.constants import SDocMarkup
 from strictdoc.core.document_tree import DocumentTree
 from strictdoc.core.project_config import ProjectConfig

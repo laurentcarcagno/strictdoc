@@ -1,10 +1,5 @@
 """
 The server of the home screen.
-
-@relation(SDOC-SRS-1220, scope=file)
-@relation(SDOC-SRS-1229, scope=file)
-@relation(SDOC-SRS-1232, scope=file)
-@relation(SDOC-SRS-1235, scope=file)
 """
 
 from typing import Optional

@@ -1,8 +1,3 @@
-"""
-@relation(SDOC-SRS-1227, scope=file)
-@relation(SDOC-SRS-1228, scope=file)
-"""
-
 import copy
 import json
 from pathlib import Path

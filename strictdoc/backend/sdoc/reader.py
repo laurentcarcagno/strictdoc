@@ -1,7 +1,3 @@
-"""
-@relation(SDOC-SRS-105, scope=file)
-"""
-
 from copy import copy
 from typing import Optional, Tuple
 
@@ -110,9 +106,7 @@ class SDReader:
         # are not used anyway.
         drop_textx_meta(sdoc)
 
-        # @relation(SDOC-SRS-155, scope=range_start)
         sdoc.build_search_index()
-        # @relation(SDOC-SRS-155, scope=range_end)
 
         PickleCache.save_to_cache(sdoc, file_path, project_config, "sdoc")
 

@@ -164,9 +164,6 @@ def test_010_a_removed_link_loses_its_entry(tmp_path):
 
 
 def test_the_screen_is_in_the_frame_of_the_project(tmp_path):
-    """
-    @relation(SDOC-SRS-1211, scope=function)
-    """
     client, _ = setup(tmp_path, suspect=True)
     page = _suspects(client)
     assert 'data-viewtype="suspect-links"' in page

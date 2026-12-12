@@ -110,14 +110,13 @@ def test_003_a_refused_attempt_is_logged_as_403(tmp_path):
     assert entry["mid"] == "m1"
 
 
-def test_004_reading_is_not_logged_but_the_nestor_export_is(tmp_path):
+def test_004_reading_is_not_logged(tmp_path):
     client, path = _setup(tmp_path)
     client.get("/input/document.html", headers=_headers("t-readers"))
     client.get("/whoami", headers=_headers("t-readers"))
-    assert _lines(path) == []
+    # The Nestor export, the only GET that was logged, is removed.
     client.get("/__nestor", headers=_headers("t-readers"))
-    (entry,) = _lines(path)
-    assert (entry["path"], entry["status"]) == ("/__nestor", 403)
+    assert _lines(path) == []
 
 
 def test_005_no_audit_file_without_a_login_proxy(tmp_path):
@@ -166,9 +165,6 @@ def test_007_pages_load_the_role_gating_only_behind_a_proxy(tmp_path):
 
 
 def test_the_audit_screen_is_in_the_frame_of_the_project(tmp_path):
-    """
-    @relation(SDOC-SRS-1211, scope=function)
-    """
     client, _ = _setup(tmp_path)
     page = client.get("/audit", headers=_headers("t-admins")).text
     assert 'data-viewtype="audit"' in page
@@ -177,9 +173,6 @@ def test_the_audit_screen_is_in_the_frame_of_the_project(tmp_path):
 
 
 def test_a_refused_page_is_in_the_frame_and_says_why(tmp_path):
-    """
-    @relation(SDOC-SRS-1212, scope=function)
-    """
     client, _ = _setup(tmp_path)
     refused = client.get(
         "/audit", headers={**_headers("t-authors"), "Accept": "text/html"}

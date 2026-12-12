@@ -5,8 +5,6 @@ of another person is never lost to what the user saves.
 The project is shared with a colleague: another clone of the same server,
 which commits and sends a change while the user has an editor open. The editor
 is the WYSIWYG Markdown editor of a node.
-
-@relation(SDOC-SRS-1246, scope=file)
 """
 
 import os

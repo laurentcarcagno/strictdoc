@@ -2,11 +2,6 @@
 The settings of the desktop application, in a JSON file of the user.
 
 The file holds no secret: the keys of the AI servers are in a SecretStore.
-
-@relation(SDOC-SRS-1223, scope=file)
-@relation(SDOC-SRS-1224, scope=file)
-@relation(SDOC-SRS-1234, scope=file)
-@relation(SDOC-SRS-1252, scope=file)
 """
 
 import json

@@ -1,7 +1,3 @@
-"""
-@relation(SDOC-SRS-112, scope=file)
-"""
-
 from typing import Dict, Optional
 
 from markupsafe import Markup

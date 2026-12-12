@@ -1,7 +1,3 @@
-"""
-@relation(SDOC-SRS-19, scope=file)
-"""
-
 from typing import Dict, List, Optional, Set
 
 from strictdoc.backend.sdoc.models.grammar_element import (
@@ -48,15 +44,10 @@ class DocumentGrammar(SDocGrammarIF):
         enable_mid: bool = False,
         include_child_relation: bool = False,
     ) -> "DocumentGrammar":
-        """
-        @relation(SDOC-SRS-93, scope=function)
-        """
-
         text_element: GrammarElement = (
             DocumentGrammar.create_default_text_element(enable_mid=enable_mid)
         )
 
-        # @relation(SDOC-SRS-132, scope=range_start)
         fields: List[GrammarElementFieldType] = []
 
         if enable_mid:
@@ -131,7 +122,6 @@ class DocumentGrammar(SDocGrammarIF):
             fields=fields,
             relations=[],
         )
-        # @relation(SDOC-SRS-132, scope=range_end)
 
         requirement_element.relations = GrammarElement.create_default_relations(
             requirement_element,

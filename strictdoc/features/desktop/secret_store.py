@@ -3,8 +3,6 @@ The place of the secrets of the desktop application.
 
 An access token or an API key goes through a SecretStore and never into the
 settings file.
-
-@relation(SDOC-SRS-1224, scope=file)
 """
 
 import importlib

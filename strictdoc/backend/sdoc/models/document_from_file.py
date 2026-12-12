@@ -1,7 +1,3 @@
-"""
-@relation(SDOC-SRS-109, scope=file)
-"""
-
 from typing import Generator, List, Optional, Union
 
 from strictdoc.backend.sdoc.document_reference import DocumentReference

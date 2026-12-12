@@ -1,7 +1,3 @@
-"""
-@relation(SDOC-SRS-1234, scope=file)
-"""
-
 import os
 import sys
 from urllib.parse import urlsplit
@@ -133,9 +129,6 @@ class Test(DesktopCase):
             self.assert_element_not_visible(SIGN_IN)
 
     def test_005_the_sign_out_revokes_the_tokens_at_gitlab(self) -> None:
-        """
-        @relation(SDOC-SRS-1234, scope=function)
-        """
         test_setup = End2EndTestSetup(path_to_test_file=__file__)
 
         with FakeGitLab() as fake_gitlab, DesktopTestServer(
@@ -169,9 +162,6 @@ class Test(DesktopCase):
     def test_006_a_revocation_that_fails_does_not_stop_the_sign_out(
         self,
     ) -> None:
-        """
-        @relation(SDOC-SRS-1234, scope=function)
-        """
         test_setup = End2EndTestSetup(path_to_test_file=__file__)
 
         with FakeGitLab() as fake_gitlab, DesktopTestServer(

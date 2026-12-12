@@ -1,7 +1,3 @@
-"""
-@relation(SDOC-SRS-1234, scope=file)
-"""
-
 import json
 import re
 import socket
@@ -623,9 +619,6 @@ def _sign_in_home(home: HomeClients) -> None:
 def test_030_the_revocation_gives_the_token_and_the_client_to_gitlab(
     fake_gitlab: FakeGitLab,
 ) -> None:
-    """
-    @relation(SDOC-SRS-1234, scope=function)
-    """
     assert revoke_token(
         gitlab_url=fake_gitlab.url + "/", client_id=CLIENT_ID, token="a-token"
     )
@@ -637,9 +630,6 @@ def test_030_the_revocation_gives_the_token_and_the_client_to_gitlab(
 def test_031_a_revocation_that_fails_is_false_and_never_raises(
     fake_gitlab: FakeGitLab,
 ) -> None:
-    """
-    @relation(SDOC-SRS-1234, scope=function)
-    """
     fake_gitlab.revoke_mode = REVOKE_FAIL
     assert not revoke_token(
         gitlab_url=fake_gitlab.url, client_id=CLIENT_ID, token="a-token"
@@ -659,9 +649,6 @@ def test_031_a_revocation_that_fails_is_false_and_never_raises(
 def test_032_the_sign_out_revokes_the_tokens_then_clears_the_cookies(
     tmp_path: Path, fake_gitlab: FakeGitLab
 ) -> None:
-    """
-    @relation(SDOC-SRS-1234, scope=function)
-    """
     steps: List[str] = []
 
     def clear_cookies() -> bool:
@@ -693,9 +680,6 @@ def test_032_the_sign_out_revokes_the_tokens_then_clears_the_cookies(
 def test_033_the_sign_out_is_complete_when_the_revocation_fails(
     tmp_path: Path, fake_gitlab: FakeGitLab
 ) -> None:
-    """
-    @relation(SDOC-SRS-1234, scope=function)
-    """
     steps: List[str] = []
     home = HomeClients(tmp_path, fake_gitlab, lambda: steps.append("x") is None)
     try:
@@ -716,10 +700,6 @@ def test_033_the_sign_out_is_complete_when_the_revocation_fails(
 def test_034_the_sign_out_goes_on_when_the_window_cannot_clear_its_cookies(
     tmp_path: Path, fake_gitlab: FakeGitLab
 ) -> None:
-    """
-    @relation(SDOC-SRS-1234, scope=function)
-    """
-
     def clear_cookies() -> bool:
         raise RuntimeError("the window is gone")
 
@@ -744,8 +724,6 @@ def test_035_the_window_that_lost_its_cookies_gets_the_session_back(
     The cookies of the window include the session cookie of the home server:
     the sign-out sends the window through a new start path, once, and the
     path is made after the cookies are cleared.
-
-    @relation(SDOC-SRS-1234, scope=function)
     """
     steps: List[str] = []
 
@@ -776,9 +754,6 @@ def test_035_the_window_that_lost_its_cookies_gets_the_session_back(
 def test_036_without_a_window_the_sign_out_goes_back_to_the_home_page(
     tmp_path: Path, fake_gitlab: FakeGitLab
 ) -> None:
-    """
-    @relation(SDOC-SRS-1234, scope=function)
-    """
     home = HomeClients(tmp_path, fake_gitlab, lambda: False)
     try:
         _sign_in_home(home)

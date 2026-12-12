@@ -1,0 +1,3 @@
+[project]
+title = "Removed feature in TOML"
+features = ["TABLE_SCREEN", "TREE_MAP_SCREEN"]

@@ -134,6 +134,19 @@ markups are removed, and docutils is no longer a dependency.
   link is no longer written as it is. An element outside the list (`iframe`,
   `object`, `svg`) is shown as text.
 
+14\) Breaking change: the link between requirements and code is removed.
+StrictDoc no longer reads source files or `@relation` markers, nor the JUnit
+XML, Robot XML and gcov JSON test reports. The source coverage and source file
+screens are gone. The deep traceability, tree map and Nestor screens, the
+Doxygen export (`--formats doxygen`) and the Tk launcher (`strictdoc launcher`)
+are removed too. A configuration that lists one of these features or sets one of
+their options still loads: StrictDoc prints a warning that names the feature or
+the option and ignores it. The `File` relations are still read and written, but
+they are no longer displayed. `strictdoc new` no longer creates `src/main.c`.
+A Python configuration that imports `SourceNodesEntry`,
+`SourceFileTraceabilityInfo` or `strictdoc.features.tree_map` no longer loads:
+remove the import.
+
 ## 0.30.2 (2026-10-09)
 
 **Type**: SECTION \
@@ -1701,8 +1714,7 @@ looked like our special comment format.
 We fixed this by making the parser better at handling the difference between the
 relation markers, SDoc node declarations, and regular comments and turning off
 this feature by default. From now on, if you want to use this feature, you need
-to add `source_nodes` to your strictdoc.toml settings file. See
-[LINK: SECTION-UG-Parsing-SDoc-source-nodes] for the feature description.
+to add `source_nodes` to your strictdoc.toml settings file.
 
 ## 0.9.1 (2025-06-14)
 

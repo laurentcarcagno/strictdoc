@@ -11,8 +11,6 @@ that is not in the table goes through the usual function.
 
 The pages of the application show the versions of the project (a letter and a
 number, "A1", "B"), never a tag, a commit or an identifier of a commit.
-
-@relation(SDOC-SRS-1248, scope=file)
 """
 
 from typing import Any, Dict

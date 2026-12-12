@@ -23,9 +23,6 @@ published at the same time), the version of the computer is removed and the
 user is told: no version stays on the computer without being on the server.
 
 Only an administrator publishes (permissions.can_publish).
-
-@relation(SDOC-SRS-1249, scope=file)
-@relation(SDOC-SRS-1250, scope=file)
 """
 
 import logging

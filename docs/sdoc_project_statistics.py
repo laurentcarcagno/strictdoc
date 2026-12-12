@@ -15,7 +15,6 @@ from strictdoc.api import (
     ProjectStatisticsViewObject,
     SDocDocumentIterator,
     SDocNode,
-    SourceFileTraceabilityInfo,
     TraceabilityIndex,
     assert_cast,
 )
@@ -32,10 +31,6 @@ class DocumentTreeStats:
     total_documents: int = 0
     total_requirements: int = 0
     total_sections: int = 0
-    total_source_files: int = 0
-    total_source_files_complete_coverage: int = 0
-    total_source_files_partial_coverage: int = 0
-    total_source_files_no_coverage: int = 0
 
     total_tbd: int = 0
     total_tbc: int = 0
@@ -149,21 +144,6 @@ class SDocStatisticsGenerator:
                             document_tree_stats.total_tbc += 1
 
         document_tree_stats.sort_requirements_status_breakdown()
-
-        if traceability_index.document_tree.source_tree is not None:
-            for (
-                source_file_
-            ) in traceability_index.document_tree.source_tree.source_files:
-                document_tree_stats.total_source_files += 1
-                source_file_info_: SourceFileTraceabilityInfo = traceability_index.get_file_traceability_index().get_coverage_info(
-                    source_file_.in_doctree_source_file_rel_path_posix
-                )
-                if source_file_info_.get_coverage() == 100:
-                    document_tree_stats.total_source_files_complete_coverage += 1
-                elif source_file_info_.get_coverage() == 0:
-                    document_tree_stats.total_source_files_no_coverage += 1
-                else:
-                    document_tree_stats.total_source_files_partial_coverage += 1
 
         #
         # Create all metrics.
@@ -287,42 +267,6 @@ class SDocStatisticsGenerator:
                         + ")",
                     )
                 )
-
-        section = MetricSection(name="Source files", metrics=[])
-        metrics.append(section)
-
-        section.metrics.append(
-            Metric(
-                name="Total source files",
-                value=str(document_tree_stats.total_source_files),
-                link="search?q=node.is_source_file()",
-            )
-        )
-        section.metrics.append(
-            Metric(
-                name="Total source files with complete requirements coverage",
-                value=str(
-                    document_tree_stats.total_source_files_complete_coverage
-                ),
-                link="search?q=node.is_source_file_with_complete_coverage()",
-            )
-        )
-        section.metrics.append(
-            Metric(
-                name="Total source files with partial requirements coverage",
-                value=str(
-                    document_tree_stats.total_source_files_partial_coverage
-                ),
-                link="search?q=node.is_source_file_with_partial_coverage()",
-            )
-        )
-        section.metrics.append(
-            Metric(
-                name="Total source files with no requirements coverage",
-                value=str(document_tree_stats.total_source_files_no_coverage),
-                link="search?q=node.is_source_file_with_no_coverage()",
-            )
-        )
 
         section = MetricSection(name="TBD/TBC", metrics=[])
         section.metrics.append(

@@ -1,7 +1,3 @@
-"""
-@relation(SDOC-SRS-126, scope=file)
-"""
-
 import os
 import tempfile
 from contextlib import ExitStack

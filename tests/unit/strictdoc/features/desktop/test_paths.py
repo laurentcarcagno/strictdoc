@@ -1,7 +1,3 @@
-"""
-@relation(SDOC-SRS-1225, scope=file)
-"""
-
 import os
 from pathlib import Path
 from typing import Any

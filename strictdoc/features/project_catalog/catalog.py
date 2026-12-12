@@ -4,8 +4,6 @@ The interface of a catalog of projects.
 A catalog lists the projects that the user can open, with the role that the
 user has on each of them. The screens depend on this interface only: a new
 provider implements ProjectCatalog and registers itself under a name.
-
-@relation(SDOC-SRS-1226, scope=file)
 """
 
 from dataclasses import dataclass

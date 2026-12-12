@@ -11,7 +11,6 @@ from html2pdf4doc import PATH_TO_HTML2PDF4DOC_JS
 from strictdoc.backend.sdoc.models.document import SDocDocument
 from strictdoc.core.asset_manager import AssetDir
 from strictdoc.core.document_meta import DocumentMeta
-from strictdoc.core.file_system.source_tree import SourceFile, SourceTree
 from strictdoc.core.project_config import ProjectConfig, ProjectFeature
 from strictdoc.core.traceability_index import TraceabilityIndex
 from strictdoc.export.html.document_type import DocumentType
@@ -25,9 +24,6 @@ from strictdoc.export.html.html_templates import (
 )
 from strictdoc.export.html.renderers.link_renderer import LinkRenderer
 from strictdoc.export.html.renderers.markup_renderer import MarkupRenderer
-from strictdoc.features.deep_trace.generator import (
-    DocumentDeepTraceHTMLGenerator,
-)
 from strictdoc.features.html2pdf.generator import (
     DocumentHTML2PDFGenerator,
 )
@@ -36,12 +32,6 @@ from strictdoc.features.project_index.generator import (
 )
 from strictdoc.features.project_index.project_map_generator import (
     ProjectMapGenerator,
-)
-from strictdoc.features.source_coverage.generator import (
-    SourceFileCoverageHTMLGenerator,
-)
-from strictdoc.features.source_file_view.generator import (
-    SourceFileViewHTMLGenerator,
 )
 from strictdoc.features.trace.generator import (
     DocumentTraceHTMLGenerator,
@@ -57,8 +47,6 @@ from strictdoc.helpers.mid import MID
 from strictdoc.helpers.parallelizer import Parallelizer, get_worker_context
 from strictdoc.helpers.paths import (
     SDocRelativePath,
-    path_to_posix_path,
-    shorten_path,
 )
 from strictdoc.helpers.timing import (
     measure_performance,
@@ -233,17 +221,6 @@ class HTMLGenerator:
             ProjectFeature.TRACEABILITY_MATRIX_SCREEN
         ):
             self.export_requirements_coverage_screen(
-                traceability_index=traceability_index,
-            )
-
-        # Export source coverage.
-        if self.project_config.is_feature_activated(
-            ProjectFeature.REQUIREMENT_TO_SOURCE_TRACEABILITY
-        ):
-            self.export_source_files_screens(
-                traceability_index=traceability_index,
-            )
-            self.export_source_coverage_screen(
                 traceability_index=traceability_index,
             )
 
@@ -501,26 +478,6 @@ class HTMLGenerator:
             with open(document_out_file, "w", encoding="utf8") as file:
                 file.write(document_content)
 
-        # Single Document Deep Traceability pages.
-        if (
-            self.project_config.is_feature_activated(
-                ProjectFeature.DEEP_TRACEABILITY_SCREEN
-            )
-            and DocumentType.DEEPTRACE in specific_documents
-        ):
-            document_content = DocumentDeepTraceHTMLGenerator.export_deep(
-                project_config=self.project_config,
-                document=document,
-                traceability_index=traceability_index,
-                markup_renderer=markup_renderer,
-                link_renderer=link_renderer,
-                git_client=self.git_client,
-                html_templates=self.html_templates,
-            )
-            document_out_file = document_meta.get_html_deep_traceability_path()
-            with open(document_out_file, "w", encoding="utf8") as file:
-                file.write(document_content)
-
         # Single Document PDF pages.
         if (
             self.project_config.is_feature_activated(ProjectFeature.HTML2PDF)
@@ -599,119 +556,6 @@ class HTMLGenerator:
         ) as file:
             file.write(requirements_coverage_content)
 
-    @timing_decorator("Export source file pages")
-    def export_source_files_screens(
-        self,
-        *,
-        traceability_index: TraceabilityIndex,
-    ) -> None:
-        assert isinstance(
-            traceability_index.document_tree.source_tree, SourceTree
-        ), traceability_index.document_tree.source_tree
-        print("Generating source files:")  # noqa: T201
-
-        referenced_source_files = [
-            source_file
-            for source_file in traceability_index.document_tree.source_tree.source_files
-            if source_file.is_referenced
-        ]
-
-        source_files_to_export: List[SourceFile] = []
-        with measure_performance_loop(
-            "Skip", len(referenced_source_files)
-        ) as report_progress:
-            for source_file in referenced_source_files:
-                if not traceability_index.file_dependency_manager.must_generate(
-                    source_file.output_file_full_path
-                ):
-                    with report_progress(
-                        source_file.in_doctree_source_file_rel_path,
-                        short_title=shorten_path(
-                            source_file.in_doctree_source_file_rel_path
-                        ),
-                    ):
-                        continue
-                source_files_to_export.append(source_file)
-
-        if len(source_files_to_export) > 0:
-            with measure_performance_loop(
-                "File", len(source_files_to_export)
-            ) as report_progress:
-                for source_file in source_files_to_export:
-                    with report_progress(
-                        source_file.in_doctree_source_file_rel_path,
-                        short_title=shorten_path(
-                            source_file.in_doctree_source_file_rel_path
-                        ),
-                    ):
-                        SourceFileViewHTMLGenerator.export_to_file(
-                            project_config=self.project_config,
-                            source_file=source_file,
-                            traceability_index=traceability_index,
-                            html_templates=self.html_templates,
-                        )
-
-    def export_source_coverage_screen(
-        self,
-        *,
-        traceability_index: TraceabilityIndex,
-    ) -> None:
-        assert isinstance(
-            traceability_index.document_tree.source_tree, SourceTree
-        ), traceability_index.document_tree.source_tree
-
-        source_coverage_content = SourceFileCoverageHTMLGenerator.export(
-            project_config=self.project_config,
-            traceability_index=traceability_index,
-            html_templates=self.html_templates,
-        )
-        output_html_source_coverage = os.path.join(
-            self.project_config.export_output_html_root, "source_coverage.html"
-        )
-        with open(output_html_source_coverage, "w", encoding="utf8") as file:
-            file.write(source_coverage_content)
-
-    def export_single_source_file_screen(
-        self,
-        *,
-        traceability_index: TraceabilityIndex,
-        path_to_source_file: str,
-    ) -> None:
-        assert isinstance(
-            traceability_index.document_tree.source_tree, SourceTree
-        ), traceability_index.document_tree.source_tree
-
-        # FIXME: path_to_source_file must not enter this function with forward slashes.
-        #        Test and fix this on Windows.
-        #        https://github.com/strictdoc-project/strictdoc/issues/2068
-        relative_path_to_source_file = path_to_posix_path(path_to_source_file)
-        relative_path_to_source_file = (
-            relative_path_to_source_file.removeprefix("_source_files/")
-        )
-        relative_path_to_source_file = (
-            relative_path_to_source_file.removesuffix(".html")
-        )
-
-        for (
-            source_file
-        ) in traceability_index.document_tree.source_tree.source_files:
-            if not source_file.is_referenced:
-                continue
-
-            if (
-                relative_path_to_source_file
-                == source_file.in_doctree_source_file_rel_path_posix
-            ):
-                SourceFileViewHTMLGenerator.export_to_file_with_performance(
-                    project_config=self.project_config,
-                    source_file=source_file,
-                    traceability_index=traceability_index,
-                    html_templates=self.html_templates,
-                )
-                return
-
-        raise FileNotFoundError
-
     @timing_decorator("Export static HTML search index")
     def export_static_html_search_index(
         self,
@@ -721,9 +565,6 @@ class HTMLGenerator:
     ) -> None:
         """
         Export a static search index as dictionaries in .js files.
-
-        @relation(SDOC-SRS-155, scope=function)
-        @relation(SDOC-SRS-156, scope=function)
         """
 
         if not force_regeneration:

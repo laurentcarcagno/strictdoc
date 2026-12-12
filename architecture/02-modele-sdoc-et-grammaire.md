@@ -54,7 +54,7 @@ RELATIONS:
 | `[<TYPE>]` | un nœud (`SDocNode`). Le type est un nom en majuscules (`REQUIREMENT`, `TEXT`, `SECTION`, `TEST_CASE`, ...) |
 | `[[<TYPE>]] ... [[/<TYPE>]]` | nœud composite, qui contient d'autres nœuds |
 | `[DOCUMENT_FROM_FILE]` | inclut un autre `.sdoc` (`FILE: autre.sdoc`) |
-| `RELATIONS:` | `Parent`, `Child` (avec `ROLE`) et `File` (expérimental) |
+| `RELATIONS:` | `Parent`, `Child` (avec `ROLE`) et `File` (expérimental ; lue et écrite, non résolue vers du code) |
 | `[LINK: uid]`, `[ANCHOR: id, titre]` | liens et ancres dans le texte multiligne |
 
 Le multiligne s'écrit entre `>>>` et `<<<`. Le `[SECTION]` de l'ancienne syntaxe
@@ -127,7 +127,7 @@ fragments `DOCUMENT_FROM_FILE`, `migrate_sections`.
 | champs de grammaire | `grammar_element.py` | `GrammarElementFieldString`, `...SingleChoice`, `...MultipleChoice`, `...Tag` ; relations `GrammarElementRelationParent/Child/File` |
 | `SDocNode` | `node.py` | un nœud : `node_type`, `ordered_fields_lookup` (nom de champ vers liste de `SDocNodeField`), `relations`, `section_contents`, `reserved_mid`, `autogen` |
 | `SDocCompositeNode` | `node.py` | sous-classe de `SDocNode` avec enfants |
-| `SDocNodeField` | `node.py` | une valeur : `field_name`, `parts` (texte, `InlineLink`, `Anchor`), origine document ou code source |
+| `SDocNodeField` | `node.py` | une valeur : `field_name`, `parts` (texte, `InlineLink`, `Anchor`), `origin` (toujours `DOCUMENT` : la valeur `SOURCE` existe, mais plus rien ne l'affecte) |
 | `Reference`, `ParentReqReference`, `ChildReqReference`, `FileReference` | `reference.py` | relations ; chacune porte un `ref_uid`, un `role` et un `mid` |
 | `InlineLink`, `Anchor` | `inline_link.py`, `anchor.py` | liens `[LINK: ]` et ancres `[ANCHOR: ]` dans le texte |
 | `DocumentFromFile` | `document_from_file.py` | fragment inclus |
@@ -146,9 +146,9 @@ Points d'attention :
   un champ (et la liste d'ordre).
 - **`ng_*`.** Les attributs préfixés `ng_` sont calculés après lecture
   (positions, document d'origine, niveau résolu, `ng_has_requirements`).
-- **`autogen`.** Un nœud créé à partir d'un rapport de test ou de commentaires de
-  code n'est pas écrit sur disque par `SDWriter` et n'est pas modifiable
-  (`TraceabilityIndex.can_edit_node` répond non).
+- **`autogen`.** Un nœud marqué `autogen` n'est pas écrit sur disque par
+  `SDWriter` et n'est pas modifiable (`TraceabilityIndex.can_edit_node` répond
+  non).
 - **Documents inclus.** Un document peut en inclure un autre via
   `DOCUMENT_FROM_FILE`. `get_parent_or_including_document()` donne le document
   qui possède le nœud, `get_including_document()` celui qui l'affiche.
@@ -178,8 +178,9 @@ fabriques de messages) qui s'impriment avec fichier, ligne et extrait.
 | `write_with_fragments(document)` | texte et dictionnaire des fragments `DOCUMENT_FROM_FILE` à écrire à côté |
 | `write_to_file(document)` | écrit `document.meta.input_doc_full_path` et les fragments |
 
-Le writer saute les nœuds `autogen` et applique le filtre de nœuds de l'export.
-Il écrit les champs dans l'ordre de `ordered_fields_lookup`. Le serveur passe par
+Le writer saute les nœuds `autogen` (aucun code du fork n'en crée) et
+applique le filtre de nœuds de l'export. Il écrit les champs dans l'ordre de
+`ordered_fields_lookup`. Le serveur passe par
 `ProjectContext.write_document_to_file` (voir [05](05-serveur-web.md)), qui
 choisit `SDWriter` ou `SDMarkdownWriter` selon l'extension.
 

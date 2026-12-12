@@ -1,9 +1,5 @@
 """
 The session token of the desktop server and the middleware that checks it.
-
-@relation(SDOC-SRS-1221, scope=file)
-@relation(SDOC-SRS-1222, scope=file)
-@relation(SDOC-SRS-1234, scope=file)
 """
 
 import hmac

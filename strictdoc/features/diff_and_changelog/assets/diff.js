@@ -1,7 +1,3 @@
-//
-// @relation(SDOC-SRS-111, scope=file)
-//
-
 (function() {
   window.addEventListener("load", function() {
 

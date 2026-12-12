@@ -1,0 +1,3 @@
+[project]
+title = "Removed option in TOML"
+include_source_paths = ["src1/**"]

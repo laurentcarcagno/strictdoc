@@ -1,8 +1,3 @@
-"""
-@relation(SDOC-SRS-1230, scope=file)
-@relation(SDOC-SRS-1231, scope=file)
-"""
-
 import os
 import shutil
 import sys

@@ -1,25 +1,5 @@
 """
 The web server of a project for the desktop application.
-
-@relation(SDOC-SRS-1220, scope=file)
-@relation(SDOC-SRS-1221, scope=file)
-@relation(SDOC-SRS-1222, scope=file)
-@relation(SDOC-SRS-1225, scope=file)
-@relation(SDOC-SRS-1229, scope=file)
-@relation(SDOC-SRS-1234, scope=file)
-@relation(SDOC-SRS-1236, scope=file)
-@relation(SDOC-SRS-1238, scope=file)
-@relation(SDOC-SRS-1239, scope=file)
-@relation(SDOC-SRS-1241, scope=file)
-@relation(SDOC-SRS-1242, scope=file)
-@relation(SDOC-SRS-1244, scope=file)
-@relation(SDOC-SRS-1245, scope=file)
-@relation(SDOC-SRS-1246, scope=file)
-@relation(SDOC-SRS-1247, scope=file)
-@relation(SDOC-SRS-1250, scope=file)
-@relation(SDOC-SRS-1251, scope=file)
-@relation(SDOC-SRS-1252, scope=file)
-@relation(SDOC-SRS-1258, scope=file)
 """
 
 import asyncio
@@ -636,9 +616,6 @@ def give_comparison(application: Starlette, git_access: GitAccess) -> None:
     routes "/diff" and "/diff_result" take the place of the ones of the web
     server (the same paths, the same parameters), which compare Git revisions.
     Every role that reads the project compares. The routes come first.
-
-    @relation(SDOC-SRS-1248, scope=function)
-    @relation(SDOC-SRS-1251, scope=function)
     """
     context = application.state.project_context
     routes = application.router.routes
@@ -740,8 +717,6 @@ def enable_comparison(project_config: ProjectConfig) -> None:
     Turn the feature DIFF on, even when the project does not declare it: the
     application always offers the comparison of the published versions (see
     give_comparison). The project file is not changed.
-
-    @relation(SDOC-SRS-1251, scope=function)
     """
     if ProjectFeature.DIFF not in project_config.project_features:
         project_config.project_features.append(ProjectFeature.DIFF)

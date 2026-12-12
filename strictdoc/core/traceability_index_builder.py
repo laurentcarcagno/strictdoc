@@ -1,7 +1,3 @@
-"""
-@relation(SDOC-SRS-28, SDOC-SRS-2, scope=file)
-"""
-
 import datetime
 import glob
 import os
@@ -19,7 +15,6 @@ from strictdoc.backend.sdoc.models.document import SDocDocument
 from strictdoc.backend.sdoc.models.document_from_file import DocumentFromFile
 from strictdoc.backend.sdoc.models.document_grammar import DocumentGrammar
 from strictdoc.backend.sdoc.models.grammar_element import (
-    GrammarElement,
     ReferenceType,
 )
 from strictdoc.backend.sdoc.models.inline_link import InlineLink
@@ -35,27 +30,17 @@ from strictdoc.backend.sdoc.models.reference import (
 )
 from strictdoc.backend.sdoc.node_filter import NodeFilter
 from strictdoc.backend.sdoc.validations.sdoc_validator import SDocValidator
-from strictdoc.backend.sdoc_source_code.caching_reader import (
-    SourceFileTraceabilityCachingReader,
-)
 from strictdoc.core.constants import GraphLinkType
 from strictdoc.core.document_iterator import SDocDocumentIterator
 from strictdoc.core.document_tree import DocumentTree
 from strictdoc.core.file_dependency_manager import FileDependencyManager
 from strictdoc.core.file_system.document_finder import DocumentFinder
-from strictdoc.core.file_system.source_files_finder import (
-    SourceFilesFinder,
-)
-from strictdoc.core.file_system.source_tree import SourceFile, SourceTree
-from strictdoc.core.file_traceability_index import FileTraceabilityIndex
 from strictdoc.core.graph.abstract_bucket import ALL_EDGES
 from strictdoc.core.graph.many_to_many_set import ManyToManySet
 from strictdoc.core.graph.one_to_one_dictionary import OneToOneDictionary
 from strictdoc.core.graph_database import GraphDatabase
 from strictdoc.core.project_config import (
     ProjectConfig,
-    ProjectFeature,
-    SourceNodesEntry,
 )
 from strictdoc.core.query_engine.query_object import (
     QueryNullObject,
@@ -74,10 +59,7 @@ from strictdoc.helpers.file_modification_time import (
 )
 from strictdoc.helpers.mid import MID
 from strictdoc.helpers.parallelizer import Parallelizer
-from strictdoc.helpers.paths import shorten_path
 from strictdoc.helpers.timing import (
-    measure_performance,
-    measure_performance_loop,
     timing_decorator,
 )
 
@@ -89,7 +71,6 @@ class TraceabilityIndexBuilder:
         *,
         project_config: ProjectConfig,
         parallelizer: Parallelizer,
-        skip_source_files: bool = False,
     ) -> TraceabilityIndex:
         # TODO: It would be great to hide this code behind --development flag.
         # There is no need for this to be activated in the Pip-released builds.
@@ -149,120 +130,8 @@ class TraceabilityIndexBuilder:
             )
 
         #
-        # File traceability-related calculations.
-        #
-        if not skip_source_files and project_config.is_feature_activated(
-            ProjectFeature.REQUIREMENT_TO_SOURCE_TRACEABILITY
-        ):
-            file_tracability_index = (
-                traceability_index.get_file_traceability_index()
-            )
-
-            with measure_performance("Find source files"):
-                source_tree: SourceTree = SourceFilesFinder.find_source_files(
-                    project_config=project_config
-                )
-
-            source_files = source_tree.source_files
-            source_file: SourceFile
-            with measure_performance_loop(
-                "Reading source", len(source_files)
-            ) as report_progress:
-                for source_file in source_files:
-                    with report_progress(
-                        source_file.in_doctree_source_file_rel_path,
-                        short_title=shorten_path(
-                            source_file.in_doctree_source_file_rel_path
-                        ),
-                    ):
-                        source_nodes_cfg_entry = (
-                            project_config.get_relevant_source_nodes_entry(
-                                source_file.full_path
-                            )
-                        )
-                        if source_nodes_cfg_entry is not None:
-                            source_node_grammar_element = (
-                                traceability_index.get_grammar_element(
-                                    source_nodes_cfg_entry.uid,
-                                    source_nodes_cfg_entry.node_type,
-                                )
-                            )
-                            assert source_node_grammar_element is not None, (
-                                "Missing grammar element for node: "
-                                f"{source_nodes_cfg_entry.uid} {source_nodes_cfg_entry.node_type}"
-                            )
-                            source_node_tags = TraceabilityIndexBuilder.source_node_parser_tags(
-                                source_nodes_cfg_entry,
-                                source_node_grammar_element,
-                            )
-                        else:
-                            source_node_tags = None
-
-                        traceability_info = (
-                            SourceFileTraceabilityCachingReader.read_from_file(
-                                source_file.full_path,
-                                project_config,
-                                source_node_tags,
-                            )
-                        )
-
-                    if traceability_info:
-                        traceability_index.create_traceability_info(
-                            source_file,
-                            traceability_info,
-                        )
-                        # Is file referenced by backwards links?
-                        if len(traceability_info.markers) > 0:
-                            source_file.is_referenced = True
-
-            file_tracability_index.validate_and_resolve(
-                traceability_index, project_config
-            )
-
-            # Iterate again to resolve if the file is referenced.
-            # FIXME: Not great to iterate two times.
-            for source_file in file_tracability_index.indexed_source_files():
-                # Is file referenced by forward links?
-                is_source_file_referenced = (
-                    traceability_index.has_source_file_reqs(
-                        source_file.in_doctree_source_file_rel_path_posix
-                    )
-                )
-                if is_source_file_referenced:
-                    source_file.is_referenced = True
-
-                    source_file_reqs: Optional[List[SDocNode]] = (
-                        traceability_index.get_source_file_reqs(
-                            source_file.in_doctree_source_file_rel_path_posix
-                        )
-                    )
-                    if source_file_reqs is None:
-                        continue
-
-                    for node_ in source_file_reqs:
-                        node_document = assert_cast(
-                            node_.get_document(), SDocDocument
-                        )
-                        assert node_document.meta is not None
-
-                        traceability_index.file_dependency_manager.add_dependency(
-                            source_file.full_path,
-                            source_file.output_file_full_path,
-                        )
-                        traceability_index.file_dependency_manager.add_dependency(
-                            source_file.full_path,
-                            node_document.meta.output_document_full_path,
-                        )
-                        traceability_index.file_dependency_manager.add_dependency(
-                            node_document.meta.input_doc_full_path,
-                            source_file.output_file_full_path,
-                        )
-
-            traceability_index.document_tree.attach_source_tree(source_tree)
-
-        #
         # Resolve pending InlineLinks. This depends on UIDs and anchors from
-        # static documents, generated documents and source nodes.
+        # static documents and generated documents.
         #
         for inline_link in traceability_index.pending_inline_links:
             if not traceability_index.graph_database.has_any_link(
@@ -302,14 +171,9 @@ class TraceabilityIndexBuilder:
         document_tree: DocumentTree,
         project_config: ProjectConfig,
     ) -> TraceabilityIndex:
-        """
-        @relation(SDOC-SRS-32, SDOC-SRS-102, scope=function)
-        """
-
         # FIXME: Too many things going on below. Would be great to simplify this
         # workflow.
         d_01_document_iterators: Dict[SDocDocument, SDocDocumentIterator] = {}
-        d_07_file_traceability_index = FileTraceabilityIndex()
 
         graph_database = GraphDatabase(
             [
@@ -357,7 +221,6 @@ class TraceabilityIndexBuilder:
         traceability_index = TraceabilityIndex(
             document_tree,
             d_01_document_iterators,
-            file_traceability_index=d_07_file_traceability_index,
             graph_database=graph_database,
             file_dependency_manager=file_dependency_manager,
         )
@@ -560,7 +423,6 @@ class TraceabilityIndexBuilder:
                 )
 
                 if node.reserved_uid is not None:
-                    # @relation(SDOC-SRS-29, scope=range_start)
                     if traceability_index.graph_database.has_any_link(
                         link_type=GraphLinkType.UID_TO_NODE,
                         lhs_node=node.reserved_uid,
@@ -590,7 +452,6 @@ class TraceabilityIndexBuilder:
                                 f'and "{document.title}".'
                             )
                         sys.exit(1)
-                    # @relation(SDOC-SRS-29, scope=range_end)
 
                     traceability_index.graph_database.create_link(
                         link_type=GraphLinkType.UID_TO_NODE,
@@ -655,11 +516,7 @@ class TraceabilityIndexBuilder:
                 # Now it is possible to resolve parents first checking if they
                 # indeed exist.
                 for reference in requirement.relations:
-                    if reference.ref_type == ReferenceType.FILE:
-                        d_07_file_traceability_index.create_requirement_with_forward_source_links(
-                            requirement
-                        )
-                    elif reference.ref_type == ReferenceType.PARENT:
+                    if reference.ref_type == ReferenceType.PARENT:
                         parent_reference: ParentReqReference = assert_cast(
                             reference, ParentReqReference
                         )
@@ -752,11 +609,14 @@ class TraceabilityIndexBuilder:
                                 child_requirement_document.meta.input_doc_full_path,
                                 document.meta.output_document_full_path,
                             )
+                    elif reference.ref_type == ReferenceType.FILE:
+                        # File relations stay in the documents but are no
+                        # longer resolved.
+                        continue
                     else:
                         raise AssertionError(reference.ref_type)
 
-        # Iterate for the third time to validate the graph against
-        # requirement cycles.
+        # Validate the graph against requirement cycles.
         parents_cycle_detector = TreeCycleDetector()
         children_cycle_detector = TreeCycleDetector()
         for document in document_tree.document_list:
@@ -773,7 +633,6 @@ class TraceabilityIndexBuilder:
                 if requirement.reserved_uid is None:
                     continue
 
-                # @relation(SDOC-SRS-30, scope=range_start)
                 # Detect cycles
                 def parent_cycle_traverse_(node_id: str) -> Any:
                     current_node = (
@@ -826,7 +685,6 @@ class TraceabilityIndexBuilder:
                     requirement.reserved_uid,
                     child_cycle_traverse_,
                 )
-                # @relation(SDOC-SRS-30, scope=range_end)
 
         map_documents_by_input_rel_path: Dict[str, SDocDocument] = {}
         for document_ in document_tree.document_list:
@@ -836,7 +694,6 @@ class TraceabilityIndexBuilder:
                 document_.meta.input_doc_full_path
             ] = document_
 
-        # @relation(SDOC-SRS-109, scope=range_start)
         unique_document_from_file_occurences: Set[str] = set()
         for document_ in document_tree.document_list:
             document_from_file_: SDocDocumentFromFileIF
@@ -888,8 +745,6 @@ class TraceabilityIndexBuilder:
                 document_from_file_.configure_with_resolved_document(
                     resolved_document
                 )
-
-        # @relation(SDOC-SRS-109, scope=range_end)
 
         return traceability_index
 
@@ -988,17 +843,3 @@ class TraceabilityIndexBuilder:
             and node.parent not in blacklisted_nodes
         ):
             cls._blacklist_if_needed(blacklisted_nodes, node.parent)
-
-    @staticmethod
-    def source_node_parser_tags(
-        cfg_entry: SourceNodesEntry, grammar_element: GrammarElement
-    ) -> set[str]:
-        tags = set(grammar_element.get_field_titles())
-        # For remapped fields, don't parse the names from grammar but those from the mapping.
-        for (
-            sdoc_field_name,
-            source_field_name,
-        ) in cfg_entry.sdoc_to_source_map.items():
-            tags.remove(sdoc_field_name)
-            tags.add(source_field_name)
-        return tags

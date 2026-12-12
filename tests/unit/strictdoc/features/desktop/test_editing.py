@@ -2,8 +2,6 @@
 The files of the working copy do not change under the typing: the update
 waits, applies at the end of the typing with the index built again before
 another save, and a form that was opened on older files is not saved.
-
-@relation(SDOC-SRS-1246, scope=file)
 """
 
 import json

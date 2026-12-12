@@ -1,7 +1,3 @@
-"""
-@relation(SDOC-SRS-26, scope=file)
-"""
-
 from collections import OrderedDict
 from dataclasses import dataclass
 from enum import Enum
@@ -148,10 +144,6 @@ class SDocNodeField:
 
 @auto_described
 class SDocNode(SDocNodeIF):
-    """
-    @relation(SDOC-SRS-135, SDOC-SRS-100, scope=class)
-    """
-
     def __init__(
         self,
         *,
@@ -883,10 +875,6 @@ class SDocNode(SDocNodeIF):
 
 @auto_described
 class SDocCompositeNode(SDocNode):
-    """
-    @relation(SDOC-SRS-99, scope=class)
-    """
-
     def __init__(
         self,
         parent: Union[SDocDocumentIF, SDocNodeIF],

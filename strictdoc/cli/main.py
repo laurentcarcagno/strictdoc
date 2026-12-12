@@ -14,10 +14,6 @@ from strictdoc.commands.convert import ConvertCommand
 from strictdoc.commands.desktop_command import DesktopCommand
 from strictdoc.commands.export import ExportCommand
 from strictdoc.commands.format_command import FormatCommand
-from strictdoc.commands.launcher_command import (
-    LauncherCommand,
-    is_launcher_available,
-)
 from strictdoc.commands.manage_assets_command import ManageAssetsCommand
 from strictdoc.commands.manage_autouid_command import ManageAutoUIDCommand
 from strictdoc.commands.manage_new_command import ManageNewCommand
@@ -49,9 +45,6 @@ def create_command_registry() -> Dict[str, Any]:
         "server": ServerCommand,
         "version": VersionCommand,
     }
-
-    if is_launcher_available():
-        command_registry["launcher"] = LauncherCommand
 
     return command_registry
 

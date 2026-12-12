@@ -159,23 +159,6 @@ class SDocToSPDXConverter:
         )
 
     @staticmethod
-    def convert_file_to_file(node_link_path: str, file_bytes: bytes) -> File:
-        return File(
-            spdx_id=f"SPDXRef-File-{get_spdx_ref(node_link_path)}",
-            name=node_link_path,
-            summary=f"SPDX File for source file {node_link_path}",
-            description=None,
-            comment=None,
-            verified_using=[
-                Hash(
-                    algorithm=HashAlgorithm.SHA256,
-                    hash_value=get_sha256(file_bytes),
-                )
-            ],
-            primary_purpose=SoftwarePurpose.SOURCE,
-        )
-
-    @staticmethod
     def convert_requirement_to_snippet(
         requirement: SDocNode, document_bytes: bytes, spdx_file: File
     ) -> Snippet:
@@ -251,7 +234,6 @@ class SPDXGenerator:
         )
 
         lookup_uid_to_requirement_snippet: Dict[str, Snippet] = {}
-        lookup_file_name_to_spdx_file: Dict[str, File] = {}
 
         for document_ in traceability_index.document_tree.document_list:
             assert document_.meta is not None
@@ -335,48 +317,6 @@ class SPDXGenerator:
                             comment=None,
                         )
                     )
-
-                    node_links = traceability_index.get_requirement_file_links(
-                        node
-                    )
-                    for node_link_path_, _range_markers in node_links:
-                        if node_link_path_ in lookup_file_name_to_spdx_file:
-                            continue
-
-                        with file_open_read_bytes(
-                            node_link_path_
-                        ) as node_link_file_:
-                            file_bytes = node_link_file_.read()
-
-                        source_spdx_file = (
-                            sdoc_spdx_converter.convert_file_to_file(
-                                node_link_path_, file_bytes
-                            )
-                        )
-                        lookup_file_name_to_spdx_file[node_link_path_] = (
-                            source_spdx_file
-                        )
-                        spdx_container.map_spdx_ref_to_objects[
-                            source_spdx_file.spdx_id
-                        ] = source_spdx_file
-
-                        spdx_container.files.append(source_spdx_file)
-                        spdx_container.relationships.append(
-                            Relationship(
-                                spdx_id=RELATION_ID_HOW_TO,
-                                from_element=spdx_snippet.spdx_id,
-                                relationship_type=RelationshipType.REQUIREMENT_FOR,
-                                to=[source_spdx_file.spdx_id],
-                                name=None,
-                                summary=create_relationship_summary(
-                                    spdx_snippet,
-                                    source_spdx_file,
-                                    "REQUIREMENT_FOR",
-                                ),
-                                description=None,
-                                comment=None,
-                            )
-                        )
 
         #
         # Now iterate over requirement nodes again.

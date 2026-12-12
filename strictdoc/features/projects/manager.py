@@ -48,7 +48,6 @@ from strictdoc.helpers.exception import StrictDocException
 DEFAULT_FEATURES = (
     "TABLE_SCREEN",
     "TRACEABILITY_SCREEN",
-    "DEEP_TRACEABILITY_SCREEN",
     "SEARCH",
     "DOCX",
     "COMMENTS",

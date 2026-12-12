@@ -1,10 +1,6 @@
 """
 The status of the changes that are not sent: the texts, the route of the
 server of a project, and the indicator of its pages.
-
-@relation(SDOC-SRS-1242, scope=file)
-@relation(SDOC-SRS-1244, scope=file)
-@relation(SDOC-SRS-1248, scope=file)
 """
 
 import json

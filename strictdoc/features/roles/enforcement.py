@@ -5,8 +5,6 @@ It runs inside PrincipalMiddleware (which has set the principal and its role)
 and looks up the route that Starlette would call, in the table of
 route_roles.py. With ``auth_mode="none"`` everybody is administrator and
 nothing is refused.
-
-@relation(SDOC-SRS-1250, scope=file)
 """
 
 import json
@@ -143,8 +141,6 @@ class RoleMiddleware:
         The page of a refused browser: in the frame of the project when the
         templates are there, else a bare page (a refusal before the project
         is ready, or a template that fails).
-
-        @relation(SDOC-SRS-1212, scope=function)
         """
         if self.project_config is not None and self.env is not None:
             try:

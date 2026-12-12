@@ -1,12 +1,11 @@
 """
 The audit log: who did what, one JSON line per change.
 
-A line is written for every request that changes something (POST, PUT, PATCH,
-DELETE and the GET that writes the Nestor export), with the user, the role,
-the route, the node or document identifier when the request names one, and the
-status code. A refused request is logged too, with status 403: an attempt to do
-what the role does not allow is worth knowing. The body of a request is never
-read or written.
+A line is written for every request that changes something (POST, PUT, PATCH
+and DELETE), with the user, the role, the route, the node or document
+identifier when the request names one, and the status code. A refused request
+is logged too, with status 403: an attempt to do what the role does not allow
+is worth knowing. The body of a request is never read or written.
 """
 
 import json
@@ -24,7 +23,6 @@ Send = Callable[[Dict[str, Any]], Awaitable[None]]
 ASGIApp = Callable[[Scope, Receive, Send], Awaitable[None]]
 
 _CHANGING_METHODS = ("POST", "PUT", "PATCH", "DELETE")
-_ALWAYS_LOGGED = (("GET", "/__nestor"),)
 _MID_PARAMETERS = (
     "requirement_mid",
     "node_id",
@@ -114,9 +112,7 @@ class AuditMiddleware:
             return
         method = scope["method"].upper()
         path = scope["path"]
-        if method not in _CHANGING_METHODS and (method, path) not in (
-            _ALWAYS_LOGGED
-        ):
+        if method not in _CHANGING_METHODS:
             await self.app(scope, receive, send)
             return
 

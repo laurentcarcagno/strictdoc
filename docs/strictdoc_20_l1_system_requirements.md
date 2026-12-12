@@ -650,7 +650,7 @@ with a set of graphs.
 are linked to each other, whether all requirements are connected to
 implementation, test or other artifacts. Additionally, the requirements coverage
 information can provide metrics for measuring a project's progress, e.g., "50%
-of requirements have been traced to the source code". The requirement ensures
+of requirements have a parent requirement". The requirement ensures
 that the requirements tool provides this feature.
 
 ### Progress report
@@ -689,39 +689,6 @@ The Requirements Tool shall provide capabilities for change management:
 - Visualizing changes between project tree versions.
 - Visualizing changes between document versions.
 - Visualizing the impact that a changed requirement has on a project tree.
-
-## Requirements and source code
-
-**Type**: SECTION \
-**MID**: 8b1da9907bc847c989dc807b7dff2a05 \
-**UID**: SECTION-RTS-Requirements-and-source-code
-
-### Traceability between requirements and source code
-
-**MID**: 4692362c77974fb8bcbeefdc248d0e89 \
-**UID**: SDOC-SSS-72 \
-**Status**: Active
-**Relations**:
-- **Type**: `Parent` \
-  **ID**: `ZEP-11`
-- **Type**: `Parent` \
-  **ID**: `ZEP-12`
-
-**Statement**:
-
-The Requirements Tool shall support bi-directional tracing between requirements
-content and implementation source code with only minimal changes needed in the
-source code.
-
-NOTE: The Requirements Tool does not necessarily have to implement the complete
-tracing process. It may delegate parts of the traceability task to other tools,
-e.g., Doxygen, Lobster, etc.
-
-**Rationale**: This requirement connects the worlds of requirements and source code which
-ensures that the traceability between requirements-implementation and
-requirements-tests can be achieved in an explicit way. Without a direct support
-of tracing requirements to source code by a requirements tool, the users have to
-find workarounds that are less efficient.
 
 ## Requirements exchange formats (export/import)
 

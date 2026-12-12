@@ -1,7 +1,3 @@
-"""
-@relation(SDOC-SRS-50, SDOC-SRS-53, scope=file)
-"""
-
 import os
 
 from tests.end2end.e2e_case import E2ECase

@@ -37,8 +37,6 @@ Summary of StrictDoc features:
   "parent-child". From these connections, many useful features, such as
   [Requirements Traceability](https://en.wikipedia.org/wiki/Requirements_traceability)
   and Documentation Coverage, can be derived.
-- Requirements to source files traceability (experimental). See
-  [LINK: SECTION-TRACEABILITY-REQS-TO-SOURCE-CODE].
 - Document grammar and custom fields support. The StrictDoc's grammar can be
   extended to support arbitrary special fields, such as "PRIORITY", "OWNER",
   or even more specialized fields, such as
@@ -1582,6 +1580,8 @@ validation errors and must be avoided.
 The `TYPE: File`-`VALUE` attribute contains a filename referencing the
 implementation of (parts of) this requirement. A requirement may add multiple
 file references requirements by adding multiple `TYPE: File`-`VALUE` items.
+StrictDoc reads the `File` relations and keeps them when it rewrites a
+document, but it does not resolve or display them.
 
 <div class="sdoc-admonition sdoc-note" role="note">
 <p class="sdoc-admonition-title">Note</p>
@@ -2152,7 +2152,9 @@ RELATIONS:
 
 The supported relation types are `Parent`, `Child`, `File`. The
 Parent/Child relations are valid between requirements, the File relation
-connects a requirement with a file.
+connects a requirement with a file. StrictDoc reads the File relations and
+keeps them when it rewrites a document, but it does not resolve or display
+them.
 
 The default grammar relations, when a custom grammar is not specified, are
 `Parent` and `File`.
@@ -2236,13 +2238,6 @@ The `REVERSE_ROLE` field is only defined in the grammar. Individual
 requirement relations still specify only the canonical `ROLE`. The
 `REVERSE_ROLE` field cannot be used without `ROLE`. If `REVERSE_ROLE` is
 omitted, StrictDoc displays `ROLE` in both directions.
-
-<div class="sdoc-admonition sdoc-note" role="note">
-<p class="sdoc-admonition-title">Note</p>
-
-See also [LINK: SECTION-UG-File-relations-roles].
-
-</div>
 
 ##### Parent vs Child relations
 
@@ -2924,486 +2919,6 @@ blocks are left unchanged.
 
 When `document_line_width` is configured, the web server also applies the
 line-width limit when saving node edits back to the file system.
-
-## Traceability between requirements and source code
-
-**Type**: SECTION \
-**MID**: fa1cc31842144440a8ca310c7c0dedb2 \
-**UID**: SECTION-TRACEABILITY-REQS-TO-SOURCE-CODE
-
-**Type**: TEXT \
-**MID**: 4398b17f61ad4dd290e72d7888597f48
-
-StrictDoc allows connecting requirements to source code files in two ways:
-
-1. Linking source files to requirements by adding special markers in the source
-   code without modifying the requirements.
-2. Linking requirements to source files by adding relations in the requirements
-   without altering the source code.
-
-The advantage of the first approach is that requirements remain agnostic to the
-source code and implementation details. Special markers are added solely to the
-source files, creating traceability back to the requirements.
-
-The benefit of the second approach is that traceability to source files is
-established without any modification to the source code. This can be useful in
-projects where adding markers to the source code is undesirable or not feasible.
-
-Both options can be used independently or in combination, depending on the
-project setup and allocation of software components.
-
-To activate the traceability to source files, configure the project config with
-a dedicated feature:
-
-```python
-from strictdoc.core.project_config import ProjectConfig
-
-
-def create_config() -> ProjectConfig:
-    config = ProjectConfig(
-        project_features=["REQUIREMENT_TO_SOURCE_TRACEABILITY"],
-    )
-    return config
-```
-
-By default, StrictDoc looks for source files in a directory from which the
-`strictdoc` command is run. This can be changed by using the
-`source_root_path` project-level option.
-
-See [LINK: SDOC_UG_OPTIONS_PROJECT_LEVEL] for more details about the
-project-level options.
-
-The
-[strictdoc-examples](https://github.com/strictdoc-project/strictdoc-examples)
-repository contains executable examples including the example of
-requirements-to-source-code traceability.
-
-### Language-aware parsing of source code
-
-**Type**: SECTION \
-**MID**: 845ff817ad9d483796b9dc6016bfc3c7 \
-**UID**: SECTION-UG-Language-aware-parsing-of-source-code
-
-**Type**: TEXT \
-**MID**: 07bfe045a4934dd29d97fdb8ac567b7c
-
-For parsing source code and calculating traceability to requirements, StrictDoc
-uses language-aware parsers for supported source file types. For other source
-file types, StrictDoc falls back to a general parser that is agnostic of
-specific programming languages and their constructs, such as classes or
-functions.
-
-Language-aware parsing recognizes selected language syntax, primarily enabling
-traceability of functions (in Python, C/C++, Rust, and others), classes (in
-Python, C++, and others), and tests (Python, C++, Robot Framework) to
-requirements.
-
-Language-aware parsing is enabled automatically for supported source file types
-when requirement-to-source traceability is enabled:
-
-```python
-from strictdoc.core.project_config import ProjectConfig
-
-
-def create_config() -> ProjectConfig:
-    config = ProjectConfig(
-        project_features=["REQUIREMENT_TO_SOURCE_TRACEABILITY"],
-    )
-    return config
-```
-
-### Linking source code to requirements
-
-**Type**: SECTION \
-**MID**: 2cde4b7a4d42450c84c93989aeb4d53d
-
-**Type**: TEXT \
-**MID**: c787c538cc0a422fb2898b525ec1006d
-
-To connect a source file to a requirement, a dedicated `@relation` marker must
-be added to the source file. Several marker types are supported, depending on
-the programming language. For example, the `scope=class` option is available
-for Python files but not for C files, as C does not support classes. The marker
-supports both () and {} for arguments.
-
-<div class="sdoc-admonition sdoc-note" role="note">
-<p class="sdoc-admonition-title">Note</p>
-
-Language-specific scopes such as `class` and `function` are available for
-supported source file types. See
-[LINK: SECTION-UG-Language-aware-parsing-of-source-code].
-
-</div>
-
-It is also possible to use @relation markers and be compatible with Doxygen. See
-[LINK: SECTION-UG-Doxygen].
-
-**1) Linking a file to a requirement**
-
-The marker must be added to the top comment of a file.
-
-```python
-"""
-This file implements ...
-
-@relation(REQ-1, scope=file)
-"""
-```
-
-**2) Linking a class to a requirement (Python only)**
-
-```python
-class Foo:
-    """
-    This class implements ...
-
-    @relation(REQ-1, scope=class)
-    """
-```
-
-**3) Linking language items to a requirement (Python, C, C++, Rust)**
-
-For Python, `@relation` markers can be placed inside
-[doc strings](https://peps.python.org/pep-0257/#what-is-a-docstring) to link
-functions and classes.
-
-```python
-class Foo:
-    def bar(self):
-        """
-        This function implements ...
-
-        @relation(REQ-1, scope=function)
-        """
-```
-
-For the C and C++ languages, if a `@relation` marker is included in a function
-declaration prototype (which is the most common practice), StrictDoc also
-creates a link between the requirement and the corresponding C function
-definition.
-
-```c
-/**
- * Some text.
- *
- * @relation(REQ-1, scope=function)
- */
-void hello_world(void) {
-    print("Hello, World\n");
-}
-```
-
-For Rust, `@relation` marker can be placed inside
-[doc comments](https://doc.rust-lang.org/rust-by-example/meta/doc.html#doc-comments)
-to automatically infer the linked item. This works for almost all Rust language
-elements like modules, functions, traits, enums or structs.
-
-```rust
-/*!
- * This module does...
- * @relation(REQ-1)
- */
-
-use std::fmt;
-
-/**
- * With this enum, ...
- * @relation(REQ-2)
- */
-pub enum Niceness {
-    /// This variant means ...
-    /// @relation(REQ-3)
-    Nice,
-
-    /// And this variant means ...
-    /// @relation(REQ-4)
-    Awesome,
-}
-
-/**
- * Implement Debug trait for Niceness.
- * @relation(REQ-5)
- */
-impl fmt::Debug for Niceness {
-    /// @relation(REQ-6)
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        match *self {
-            /// @relation(REQ-7)
-            Niceness::Nice => {
-                write!(f, ":-)")
-            }
-            /// @relation(REQ-8)
-            Niceness::Awesome => {
-                write!(f, ":-D")
-            }
-        }
-    }
-}
-```
-
-**4) Linking a range to a requirement**
-
-```python
-def foo():
-    # @relation(REQ-1, scope=range_start)
-    print("Hello, World!")
-    # @relation(REQ-1, scope=range_end)
-```
-
-**5) Linking a single line to a requirement**
-
-```python
-def foo():
-    # @relation(REQ-1, scope=line)
-    print("Hello, World!")
-```
-
-<div class="sdoc-admonition sdoc-note" role="note">
-<p class="sdoc-admonition-title">Note</p>
-
-For Rust, line and range marker are supported in normal comments, but not doc
-comments.
-
-</div>
-
-### Linking requirements to source code
-
-**Type**: SECTION \
-**MID**: a72c5eceff5c446c968c0e23bda3d933
-
-**Type**: TEXT \
-**MID**: 1c06fb7b90114633801d177459f482b5
-
-The linking of requirements to source files is arranged with a special RELATION
-type `File`.
-
-<div class="sdoc-admonition sdoc-note" role="note">
-<p class="sdoc-admonition-title">Note</p>
-
-Language-specific links are available for supported source file types. See
-[LINK: SECTION-UG-Language-aware-parsing-of-source-code].
-
-</div>
-
-**1) Linking a requirement to a whole source file**
-
-```strictdoc
-[REQUIREMENT]
-UID: REQ-001
-RELATIONS:
-- TYPE: File
-  VALUE: file.py
-TITLE: File reference
-STATEMENT: This requirement references the file.
-```
-
-**2) Linking a requirement to range in a source file**
-
-```strictdoc
-[REQUIREMENT]
-UID: REQ-002
-TITLE: Range file reference
-STATEMENT: This requirement references the file.py file.
-RELATIONS:
-- TYPE: File
-  VALUE: file.py
-  LINE_RANGE: 2, 4
-```
-
-**3) Linking a requirement to language items in a source file**
-
-```strictdoc
-[REQUIREMENT]
-UID: REQ-002
-TITLE: Function reference
-STATEMENT: This requirement references a function in a file.
-RELATIONS:
-- TYPE: File
-  VALUE: file.py
-  FUNCTION: hello_world
-- TYPE: File
-  VALUE: file.c
-  FUNCTION: Foo.hello_world_2
-- TYPE: File
-  VALUE: file.rs
-  FUNCTION: <file::FooTuple as file::FooTrait>::bar
-```
-
-<div class="sdoc-admonition sdoc-note" role="note">
-<p class="sdoc-admonition-title">Note</p>
-
-Rules for building the full qualified path of an identifier depend on the
-language of the source file. For linking to Python functions in classes, a class
-name has to be added in a format: `<class name>.<function name>`. For linking to
-any Rust identifier,
-[canonical paths](<https://doc.rust-lang.org/reference/paths.html#canonical-paths%3E>)
-for a single file are used.
-
-</div>
-
-**4) Linking a requirement to a class in a source file (Python only)**
-
-```strictdoc
-[REQUIREMENT]
-UID: REQ-002
-TITLE: Class reference
-STATEMENT: This requirement references a class in a file.
-RELATIONS:
-- TYPE: File
-  VALUE: file.py
-  CLASS: Foo
-```
-
-### File relations roles
-
-**Type**: SECTION \
-**MID**: 38599400293a4b31a7cb6cb748f3dfe5 \
-**UID**: SECTION-UG-File-relations-roles
-
-**Type**: TEXT \
-**MID**: 4f477cb2e0ca42aaac814042f795b982
-
-StrictDoc supports relation roles for both SDoc nodes with `TYPE: File` and
-the source file markers.
-
-To establish a forward link with a role from an SDoc node to a source file:
-
-```strictdoc
-[REQUIREMENT]
-UID: REQ-002
-TITLE: Foo
-STATEMENT: Bar
-RELATIONS:
-- TYPE: File
-  VALUE: file.py
-  ROLE: Test
-```
-
-To establish a backward link from a source file to an SDoc node:
-
-```c
-/**
- * Some text.
- *
- * @relation(REQ-1, scope=function, role=Implementation)
- */
-void hello_world(void) {
-    print("Hello, World\n");
-}
-```
-
-<div class="sdoc-admonition sdoc-note" role="note">
-<p class="sdoc-admonition-title">Note</p>
-
-See [LINK: SECTION-UG-Relation-roles] for a general description of the SDoc
-relations.
-
-</div>
-
-### Ignoring source code markers
-
-**Type**: SECTION \
-**MID**: b893f545d95d457e8366928c467a2f5d
-
-**Type**: TEXT \
-**MID**: 5c9881f6fa2847b3b95ef0cad131cfb3
-
-Sometimes, it is necessary to ignore `@relation(...)` markers in a specific
-section of a file. This can be done using the special skip keyword, as shown
-below:
-
-```python
-# @relation(skip, scope=range_start)
-# @relation(REQ-001, scope=range_start)
-...
-# @relation(REQ-001, scope=range_end)
-# @relation(skip, scope=range_end)
-```
-
-In this example, the `skip`-relation causes StrictDoc to ignore the
-`REQ-001` requirement, so that it does not appear in the traceability
-information.
-
-### Parsing SDoc nodes from source code comments (experimental, for C/C++ and Rust only)
-
-**Type**: SECTION \
-**MID**: c9da7df725564208971e7ee058ad8d73 \
-**UID**: SECTION-UG-Parsing-SDoc-source-nodes
-
-**Type**: TEXT \
-**MID**: 72fe8c3f618042578850cfdf01868b6c
-
-<div class="sdoc-admonition sdoc-note" role="note">
-<p class="sdoc-admonition-title">Note</p>
-
-Insight: It is often practical to avoid maintaining test specifications and
-similar documents separately from the source code, since the information is
-closely related anyway.
-
-</div>
-
-In addition to recognizing the `@relation(...)` markers described above,
-StrictDoc can also read SDoc node fields when they are defined in source code
-comments.
-
-```c
-/**
- * Some text.
- *
- * @relation(REQ-1, scope=function)
- *
- * INTENTION: Intention...
- *
- * INPUT: This
- *        is
- *        a statement
- *        \n\n
- *        And this is the same statement's another paragraph.
- *
- * EXPECTED_RESULTS: This is a comment.
- */
-void test_case_1(void) {
-    print("hello world\n");
-}
-```
-
-To enable SDoc node parsing, enable requirement-to-source traceability and
-register the corresponding source file in the `strictdoc_config.py`
-configuration as follows:
-
-```python
-from strictdoc.core.project_config import ProjectConfig, SourceNodesEntry
-
-
-def create_config() -> ProjectConfig:
-    config = ProjectConfig(
-        project_features=[
-            "REQUIREMENT_TO_SOURCE_TRACEABILITY",
-        ],
-        # If custom include_source_paths are set, it must include the corresponding source file.
-        include_source_paths=["tests/**"],
-        source_nodes=[
-            SourceNodesEntry(
-                path="tests/", uid="TEST_DOC", node_type="TEST_SPEC"
-            )
-        ],
-    )
-    return config
-```
-
-With the above declaration, StrictDoc will locate the document with the
-specified UID and automatically populate it with parsed descriptions. This
-allows the user to start with a basic template of their choice, knowing that it
-will be filled with content extracted from the source files.
-
-A document template example:
-
-```strictdoc
-[DOCUMENT]
-MID: c2d4542d5f1741c88dfcb4f68ad7dcbd
-TITLE: Test specification
-UID: TEST_DOC
-```
 
 ## ReqIF support
 
@@ -5277,6 +4792,16 @@ which is provided as a path to the SDoc documents.
 For example, `strictdoc export .` will make StrictDoc recognize the config
 file, if it is stored under the current directory.
 
+Some options have been removed from StrictDoc: `launcher_logo_path`,
+`source_root_path`, `include_source_paths`, `exclude_source_paths`,
+`test_report_root_dict` and `source_nodes`. A configuration file that still
+sets one of them loads normally. StrictDoc ignores the option and prints this
+warning on the standard error stream:
+
+```
+warning: config: the option '<name>' has been removed from StrictDoc and is ignored. Remove it from the project configuration.
+```
+
 #### Project title
 
 **Type**: SECTION \
@@ -5388,35 +4913,6 @@ generate temporary files in the OS temporary directory under `strictdoc_cache`
 folder.
 
 See [LINK: SECTION-DD-Caching-artifacts] for an overview of how caching works.
-
-#### Path to source root
-
-**Type**: SECTION \
-**MID**: 2c54380e174e42b6ba8eff74173ceb0f
-
-**Type**: TEXT \
-**MID**: be42ecf5c8a84fc3bca0b73ea50647de
-
-When the `REQUIREMENT_TO_SOURCE_TRACEABILITY` feature is activated, StrictDoc
-looks for source files in the directory from which the `strictdoc` program is
-run. This can be changed with the `source_root_path` option.
-
-```python
-from strictdoc.core.project_config import ProjectConfig
-
-
-def create_config() -> ProjectConfig:
-    config = ProjectConfig(
-        project_features=[
-            "REQUIREMENT_TO_SOURCE_TRACEABILITY",
-        ],
-        source_root_path="source_root/",
-    )
-    return config
-```
-
-The `source_root_path` option supports relative paths, e.g.
-`../source_root/`.
 
 #### Document line width
 
@@ -5599,42 +5095,6 @@ performance considerations related to file discovery.
 
 </div>
 
-#### Include/exclude source files paths
-
-**Type**: SECTION \
-**MID**: 7284798d60a340c2a6369c651d1ee6be
-
-**Type**: TEXT \
-**MID**: 3908f98fab5c47668ba752d0e93033ab
-
-Use `include_source_paths` and `exclude_source_paths` to whitelist/blacklist
-paths to source files when the traceability between requirements and source
-files feature is enabled.
-
-```python
-from strictdoc.core.project_config import ProjectConfig
-
-
-def create_config() -> ProjectConfig:
-    config = ProjectConfig(
-        project_features=["REQUIREMENT_TO_SOURCE_TRACEABILITY"],
-        include_source_paths=["/src/**"],
-        exclude_source_paths=["/src/tests/**"],
-    )
-    return config
-```
-
-The behavior of the wildcards is the same as for the
-`include_doc_paths/exclude_doc_paths` options.
-
-<div class="sdoc-admonition sdoc-note" role="note">
-<p class="sdoc-admonition-title">Note</p>
-
-See [LINK: SECTION-UG-Finding-document-and-source-files] for a description of
-performance considerations related to file discovery.
-
-</div>
-
 #### Selecting features
 
 **Type**: SECTION \
@@ -5662,16 +5122,15 @@ def create_config() -> ProjectConfig:
     config = ProjectConfig(
         project_title="StrictDoc Documentation",
         project_features=[
-            # Stable features that are enabled by default.
+            # Features that are enabled by default.
             "TABLE_SCREEN",
             "TRACEABILITY_SCREEN",
-            "DEEP_TRACEABILITY_SCREEN",
+            "SEARCH",
             # These features are disabled by default.
             # "REQIF",
             # "HTML2PDF",
             # "PROJECT_STATISTICS_SCREEN",
             # "TRACEABILITY_MATRIX_SCREEN",
-            # "REQUIREMENT_TO_SOURCE_TRACEABILITY"
         ],
     )
     return config
@@ -5679,6 +5138,20 @@ def create_config() -> ProjectConfig:
 
 See [LINK: SDOC_UG_EXPERIMENTAL_FEATURES] where the experimental features are
 outlined.
+
+Some features have been removed from StrictDoc: `DEEP_TRACEABILITY_SCREEN`,
+`NESTOR`, `REQUIREMENT_TO_SOURCE_TRACEABILITY`, `SOURCE_FILE_LANGUAGE_PARSERS`
+and `TREE_MAP_SCREEN`. A configuration file, Python or TOML, that still lists
+one of them loads normally. StrictDoc ignores the feature and prints this
+warning on the standard error stream:
+
+```
+warning: config: project_features: the feature '<NAME>' has been removed from StrictDoc and is ignored. Remove it from the project configuration.
+```
+
+A Python configuration that imports `SourceNodesEntry`,
+`SourceFileTraceabilityInfo` or `strictdoc.features.tree_map` no longer loads.
+Remove the import.
 
 ##### Enable all features
 
@@ -6025,7 +5498,7 @@ methods/hooks called while StrictDoc runs a given command.
 
 The only hook supported at the moment is `traceability_index_build_finished`,
 which is called right after StrictDoc has finished reading all input documents
-and source files, and after it has finished calculating the entire traceability
+and after it has finished calculating the entire traceability
 index.
 
 The plugin must be registered in the StrictDoc Python config file:
@@ -6131,7 +5604,7 @@ or re-evaluated correctly. See
 **MID**: 31d6e96f4688447d9c0934caa37956fb \
 **UID**: SECTION-UG-Performance-considerations
 
-### Finding document and source files
+### Finding document files
 
 **Type**: SECTION \
 **MID**: d6d7c073a4bd4793a8ef58247dceef5f \
@@ -6140,15 +5613,15 @@ or re-evaluated correctly. See
 **Type**: TEXT \
 **MID**: fbdd39974b224826a2b5c7fd8c0f44d1
 
-When the number of document and source files grows, StrictDoc has to iterate
+When the number of document files grows, StrictDoc has to iterate
 over the contents of the disk using the filters specified in the configuration
 file.
 
 When searching for information, StrictDoc considers filters such as
-`include/exclude_doc_paths` and `include/exclude_source_paths`, as well as
-the .gitignore file found in the root project folder.
+`include/exclude_doc_paths`, as well as the .gitignore file found in the root
+project folder.
 
-When the number of folders to search and the number of source files grows to
+When the number of folders to search and the number of files grows to
 thousands or more, StrictDoc has to perform many regular expression matches.
 This can slow down the documentation generation process if the filters are not
 optimized well enough.
@@ -6180,8 +5653,8 @@ relevant:
   ignore only the `/build/` folder instead of several separate ones. This
   reduces the number of lookups StrictDoc has to perform during the search.
 - When whitelisting paths, it is better to specify paths that are known to
-  contain wildcards in specific locations. For example, use `src/**.py` and
-  `tests/**.py` instead of `*.py`.
+  contain wildcards in specific locations. For example, use `docs/**.sdoc` and
+  `spec/**.sdoc` instead of `*.sdoc`.
 
 ## Portability considerations
 
@@ -6240,62 +5713,6 @@ missing in StrictDoc, please reach out to the developers (see
 
 **Type**: SECTION \
 **MID**: d49d64a25f654d0c9b39023e87e5fa19
-
-### Doxygen
-
-**Type**: SECTION \
-**MID**: dc83f93c820944b6b04c0923a7ad7e69 \
-**UID**: SECTION-UG-Doxygen
-
-**Type**: TEXT \
-**MID**: a8664547ac7e41399d7d8d263869abc6
-
-HTML documentation generated by StrictDoc can be integrated with Doxygen
-documentation.
-
-Doxygen includes a `TAGFILE` feature that allows linking to external
-documentation. This tagfile is in XML format and looks like this:
-
-```xml
-<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
-<tagfile doxygen_version="1.9.8">
-  <compound kind="file">
-    <name>REQ-1</name>
-    <filename>strictdocfolder/mystrictdocreq.html#REQ-1</filename>
-  </compound>
-</tagfile>
-```
-
-StrictDoc automatically generates a Doxygen tagfile containing the requirements
-using the export command:
-
-```text
-strictdoc export . --formats=html,doxygen
-```
-
-When a requirement is referenced in a source code comment block with the command
-`\ref REQ-1`, Doxygen includes a link to the corresponding `<filename/>` in
-the output.
-
-The location of the StrictDoc export can be specified in the TAGFILE field,
-either as a relative path, e.g., `TAGFILES = strictdoc.tag=../../strictdoc`, or
-as an absolute URL, e.g., `TAGFILES =
-strictdoc.tag=http://example.com/strictdoc`.
-
-To make the StrictDoc @relation keyword work with Doxygen, an alias has to be
-created:
-
-```text
-ALIASES  += relation{2}="\ref \1"
-```
-
-resulting in the following syntax to be recognized by Doxygen:
-`@relation{REQ-1, scope=function}`.
-
-Relevant Doxygen documentation:
-
-- [Linking to external documentation](https://www.doxygen.nl/manual/external.html)
-- [TAGFILES](https://www.doxygen.nl/manual/config.html#cfg_tagfiles)
 
 ### Valispace
 
@@ -6926,47 +6343,6 @@ strictdoc export . --filter-nodes '"System" in node["TITLE"]'
 strictdoc export . --filter-nodes 'any(["tag_a", "tag_b"]) in node["TAGS"]'
 ```
 
-### Document tree map screen
-
-**Type**: SECTION \
-**MID**: 875c097b4da348938ed71de4b8e8e73b
-
-**Type**: TEXT \
-**MID**: 36067f1c73c545fea0b2408b32ee8a9a
-
-The Document Tree Map screen, or simply Tree Map, provides an interactive
-visualization of the document tree and of requirements coverage by source
-files and tests.
-
-The screen renders three maps: the complete document tree, requirements
-coverage by source files, and requirements coverage by tests. A node's area
-represents its weight, and its color represents the coverage value for the
-selected map. Hold Shift over a node to see its title, MID, and UID.
-
-The feature can be activated as follows:
-
-```python
-from strictdoc.core.project_config import ProjectConfig
-
-
-def create_config() -> ProjectConfig:
-    config = ProjectConfig(
-        project_title="My project",
-        project_features=["TREE_MAP_SCREEN"],
-    )
-    return config
-```
-
-The feature has experimental status because it has only been tested against
-StrictDoc's own documentation. Several questions still remain to be answered:
-
-- How to allow users to customize this screen with their own additional
-  visualizations.
-- How to allow users to customize rules for color-coding the document nodes.
-- How should the traceability mechanics work when there are multiple levels of
-  requirements and a given requirement can reference either source files or
-  child requirements.
-
 ### Diff/changelog screen
 
 **Type**: SECTION \
@@ -7132,193 +6508,6 @@ def create_config() -> ProjectConfig:
     return config
 ```
 
-### Test report integration
-
-**Type**: SECTION \
-**MID**: 74291dc6cfae47d2bae33066024f3807
-
-**Type**: TEXT \
-**MID**: 07e78a4847554fbd87c44d7b11133f68
-
-StrictDoc can read test report files from several testing tools as SDoc content,
-which allows establishing traceability between requirements, test cases, and
-test results.
-
-To enable traceability for imported test reports, enable requirement-to-source
-traceability. It is recommended to provide a dedicated folder for test report
-XML files to not mix human-written SDoc content and auto-generated test reports.
-
-```python
-from strictdoc.core.project_config import ProjectConfig
-
-
-def create_config() -> ProjectConfig:
-    config = ProjectConfig(
-        project_features=[
-            "REQUIREMENT_TO_SOURCE_TRACEABILITY",
-        ],
-        include_doc_paths=[
-            "/docs/**",
-            # A dedicated folder where StrictDoc could find JUnit XML.
-            "/reports/**",
-        ],
-    )
-    return config
-```
-
-#### JUnit XML
-
-**Type**: SECTION \
-**MID**: e9c94abacb12425980aec8ed7ee752cb
-
-**Type**: TEXT \
-**MID**: eba63ebd45624139a8773cf42fe7d670
-
-JUnit XML format is mostly identical between different tools that produce it but
-there are subtle differences that must be handled case by case. StrictDoc
-supports several JUnit XML flavors. To be discovered by StrictDoc, the XML files
-must have one of the following extensions:
-
-**Supported JUnit XML formats**
-
-<table>
-<thead>
-<tr><th>Tool</th><th>Extension</th></tr>
-</thead>
-<tbody>
-<tr><td>Pytest</td><td><code>.pytest.junit.xml</code></td></tr>
-<tr><td>CTest</td><td><code>.ctest.junit.xml</code></td></tr>
-<tr><td>Google Test</td><td><code>.gtest.junit.xml</code></td></tr>
-<tr><td>LLVM Integrated Tester (LIT)</td><td><code>.lit.junit.xml</code></td></tr>
-<tr><td>cargo-nextest</td><td><code>.nextest.junit.xml</code></td></tr>
-</tbody>
-</table>
-
-<div class="sdoc-admonition sdoc-note" role="note">
-<p class="sdoc-admonition-title">Note</p>
-
-After the existing JUnit XML flavors have been implemented, it should be easy to
-add more tools in case their output differs.
-
-</div>
-
-<div class="sdoc-admonition sdoc-warning" role="note">
-<p class="sdoc-admonition-title">Warning</p>
-
-The JUnit XML feature's status is experimental. The functionality has been
-implemented and passes basic integration tests but it has not received enough
-testing by the users. StrictDoc's own documentation is already using this
-feature and the JUnit XML traceability will be part of StrictDoc's own
-qualification package. It is expected that the JUnit XML will become a stable
-feature by no late than 2025 Q4.
-
-</div>
-
-#### LLVM Integrated Tester JUnit XML specifics
-
-**Type**: SECTION \
-**MID**: 06d9dbbeca204f5e8d0042e142b615bd
-
-**Type**: TEXT \
-**MID**: fab24f53f02f46e7a4cb49e333dfdc54
-
-Specifically for LLVM Integrated Tester-produced JUnit XML, an extra config
-option must be provided because its output XML does not contain precise
-information about the test root folder.
-
-```python
-from strictdoc.core.project_config import ProjectConfig
-
-
-def create_config() -> ProjectConfig:
-    config = ProjectConfig(
-        project_features=[
-            "REQUIREMENT_TO_SOURCE_TRACEABILITY",
-        ],
-        test_report_root_dict={
-            "reports/tests_integration.lit.junit.xml": "tests/integration",
-        },
-    )
-    return config
-```
-
-In this example, the expectation is that a user has generated a JUnit XML with
-LLVM LIT and the output XML is at `reports/tests_integration.lit.junit.xml`.
-The config line tells StrictDoc that this JUnit XML was produced by LIT from the
-`tests/integration` root folder.
-
-#### Robot Framework XML
-
-**Type**: SECTION \
-**MID**: c7f5451905bf4fdb9a3a7dc97bb0e853
-
-**Type**: TEXT \
-**MID**: 6c3d98ca65cc40d585953237693ff2c6
-
-Robot Framework has its own native XML test report schema, sometimes referred to
-as `output.xml`. Files must end with `.robot.xml` to be recognized as such.
-
-<div class="sdoc-admonition sdoc-warning" role="note">
-<p class="sdoc-admonition-title">Warning</p>
-
-The Robot Framework test report feature's status is experimental.
-
-</div>
-
-#### cargo-nextest JUnit XML specifics
-
-**Type**: SECTION \
-**MID**: b2c3d4e5f60718293a4b5c6d7e8f9a0b
-
-**Type**: TEXT \
-**MID**: c3d4e5f60718293a4b5c6d7e8f9a0b1c
-
-[cargo-nextest](https://nexte.st) produces JUnit XML when its JUnit
-reporter is enabled. To opt in, add the following to `.config/nextest.toml`
-and run nextest with that profile:
-
-```toml
-[profile.ci.junit]
-path = "junit.xml"
-```
-
-The resulting file is written to `target/nextest/ci/junit.xml` and must be
-renamed (or copied) to end with `.nextest.junit.xml` for StrictDoc to
-recognize it.
-
-In a cargo-nextest JUnit XML, every `<testsuite>` corresponds to one Rust
-test binary (the crate's unit tests, or one integration-test target). Each
-`<testcase>` carries:
-
-- `classname` — the binary identifier (the crate name, optionally followed
-  by `::<integration_test_name>`);
-- `name` — the fully qualified Rust test path within that binary (for
-  example `tests::add_works` or `tests::nested::nested_module_test`).
-
-cargo-nextest does not record the source file or line number of each test in
-the JUnit XML, so a test result is matched to a function by its Rust canonical
-path. The path is `<classname>::<name>`, where `classname` is the crate's
-`[package]` name, optionally followed by `::<integration_test_name>`:
-
-- `my_crate`, `tests::add_works` → `my_crate::tests::add_works`;
-- `my_crate::integration`, `integration_add` →
-  `my_crate::integration::integration_add`.
-
-The Rust source-code reader registers each function under the same
-crate-qualified path.
-
-<div class="sdoc-admonition sdoc-note" role="note">
-<p class="sdoc-admonition-title">Note</p>
-
-Rust `#[ignore]`-annotated tests are filtered out by cargo-nextest
-before the test binary is run, so they do not appear in the JUnit XML at
-all (they are neither counted in `tests="N"` nor emitted as
-`<skipped>`). Running with `--run-ignored=all` executes them as normal
-tests instead. There is currently no cargo-nextest setting that emits
-ignored tests as JUnit `<skipped>` entries.
-
-</div>
-
 ### Shadow features
 
 **Type**: SECTION \
@@ -7451,7 +6640,7 @@ should improve the experience for users whose documents contain a mix of
 requirements and text nodes.
 
 **Consequence #4**: Previously, it was not possible to reference FREETEXT nodes
-from source files because FREETEXT lacked a UID field. Now, TEXT nodes can be
+because FREETEXT lacked a UID field. Now, TEXT nodes can be
 referenced by a UID, just like any other REQUIREMENT-like node.
 
 #### How to migrate from FREETEXT to TEXT

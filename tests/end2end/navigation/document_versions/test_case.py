@@ -1,7 +1,3 @@
-"""
-@relation(SDOC-SRS-1215, scope=file)
-"""
-
 import subprocess
 
 from tests.end2end.e2e_case import E2ECase

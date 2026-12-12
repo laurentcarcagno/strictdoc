@@ -1,7 +1,8 @@
 # 12 - Conventions, workflow et recettes
 
-Sources : `CLAUDE.md`, `AGENTS.md`, `docs/strictdoc_11_developer_guide.sdoc` (SDG,
-**lecture seule**), `developer/skills/`, `developer/tasks/`.
+Sources : `CLAUDE.md`, `AGENTS.md`, `docs/strictdoc_11_developer_guide.md`
+(SDG, modifié par un agent seulement sur demande explicite de l'utilisateur),
+`developer/skills/`, `developer/tasks/`.
 
 ## Règles pour un agent
 
@@ -42,15 +43,15 @@ Sources : `CLAUDE.md`, `AGENTS.md`, `docs/strictdoc_11_developer_guide.sdoc` (SD
 | Variables temporaires | boucles et lambdas : suffixe `_` (`for item_ in items`) |
 | Tests de valeur | `if foo is not None`, jamais `if foo` ; chaîne non vide : `if foo is not None and len(foo) > 0` |
 | Fichiers | `file_open_read_utf8`, `file_open_read_bytes` (retirent le BOM), pas `open()` |
-| Traçabilité | marqueurs `@relation(SDOC-..., scope=...)` dans le code vers `docs/` et `spec/` |
+| Traçabilité | aucun marqueur `@relation` ; chaque tâche nomme les tests qui vérifient ses exigences |
 | Documentation | chaque changement de fonction ou d'infrastructure est documenté ; lignes de 80 caractères |
 | Notes de version | `docs/strictdoc_04_release_notes.md`, section « Unreleased », phrase d'ouverture `This release contains the following enhancements:`, seulement les `feat:` et `fix:` visibles, ne pas toucher aux versions passées, ignorer `CHANGELOG.md` |
 
 ## Git
 
-- Un commit autonome par PR. Plusieurs commits : chacun autonome et qui passe
-  `invoke check`.
-- Réécrire avec `git rebase` sur `main`, ne pas fusionner `main` dans la branche.
+- Un commit autonome par lot de travail, qui passe `invoke check`.
+- Réécrire avec `git fetch fork && git rebase fork/develop`, ne pas fusionner
+  `develop` dans la branche.
 - Message : Conventional Commits, `<type>(<portée>): <description>`.
   Types : `chore`, `ci`, `docs`, `feat`, `fix`, `perf`, `refactor`, `release`,
   `test` (vérifié par `invoke lint-commit`). Portée : dossier ou fonction
@@ -74,11 +75,9 @@ Trois niveaux (QUOI/POURQUOI/COMMENT) dans `docs/` :
 | L2 (quoi) | `strictdoc_21_l2_high_level_requirements.md` | `SDOC-SRS-` | exigences de haut niveau envers StrictDoc, organisées par fonction (*Feature*) et capacité |
 | L3 (comment) | `strictdoc_22_l3_low_level_requirements.md` | `SDOC-LLR-` | exigences de bas niveau par composant logiciel |
 
-Objectif : traçabilité bidirectionnelle complète L1, L2, L3, puis code et
-tests. Une exigence se retrouve dans le code par un marqueur
-`@relation(SDOC-SRS-n, scope=...)` ; `grep -rn "SDOC-SRS-126" strictdoc` donne
-l'implémentation (par exemple 126 = serveur web, 155 = recherche, 119 =
-abstractions `Format` et `Feature`).
+Objectif : traçabilité bidirectionnelle complète L1, L2, L3. Le code et les
+tests ne portent aucun marqueur ; les tests d'une exigence sont nommés par sa
+tâche.
 
 ## Tâches (`developer/tasks/<date>_<sujet>/`)
 

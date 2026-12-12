@@ -1,7 +1,5 @@
 """
 Run StrictDoc child tasks as separate processes.
-
-@relation(SDOC-SRS-1, scope=file)
 """
 
 import multiprocessing

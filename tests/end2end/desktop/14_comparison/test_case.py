@@ -3,9 +3,6 @@ The application compares the published versions: the last version on the
 left and the current state on the right, with the changes that are not sent
 yet. Any other value in the address gets a message of the user, and no page
 shows a word of Git.
-
-@relation(SDOC-SRS-1248, scope=file)
-@relation(SDOC-SRS-1251, scope=file)
 """
 
 import re

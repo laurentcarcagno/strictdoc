@@ -1,11 +1,3 @@
-"""
-@relation(SDOC-SRS-1220, scope=file)
-@relation(SDOC-SRS-1221, scope=file)
-@relation(SDOC-SRS-1229, scope=file)
-@relation(SDOC-SRS-1257, scope=file)
-@relation(SDOC-SRS-1258, scope=file)
-"""
-
 import argparse
 from pathlib import Path
 from typing import TYPE_CHECKING

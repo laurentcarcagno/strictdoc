@@ -2,8 +2,6 @@
 A simple container class for tracking dependencies between artifacts.
 
 It provides answers to whether a given artifact has to be re-generated or not.
-
-@relation(SDOC-SRS-2, scope=file)
 """
 
 import datetime

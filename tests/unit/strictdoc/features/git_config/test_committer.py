@@ -156,8 +156,6 @@ def test_the_function_after_a_commit_is_called_once_per_commit(
 ) -> None:
     """
     The function after a commit is called once per commit.
-
-    @relation(SDOC-SRS-1242, scope=function)
     """
     root = _repo(tmp_path)
     committer = _committer(root)
@@ -179,8 +177,6 @@ def test_without_a_function_after_a_commit_nothing_changes(
 ) -> None:
     """
     Without that function, a save is as it was.
-
-    @relation(SDOC-SRS-1242, scope=function)
     """
     root = _repo(tmp_path)
     committer = _committer(root)
@@ -199,8 +195,6 @@ def test_a_function_after_a_commit_that_fails_never_fails_the_save(
 ) -> None:
     """
     A function after a commit that fails never fails the save.
-
-    @relation(SDOC-SRS-1242, scope=function)
     """
     root = _repo(tmp_path)
     committer = _committer(root)

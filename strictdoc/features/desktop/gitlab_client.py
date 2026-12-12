@@ -5,8 +5,6 @@ The client carries the access token of the signed-in user, so GitLab answers
 with the rights of that user. It checks the certificate of GitLab against the
 certificates of the operating system: a GitLab behind the certificate
 authority of a company is then reached with no setting.
-
-@relation(SDOC-SRS-1240, scope=file)
 """
 
 import os

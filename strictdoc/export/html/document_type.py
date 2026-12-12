@@ -8,7 +8,6 @@ class DocumentType(str, Enum):
     DOCUMENT = "DOCUMENT"
     TABLE = "TABLE"
     TRACE = "TRACE"
-    DEEPTRACE = "DEEPTRACE"
     PDF = "PDF"
 
     @staticmethod
@@ -17,7 +16,6 @@ class DocumentType(str, Enum):
             DocumentType.DOCUMENT,
             DocumentType.TABLE,
             DocumentType.TRACE,
-            DocumentType.DEEPTRACE,
             DocumentType.PDF,
         )
 
@@ -30,9 +28,6 @@ class DocumentType(str, Enum):
     def is_trace(self) -> bool:
         return self == DocumentType.TRACE
 
-    def is_deeptrace(self) -> bool:
-        return self == DocumentType.DEEPTRACE
-
     def is_pdf(self) -> bool:
         return self == DocumentType.PDF
 
@@ -43,8 +38,6 @@ class DocumentType(str, Enum):
             return gettext("Table")
         if self == DocumentType.TRACE:
             return gettext("Traceability")
-        if self == DocumentType.DEEPTRACE:
-            return gettext("Deep Traceability")
         if self == DocumentType.PDF:
             return gettext("PDF")
         raise NotImplementedError

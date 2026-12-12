@@ -1,0 +1,3 @@
+[project]
+title = "Removed source feature in TOML"
+features = ["TABLE_SCREEN", "REQUIREMENT_TO_SOURCE_TRACEABILITY"]

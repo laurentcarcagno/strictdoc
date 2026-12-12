@@ -3,9 +3,6 @@ The Git commands of the desktop application use the token of the signed-in
 user, for the GitLab of the session only, and no other credential. The
 tests run the real Git. They use made-up secrets and a home folder of their
 own: nothing reads a credential of the computer.
-
-@relation(SDOC-SRS-1239, scope=file)
-@relation(SDOC-SRS-1241, scope=file)
 """
 
 import base64

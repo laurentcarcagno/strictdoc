@@ -1,7 +1,3 @@
-"""
-@relation(SDOC-SRS-28, scope=file)
-"""
-
 import datetime
 from copy import copy, deepcopy
 from typing import Any, Dict, Generator, List, Optional, Set, Tuple, Union
@@ -20,18 +16,12 @@ from strictdoc.backend.sdoc.models.reference import (
 )
 from strictdoc.backend.sdoc.node_filter import NodeFilter
 from strictdoc.backend.sdoc.validations.sdoc_validator import SDocValidator
-from strictdoc.backend.sdoc_source_code.models.source_file_info import (
-    RelationMarkerType,
-    SourceFileTraceabilityInfo,
-)
 from strictdoc.core.asset_manager import AssetManager
 from strictdoc.core.constants import GraphLinkType
 from strictdoc.core.document_iterator import SDocDocumentIterator
 from strictdoc.core.document_meta import DocumentMeta
 from strictdoc.core.document_tree import DocumentTree
 from strictdoc.core.file_dependency_manager import FileDependencyManager
-from strictdoc.core.file_system.source_tree import SourceFile
-from strictdoc.core.file_traceability_index import FileTraceabilityIndex
 from strictdoc.core.graph.abstract_bucket import ALL_EDGES
 from strictdoc.core.graph_database import GraphDatabase
 from strictdoc.core.project_config import ProjectConfig
@@ -64,15 +54,11 @@ class TraceabilityIndex:
         self,
         document_tree: DocumentTree,
         document_iterators: Dict[SDocDocument, SDocDocumentIterator],
-        file_traceability_index: FileTraceabilityIndex,
         graph_database: GraphDatabase,
         file_dependency_manager: FileDependencyManager,
     ):
         self._document_iterators: Dict[SDocDocument, SDocDocumentIterator] = (
             document_iterators
-        )
-        self._file_traceability_index: FileTraceabilityIndex = (
-            file_traceability_index
         )
         self.validation_index: ValidationIndex = ValidationIndex()
         self.graph_database: GraphDatabase = graph_database
@@ -453,11 +439,6 @@ class TraceabilityIndex:
         )
         return len(children_requirements) > 0
 
-    def has_source_file_reqs(self, source_file_rel_path: str) -> bool:
-        return self._file_traceability_index.has_source_file_reqs(
-            source_file_rel_path
-        )
-
     def has_node_connections(self, node_uid: str) -> bool:
         assert isinstance(node_uid, str), node_uid
         return self.graph_database.has_any_link(
@@ -476,9 +457,6 @@ class TraceabilityIndex:
         return self.graph_database.get_link_value_weak(
             link_type=GraphLinkType.MID_TO_NODE, lhs_node=node_mid
         )
-
-    def get_file_traceability_index(self) -> FileTraceabilityIndex:
-        return self._file_traceability_index
 
     def get_document_by_title(
         self,
@@ -697,34 +675,6 @@ class TraceabilityIndex:
         for tag in tags:
             yield tag, document_tags[tag]
 
-    def get_requirement_file_links(
-        self, requirement: SDocNode
-    ) -> List[Tuple[str, List[RelationMarkerType]]]:
-        return self._file_traceability_index.get_requirement_file_links(
-            requirement
-        )
-
-    def get_source_file_reqs(
-        self, source_file_rel_path: str
-    ) -> Optional[List[SDocNode]]:
-        return self._file_traceability_index.get_source_file_reqs(
-            source_file_rel_path
-        )
-
-    def get_coverage_info(
-        self, source_file_rel_path: str
-    ) -> SourceFileTraceabilityInfo:
-        return self._file_traceability_index.get_coverage_info(
-            source_file_rel_path
-        )
-
-    def get_coverage_info_weak(
-        self, source_file_rel_path: str
-    ) -> Optional[SourceFileTraceabilityInfo]:
-        return self._file_traceability_index.get_coverage_info_weak(
-            source_file_rel_path
-        )
-
     def get_node_by_uid(self, uid: str) -> Any:
         assert isinstance(uid, str) and len(uid) > 0, uid
         return self.graph_database.get_link_value(
@@ -794,15 +744,6 @@ class TraceabilityIndex:
         if isinstance(document, SDocDocument) and document.grammar is not None:
             return document.grammar.elements_by_type.get(node_type)
         return None
-
-    def create_traceability_info(
-        self,
-        source_file: SourceFile,
-        traceability_info: SourceFileTraceabilityInfo,
-    ) -> None:
-        self._file_traceability_index.create_traceability_info(
-            source_file, traceability_info
-        )
 
     def create_document(self, document: SDocDocument) -> None:
         assert isinstance(document, SDocDocument)
@@ -1580,8 +1521,6 @@ class TraceabilityIndex:
         - The bundle is generated to the root of the output folder (level=0).
         - Some variables do not contribute (yet) to the final result, so they
           are marked as NOT_RELEVANT.
-
-        @relation(SDOC-SRS-51, scope=function)
         """
         traceability_index_copy = deepcopy(self)
         bundle_document = SDocDocument(

@@ -1,7 +1,3 @@
-"""
-@relation(SDOC-SRS-155, SDOC-SRS-1214, scope=file)
-"""
-
 from dataclasses import dataclass
 from typing import Iterator, List, Optional, Union
 
@@ -21,7 +17,6 @@ from strictdoc.backend.sdoc.models.node import SDocNode
 from strictdoc.core.document_tree import DocumentTree
 from strictdoc.core.document_tree_iterator import DocumentTreeIterator
 from strictdoc.core.file_system.file_tree import FileOrFolderEntry
-from strictdoc.core.file_system.source_tree import SourceFile
 from strictdoc.core.project_config import ProjectConfig
 from strictdoc.core.traceability_index import TraceabilityIndex
 from strictdoc.export.html.document_type import DocumentType
@@ -115,13 +110,6 @@ class SearchScreenViewObject:
 
     def render_static_url(self, url: str) -> str:
         return self.link_renderer.render_static_url(url)
-
-    def render_source_file_link_from_root_2(
-        self, source_file: SourceFile
-    ) -> str:
-        return Markup(
-            self.link_renderer.render_source_file_link_from_root_2(source_file)
-        )
 
     def render_local_anchor(
         self, node: Union[Anchor, SDocNode, SDocDocument]

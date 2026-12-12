@@ -38,7 +38,6 @@ de sous-commandes (`manage`).
 | `manage new` | `ManageNewCommand` | crée un nœud avec MID et UID uniques (`--document-path`, `--parent-uid-or-mid`, `--node-type`) |
 | `new` | `NewCommand` | crée un projet initial |
 | `about`, `version` | | informations |
-| `launcher` | `LauncherCommand` | fenêtre Tk, seulement si `tkinter` est disponible |
 
 L'ancienne commande `import` n'existe plus : `convert` la remplace (tâches
 `20260711_3_convert_command_replaces_import`).
@@ -74,7 +73,7 @@ options html2pdf (`--chromedriver`, `--chrome-binary`, `--disable-ssl-check`),
 `--no-parallelization`.
 
 Formats acceptés : `html`, `html2pdf`, `markdown`, `json`, `excel`,
-`reqif-sdoc`, `reqifz-sdoc`, `sdoc`, `doxygen`, `spdx`, plus les poignées des
+`reqif-sdoc`, `reqifz-sdoc`, `sdoc`, `spdx`, plus les poignées des
 `Format` personnalisés déclarés dans la configuration. Comme la validation
 d'`--formats` se fait pendant le parsing argparse, avant le chargement de la
 configuration, `_preparse_config_path()` ré-analyse `sys.argv` pour trouver la
@@ -93,7 +92,7 @@ Séquence de `ExportCommand.run()` :
    - parcourt `project_config.formats` dans l'ordre fixe d'enregistrement (pas
      l'ordre de `--formats`) et appelle `format_.export_complete_tree(context, handle)` ;
    - si `html` est demandé, exporte les `Feature` qui `supports_export()`
-     (statistiques de projet, tree map), sauf si tout est à jour.
+     (statistiques de projet), sauf si tout est à jour.
 
 ## `server`
 

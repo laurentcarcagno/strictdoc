@@ -3,8 +3,6 @@
 # large enough. This test SDoc file contains 10+ requirements to become a large
 # enough tree.
 #
-# @relation(SDOC-SRS-5, scope=file)
-#
 
 RUN: %strictdoc export %S --output-dir %T | filecheck %s --dump-input=fail
 CHECK: Compile Jinja templates {{.*}}s

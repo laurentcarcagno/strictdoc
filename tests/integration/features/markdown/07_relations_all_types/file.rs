@@ -1,1 +1,0 @@
-fn my_function() {}

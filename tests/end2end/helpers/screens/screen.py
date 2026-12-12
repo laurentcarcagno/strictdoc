@@ -56,8 +56,8 @@ class Screen:
         )
 
     # Empty pages.
-    # Valid only for 3 views:
-    # table & traceability & deep-traceability,
+    # Valid only for 2 views:
+    # table & traceability,
     # overridden for the document view.
 
     def assert_empty_view(

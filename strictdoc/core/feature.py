@@ -2,8 +2,6 @@
 The Feature abstraction: facade for cross-cutting export/server
 capabilities that are not document-content conversion (see Format for
 that).
-
-@relation(SDOC-SRS-119, scope=file)
 """
 
 from abc import ABC, abstractmethod

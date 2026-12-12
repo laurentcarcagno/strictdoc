@@ -4,8 +4,6 @@ The providers of a catalog, registered by name.
 The settings of the desktop application name the provider. A new provider
 registers a factory under a name and the rest of the application stays as it
 is.
-
-@relation(SDOC-SRS-1226, scope=file)
 """
 
 from typing import Any, Callable, Dict, List, Optional

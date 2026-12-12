@@ -82,7 +82,7 @@
   function baseName(pathname) {
     return decodeURIComponent(pathname)
       .replace(/\.html$/, '')
-      .replace(/-(DEEP-TRACE|TRACE|TABLE|PDF)$/, '');
+      .replace(/-(TRACE|TABLE|PDF)$/, '');
   }
 
   function afterRender() {
@@ -101,7 +101,7 @@
     const here = baseName(window.location.pathname);
     // The links keep the view on screen (table, traceability...).
     const view = window.location.pathname.match(
-      /(-DEEP-TRACE|-TRACE|-TABLE|-PDF)\.html$/
+      /(-TRACE|-TABLE|-PDF)\.html$/
     );
     if (view) {
       container.querySelectorAll('.sdoc-tree__file').forEach((file) => {

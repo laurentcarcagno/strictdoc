@@ -1,10 +1,6 @@
 """
 The publication of a version of the project, the menus of the application,
 and the words of the pages.
-
-@relation(SDOC-SRS-1248, scope=file)
-@relation(SDOC-SRS-1249, scope=file)
-@relation(SDOC-SRS-1250, scope=file)
 """
 
 import re

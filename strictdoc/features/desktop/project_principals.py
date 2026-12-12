@@ -5,11 +5,6 @@ the catalog gives on that project.
 The role is read in the catalog each time the user opens the project and kept
 here. The server of the project asks for the principal at each request, with
 the function of create_provider().
-
-@relation(SDOC-SRS-1236, scope=file)
-@relation(SDOC-SRS-1237, scope=file)
-@relation(SDOC-SRS-1238, scope=file)
-@relation(SDOC-SRS-1241, scope=file)
 """
 
 import threading

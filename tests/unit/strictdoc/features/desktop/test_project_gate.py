@@ -1,8 +1,5 @@
 """
 The gate of a project, and the commit at the end of a write request.
-
-@relation(SDOC-SRS-1242, scope=file)
-@relation(SDOC-SRS-1243, scope=file)
 """
 
 import asyncio

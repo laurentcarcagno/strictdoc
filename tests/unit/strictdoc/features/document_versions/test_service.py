@@ -1,7 +1,3 @@
-"""
-@relation(SDOC-SRS-1215, scope=file)
-"""
-
 from strictdoc.features.document_versions.service import (
     compare_snapshots,
     read_snapshots,

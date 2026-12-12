@@ -1,8 +1,3 @@
-"""
-@relation(SDOC-SRS-1237, scope=file)
-@relation(SDOC-SRS-1240, scope=file)
-"""
-
 import os
 import sys
 import tempfile

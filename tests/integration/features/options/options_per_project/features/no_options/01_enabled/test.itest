@@ -3,7 +3,6 @@ CHECK: Export completed.
 
 RUN: %check_exists --invert --file "%T/html/01_enabled/input-TABLE.html"
 RUN: %check_exists --invert --file "%T/html/01_enabled/input-TRACE.html"
-RUN: %check_exists --invert --file "%T/html/01_enabled/input-DEEP-TRACE.html"
 
 RUN: %check_exists --file "%T/html/_static/mathjax/tex-mml-chtml.js"
 RUN: %check_exists --file "%T/html/_static/mathjax/output/chtml/fonts/tex.js"

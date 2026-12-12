@@ -13,11 +13,6 @@ leads to another server is left out with a warning, before anything is taken
 from the network. An address of SSH on the same host as the project is brought
 over HTTPS, with the same token. A submodule that cannot be brought is left out
 too: it never cancels a clone and never replaces the result of an update.
-
-@relation(SDOC-SRS-1230, scope=file)
-@relation(SDOC-SRS-1239, scope=file)
-@relation(SDOC-SRS-1241, scope=file)
-@relation(SDOC-SRS-1246, scope=file)
 """
 
 import logging

@@ -1,7 +1,3 @@
-"""
-@relation(SDOC-SRS-1214, scope=file)
-"""
-
 import shutil
 from pathlib import Path
 

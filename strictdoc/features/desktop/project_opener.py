@@ -5,10 +5,6 @@ the project (project_servers.py).
 
 The work takes seconds, so a job does it in a thread and the screen polls the
 state of the job.
-
-@relation(SDOC-SRS-1230, scope=file)
-@relation(SDOC-SRS-1231, scope=file)
-@relation(SDOC-SRS-1241, scope=file)
 """
 
 import threading

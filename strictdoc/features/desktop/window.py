@@ -1,9 +1,5 @@
 """
 The window of the desktop application.
-
-@relation(SDOC-SRS-1220, scope=file)
-@relation(SDOC-SRS-1230, scope=file)
-@relation(SDOC-SRS-1232, scope=file)
 """
 
 import importlib
@@ -239,8 +235,6 @@ def clear_window_cookies() -> bool:
     cookies of the servers of the application. It returns True when a window
     was cleared, and False when there is none (the application runs with
     --no-window, or in a test) or when its thread did not answer in time.
-
-    @relation(SDOC-SRS-1234, scope=function)
     """
     window = _window
     if window is None:

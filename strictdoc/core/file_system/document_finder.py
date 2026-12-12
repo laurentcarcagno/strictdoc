@@ -1,7 +1,3 @@
-"""
-@relation(SDOC-SRS-104, SDOC-SRS-115, scope=file)
-"""
-
 import os
 import sys
 import time
@@ -113,7 +109,6 @@ class DocumentFinder:
 
         document_or_grammar: Union[SDocDocument, DocumentGrammar, None] = None
 
-        # @relation(SDOC-SRS-104, scope=range_start)
         for (
             extension_,
             format_,
@@ -132,7 +127,6 @@ class DocumentFinder:
                 )
                 assert isinstance(document_or_grammar, SDocDocument)
             break
-        # @relation(SDOC-SRS-104, scope=range_end)
 
         if document_or_grammar is None:
             raise NotImplementedError
@@ -153,10 +147,6 @@ class DocumentFinder:
         project_config: ProjectConfig,
         parallelizer: Parallelizer,
     ) -> DocumentTree:
-        """
-        @relation(SDOC-SRS-48, scope=function)
-        """
-
         assert isinstance(file_trees, list)
 
         output_root_html = project_config.export_output_html_root

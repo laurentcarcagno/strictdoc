@@ -1,6 +1,5 @@
 # FIXME: Make config available as --config.
 RUN: cp %S/strictdoc_config.py %T/../
-RUN: cp %S/file.py %T/../
 
 RUN: %strictdoc export %S --formats=html,spdx --output-dir %T | filecheck %s --dump-input=fail
 CHECK: Step 'Export SDoc' took:
@@ -16,6 +15,5 @@ CHECK-SPDX: Dummy low-level requirement #1
 RUN: cp %S/strictdoc_config.py %T/spdx/
 RUN: cp %S/input1.sdoc %T/spdx/
 RUN: cp %S/input2.sdoc %T/spdx/
-RUN: cp %S/file.py %T/spdx/
 RUN: cd %T/spdx/
 RUN: %strictdoc export %T/spdx/output.spdx.sdoc --formats=html --output-dir %T

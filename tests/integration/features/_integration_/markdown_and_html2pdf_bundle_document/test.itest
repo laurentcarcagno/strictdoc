@@ -1,8 +1,6 @@
 #
 # Verify that a Markdown-based document can printed as bundle document to PDF.
 #
-# @relation(SDOC-SRS-51, scope=file)
-#
 
 REQUIRES: TEST_HTML2PDF
 

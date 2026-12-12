@@ -120,7 +120,6 @@ def create_folders_routers(
                         meta.get_html_doc_path(),
                         meta.get_html_table_path(),
                         meta.get_html_traceability_path(),
-                        meta.get_html_deep_traceability_path(),
                         meta.get_html_pdf_path(),
                     ]
                 )

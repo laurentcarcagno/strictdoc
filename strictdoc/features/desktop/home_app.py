@@ -8,22 +8,6 @@ the user starts the application without a project.
 The catalog of GitLab is kept five minutes in the cache folder of the user.
 When the server cannot be reached, the last known list is shown, and a project
 that is already on the computer opens with the last known role.
-
-@relation(SDOC-SRS-1229, scope=file)
-@relation(SDOC-SRS-1230, scope=file)
-@relation(SDOC-SRS-1231, scope=file)
-@relation(SDOC-SRS-1232, scope=file)
-@relation(SDOC-SRS-1234, scope=file)
-@relation(SDOC-SRS-1235, scope=file)
-@relation(SDOC-SRS-1236, scope=file)
-@relation(SDOC-SRS-1237, scope=file)
-@relation(SDOC-SRS-1240, scope=file)
-@relation(SDOC-SRS-1241, scope=file)
-@relation(SDOC-SRS-1242, scope=file)
-@relation(SDOC-SRS-1243, scope=file)
-@relation(SDOC-SRS-1244, scope=file)
-@relation(SDOC-SRS-1252, scope=file)
-@relation(SDOC-SRS-1259, scope=file)
 """
 
 import logging
@@ -566,8 +550,6 @@ def create_home_app(
         The cookies of the window include the session cookie of this server.
         The window gets it again with a new start path, which the server of
         this application gives, and nothing else changes for the user.
-
-        @relation(SDOC-SRS-1234, scope=function)
         """
         token_keeper.sign_out()
         principals.clear()

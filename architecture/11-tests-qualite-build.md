@@ -71,7 +71,7 @@ dossier de sortie, `%cat`, `%cp`, `%mkdir`, `%rm`, `%touch`, `%diff`,
 de LIT (lit 18.1.8) est utilisée. Un test de l'export HTML valide aussi la
 conformité avec `pytidylib`. Les tests PDF demandent Chrome (`--html2pdf`).
 Arborescence : tout est sous `tests/integration/features/<sujet>/` (html, markdown, reqif, excel, docx, json,
-spdx, source_code_traceability, ...), dont `commands/<commande>/`, `deprecations` et `options` ;
+spdx, ...), dont `commands/<commande>/`, `deprecations` et `options` ;
 `tests/integration/self_testing` est à côté.
 
 ### End2end (Selenium)
@@ -102,11 +102,9 @@ Bac à sable et `.gitignore` : un test qui contient un dépôt Git n'est pas sui
 | jsbeautifier | `lint-format-js` | style des scripts JS |
 | `developer/git/commit_validator.py` | `lint-commit` | types de commit : `chore`, `ci`, `docs`, `feat`, `fix`, `perf`, `refactor`, `release`, `test` |
 
-Marqueurs de traçabilité : les fichiers de code portent `@relation(SDOC-SRS-n,
-scope=file|class|function|line|range_start|range_end)`. StrictDoc s'applique
-à lui-même sa traçabilité (`strictdoc_config.py` active
-`REQUIREMENT_TO_SOURCE_TRACEABILITY` et déclare les chemins source) ; `invoke
-docs` produit le site de documentation avec ces liens.
+Les exigences ne sont plus reliées au code : les marqueurs `@relation` et la
+fonction `REQUIREMENT_TO_SOURCE_TRACEABILITY` sont retirés. `invoke docs`
+produit le site de documentation à partir de `docs/` et `spec/`.
 
 ## CI (`.github/workflows/`)
 
@@ -149,7 +147,7 @@ données PyInstaller et Nuitka de `tasks.py`.
 | `docs/strictdoc_01_user_guide.md` | guide utilisateur |
 | `docs/strictdoc_02_feature_map.md`, `03_faq`, `05_troubleshooting` | |
 | `docs/strictdoc_04_release_notes.md` | notes de version (mettre à jour pour chaque changement visible) |
-| `docs/strictdoc_10_contributing.md`, `11_developer_guide.sdoc` | contribution et **guide du développeur (SDG), lecture seule pour les agents** |
+| `docs/strictdoc_10_contributing.md`, `11_developer_guide.md` | contribution et **guide du développeur (SDG), modifié par un agent seulement sur demande explicite de l'utilisateur** |
 | `docs/strictdoc_20_l1_system_requirements.md`, `21_l2_high_level_...`, `22_l3_low_level_...` | exigences de StrictDoc (préfixes `SDOC-SSS-`, `SDOC-SRS-`, `SDOC-LLR-`) |
 | `docs/strictdoc_24_development_plan.md`, `25_design`, `28_Backlog`, `40_DO178`, `41_Zephyr` | plans et profils |
 | `spec/Markdown.md`, `spec/Markdown.gra.md`, `spec/Formatting.md` | spécification du format Markdown |

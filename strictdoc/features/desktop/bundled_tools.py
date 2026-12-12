@@ -5,9 +5,6 @@ The package holds a "tools" folder next to the executable: a headless Chrome
 and its chromedriver for the PDF export, a frozen html2pdf4doc program that
 starts them, and on Windows a Git (MinGit). When
 the folder or a tool is missing, the application uses what the computer has.
-
-@relation(SDOC-SRS-1257, scope=file)
-@relation(SDOC-SRS-1258, scope=file)
 """
 
 import os

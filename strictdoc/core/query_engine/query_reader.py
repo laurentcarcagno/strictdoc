@@ -1,7 +1,3 @@
-"""
-@relation(SDOC-SRS-155, scope=file)
-"""
-
 from typing import Callable, Dict, Optional, Tuple
 
 from textx import metamodel_from_str
@@ -21,10 +17,6 @@ from strictdoc.core.query_engine.query_object import (
     NodeIsRequirementExpression,
     NodeIsRootExpression,
     NodeIsSectionExpression,
-    NodeIsSourceFileExpression,
-    NodeIsSourceFileWithCompleteCoverageExpression,
-    NodeIsSourceFileWithNoCoverageExpression,
-    NodeIsSourceFileWithPartialCoverageExpression,
     NoneExpression,
     NoneInExpression,
     NotEqualExpression,
@@ -50,10 +42,6 @@ QUERY_MODELS = [
     NodeIsRequirementExpression,
     NodeIsRootExpression,
     NodeIsSectionExpression,
-    NodeIsSourceFileExpression,
-    NodeIsSourceFileWithCompleteCoverageExpression,
-    NodeIsSourceFileWithPartialCoverageExpression,
-    NodeIsSourceFileWithNoCoverageExpression,
     NoneExpression,
     NoneInExpression,
     NotEqualExpression,

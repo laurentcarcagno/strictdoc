@@ -1,3 +1,5 @@
+import pytest
+
 from strictdoc.core.query_engine.query_object import (
     AllInExpression,
     AnyInExpression,
@@ -257,3 +259,16 @@ node.contains_any_text\
     assert isinstance(
         query_object.root_expression, NodeContainsAnyFreeTextExpression
     )
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "node.is_source_file()",
+        "node.is_source_file_with_complete_coverage()",
+        "node.is_source_file_with_partial_coverage()",
+        "node.is_source_file_with_no_coverage()",
+    ],
+)
+def test_96_source_file_predicates_are_rejected(query):
+    assert_query_rejected(query)

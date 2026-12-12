@@ -7,11 +7,6 @@ which the context manager runs also when the test fails. It differs by the
 command, and because the user of the application is a temporary one: its
 settings, cache and data folders are in a temporary folder, and its settings
 name a catalog read from a JSON file.
-
-@relation(SDOC-SRS-1229, scope=file)
-@relation(SDOC-SRS-1234, scope=file)
-@relation(SDOC-SRS-1235, scope=file)
-@relation(SDOC-SRS-1240, scope=file)
 """
 
 import os

@@ -9,10 +9,6 @@ server has an address that does not exist: a call to it would fail with another
 message than the refusal that the tests wait for, so a refusal is also a proof
 that nothing was sent. The rules of the external servers are in a file that
 the launcher of the tests gives to the code of the application.
-
-@relation(SDOC-SRS-1253, scope=file)
-@relation(SDOC-SRS-1254, scope=file)
-@relation(SDOC-SRS-1255, scope=file)
 """
 
 import json

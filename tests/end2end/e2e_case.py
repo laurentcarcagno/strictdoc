@@ -1,7 +1,3 @@
-"""
-@relation(SDOC-SRS-46, scope=file)
-"""
-
 from time import sleep
 from urllib.parse import urlparse, urlunparse
 

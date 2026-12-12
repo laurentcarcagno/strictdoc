@@ -1,7 +1,3 @@
-#
-# @relation(SDOC-SRS-111, scope=file)
-#
-
 RUN: cp %S/strictdoc_config.py %T/
 RUN: cd %T && %strictdoc export . --generate-diff-dirs %S/lhs %S/rhs --output-dir %T
 

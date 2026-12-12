@@ -1,7 +1,3 @@
-#
-# @relation(SDOC-SRS-112, scope=file)
-#
-
 RUN: %strictdoc export %S/input --output-dir %T | filecheck %s
 CHECK: Export completed.
 
@@ -14,7 +10,8 @@ CHECK-HTML: Parent
 CHECK-HTML: Refines
 CHECK-HTML: Parent
 CHECK-HTML: REQUIREMENT_FOR
-CHECK-HTML: File
+CHECK-HTML-NOT: File
+CHECK-HTML: </thead>
 CHECK-HTML: Hello world doc #1
 CHECK-HTML: Hello world doc #2
 CHECK-HTML: Hello world doc #3

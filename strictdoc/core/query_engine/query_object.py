@@ -1,7 +1,3 @@
-"""
-@relation(SDOC-SRS-155, scope=file)
-"""
-
 from typing import Any, List, Optional
 
 from strictdoc.backend.sdoc.models.document import SDocDocument
@@ -13,9 +9,6 @@ from strictdoc.backend.sdoc.models.model import (
     SDocExtendedElementIF,
 )
 from strictdoc.backend.sdoc.models.node import SDocNode, SDocNodeField
-from strictdoc.backend.sdoc_source_code.models.source_file_info import (
-    SourceFileTraceabilityInfo,
-)
 from strictdoc.core.traceability_index import TraceabilityIndex
 from strictdoc.helpers.cast import assert_cast
 
@@ -69,26 +62,6 @@ class NodeHasChildRequirementsExpression:
 
 
 class NodeIsRequirementExpression:
-    def __init__(self, parent: Any, _: Any):
-        self.parent: Any = parent
-
-
-class NodeIsSourceFileExpression:
-    def __init__(self, parent: Any, _: Any):
-        self.parent: Any = parent
-
-
-class NodeIsSourceFileWithCompleteCoverageExpression:
-    def __init__(self, parent: Any, _: Any):
-        self.parent: Any = parent
-
-
-class NodeIsSourceFileWithPartialCoverageExpression:
-    def __init__(self, parent: Any, _: Any):
-        self.parent: Any = parent
-
-
-class NodeIsSourceFileWithNoCoverageExpression:
     def __init__(self, parent: Any, _: Any):
         self.parent: Any = parent
 
@@ -224,26 +197,6 @@ class QueryObject:
             )
         if isinstance(expression, NodeIsSectionExpression):
             return isinstance(node, SDocNode) and node.node_type == "SECTION"
-        if isinstance(expression, NodeIsSourceFileExpression):
-            return isinstance(node, SourceFileTraceabilityInfo)
-        if isinstance(
-            expression, NodeIsSourceFileWithCompleteCoverageExpression
-        ):
-            return (
-                isinstance(node, SourceFileTraceabilityInfo)
-                and node.get_coverage() == 100
-            )
-        if isinstance(
-            expression, NodeIsSourceFileWithPartialCoverageExpression
-        ):
-            return isinstance(node, SourceFileTraceabilityInfo) and (
-                0 < node.get_coverage() < 100
-            )
-        if isinstance(expression, NodeIsSourceFileWithNoCoverageExpression):
-            return (
-                isinstance(node, SourceFileTraceabilityInfo)
-                and node.get_coverage() == 0
-            )
         if isinstance(expression, NodeIsRootExpression):
             if isinstance(node, SDocNode):
                 return node.is_root

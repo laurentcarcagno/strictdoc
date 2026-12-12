@@ -345,10 +345,6 @@ def test_end2end(
     test_path=None,
     coverage: bool = False,
 ):
-    """
-    @relation(SDOC-SRS-46, scope=function)
-    """
-
     environment = {}
 
     coverage_command_or_none = ""
@@ -468,10 +464,6 @@ def screencast_optimize_video(context, focus=None):
 
 @task(aliases=["tu"])
 def test_unit(context, coverage=False, focus=None, path=None, output=False):
-    """
-    @relation(SDOC-SRS-44, scope=function)
-    """
-
     Path(TEST_REPORTS_DIR).mkdir(parents=True, exist_ok=True)
 
     focus_argument = f"-k {focus}" if focus is not None else ""
@@ -555,10 +547,6 @@ def test_integration(
     shard=None,
     environment=UvEnvironment.CHECK,
 ):
-    """
-    @relation(SDOC-SRS-45, scope=function)
-    """
-
     cwd = os.getcwd()
 
     if strictdoc is None:
@@ -715,10 +703,6 @@ def coverage_combine(context):
 
 @task
 def lint_ruff_format(context):
-    """
-    @relation(SDOC-SRS-42, scope=function)
-    """
-
     result: invoke.runners.Result = run_invoke_with_uv(
         context,
         UvEnvironment.CHECK,
@@ -746,10 +730,6 @@ def lint_ruff_format(context):
 
 @task(aliases=["lr"])
 def lint_ruff(context):
-    """
-    @relation(SDOC-SRS-42, scope=function)
-    """
-
     run_invoke_with_uv(
         context,
         UvEnvironment.CHECK,
@@ -761,10 +741,6 @@ def lint_ruff(context):
 
 @task(aliases=["lm"])
 def lint_mypy(context):
-    """
-    @relation(SDOC-SRS-41, SDOC-SRS-43, scope=function)
-    """
-
     # These checks do not seem to be useful:
     # - import
     # --disallow-any-expr
@@ -779,7 +755,6 @@ def lint_mypy(context):
         """
             mypy docs/
                  strictdoc/
-                 tests/unit/strictdoc/backend/sdoc_source_code/test_marker_lexer.py
 
                 --show-error-codes
                 --disable-error-code=import
@@ -965,7 +940,7 @@ def check_dead_links(context):
         context,
         UvEnvironment.CHECK,
         """
-            python tools/link_health.py docs/strictdoc_11_developer_guide.sdoc
+            python tools/link_health.py docs/strictdoc_11_developer_guide.md
         """,
     )
     run_invoke_with_uv(
@@ -1146,8 +1121,6 @@ def release_desktop(
     repository is mounted read-only, and only the package goes out, in
     output_dir. The optional cache_dir keeps the downloads (tools, uv) between
     two builds.
-
-    @relation(SDOC-SRS-1256, scope=function)
     """
     output_path = os.path.abspath(output_dir)
     os.makedirs(output_path, exist_ok=True)

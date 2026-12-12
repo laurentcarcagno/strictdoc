@@ -1,8 +1,7 @@
 # 03 - Formats et backends
 
 Fichiers : `strictdoc/core/format.py` (abstraction), `strictdoc/backend/*`,
-`strictdoc/export/html/html_format.py`, `strictdoc/features/html2pdf`,
-`strictdoc/features/doxygen`.
+`strictdoc/export/html/html_format.py`, `strictdoc/features/html2pdf`.
 
 ## L'abstraction `Format`
 
@@ -40,10 +39,6 @@ et un utilisateur peut y ajouter les siennes dans `strictdoc_config.py`.
 | `HTML2PDFFormat` | `html2pdf` | `.pdf` | non | non | oui | non |
 | `JSONFormat` | `json` | `.json` | non | non | oui | non |
 | `SPDXFormat` | `spdx` | `.spdx` | non | non | oui | non |
-| `DoxygenFormat` | `doxygen` | `.tag` | non | non | oui | non |
-| `JUnitXMLFormat` | aucune | `.junit.xml` | oui (rapport de test) | non | non | non |
-| `RobotXMLFormat` | aucune | `.robot.xml` | oui (rapport de test) | non | non | non |
-| `GCovJSONFormat` | aucune | `.gcov.json` | oui (couverture) | non | non | non |
 
 La liste fait foi dans `ProjectConfig.default_formats()`. Le répartiteur par
 extension de `DocumentFinder` (`_build_extension_dispatch_table`) trie les
@@ -152,65 +147,13 @@ Options de `convert` : `--docx-profile`, `--docx-tracked-changes`,
 `--docx-overwrite`, `--docx-dry-run`. Le plan est dans
 `developer/design/docx_import_export_plan.md`.
 
-## Backends `json`, `spdx`, `gcov`
+## Backends `json`, `spdx`
 
 - `json/json_generator.py` : export JSON de l'arbre.
 - `spdx/spdx_generator.py` et `spdx_to_sdoc_converter.py` : export SPDX.
-- `gcov/reader.py` : lit la couverture gcov JSON (`gcovr`) et produit un
-  document de nœuds liés aux fichiers source par des `FileReference`
-  (`GCovStatsObject` compte les fonctions couvertes). `gcov/helpers.py`
-  normalise les chemins.
-- `features/doxygen/generator.py` : écrit `strictdoc.tag`, un fichier de tags
-  Doxygen qui pointe vers les pages HTML des nœuds.
 
-## Backend `sdoc_source_code` (`backend/sdoc_source_code`, 4 800 lignes)
-
-Lit des fichiers source et en tire la traçabilité exigence vers code.
-
-Syntaxe d'un marqueur, dans un commentaire :
-
-```
-@relation(UID-1, UID-2, scope=function, role=implements)
-```
-
-| `scope` | Portée |
-|---|---|
-| `file` | le fichier |
-| `function`, `class` | l'élément qui suit |
-| `line` | la ligne |
-| `range_start`, `range_end` | un bloc entre deux marqueurs |
-
-Chaîne de lecture :
-
-```
-SourceFilesFinder (core/file_system) liste les fichiers
-  -> SourceFileTraceabilityCachingReader.read_from_file()      (cache pickle "source_file")
-       SourceCodeReaderRegistry.get_reader(path)
-         .py   SourceFileTraceabilityReader_Python   (tree-sitter)
-         .c .h .cc .hh .cpp .hpp   ..._C             (tree-sitter)
-         .rs   ..._Rust                              (tree-sitter)
-         .robot ..._Robot
-         autre  SourceFileTraceabilityReader         (grammaire textX, lignes)
-       MarkerParser.parse() (lark + MarkerLexer) -> LineMarker, RangeMarker, LanguageItemMarker
-       processors/general_language_marker_processors.py -> SourceFileTraceabilityInfo
-```
-
-`SourceFileTraceabilityInfo` (`models/source_file_info.py`) garde les marqueurs
-par UID (`ng_map_reqs_to_markers`), les fonctions et classes
-(`LanguageItem`), les nœuds source (`SourceNode`) et les plages fusionnées pour
-calculer la couverture. Les « source nodes » sont des nœuds SDoc écrits dans les
-commentaires (balises personnalisées déclarées dans `source_nodes` de la
-configuration) ; `source_writer.py` et `marker_writer.py` les réécrivent dans le
-fichier.
-
-Sous-dossier `test_reports/` : `junit_xml_reader.py` et `robot_xml_reader.py`
-produisent des nœuds `TEST_RESULT` (grammaire
-`DocumentGrammar.create_for_test_report()`), rattachés aux exigences par les
-marqueurs des tests. Dossiers déclarés par `test_report_root_dict`.
-
-La résolution finale (marqueur vers exigence, couverture, nœuds source
-fusionnés) est dans `core/file_traceability_index.py`
-([04](04-core-index-et-tracabilite.md)).
+La relation `File` d'une exigence reste lue et écrite par les backends `sdoc` et `markdown`,
+mais `traceability_index_builder.py` la saute ([04](04-core-index-et-tracabilite.md)).
 
 ## Exports portés par des features
 
@@ -218,4 +161,3 @@ fusionnés) est dans `core/file_traceability_index.py`
 |---|---|---|
 | `html` | `export/html/html_generator.py` | [06](06-frontend-et-export-html.md) |
 | `html2pdf` | `features/html2pdf/` | [07](07-features-amont.md) |
-| `doxygen` | `features/doxygen/` (`generator.py`) | [07](07-features-amont.md) |

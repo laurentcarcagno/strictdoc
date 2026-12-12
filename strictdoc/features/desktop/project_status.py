@@ -11,11 +11,6 @@ The route is not one of the routes of the project. A middleware answers it,
 inside the one that gives the principal: a request without a principal is
 refused there like any other, and the role of the user does not matter (a
 reader sees the state too). No route is added to the table of the roles.
-
-@relation(SDOC-SRS-1244, scope=file)
-@relation(SDOC-SRS-1246, scope=file)
-@relation(SDOC-SRS-1247, scope=file)
-@relation(SDOC-SRS-1248, scope=file)
 """
 
 import json

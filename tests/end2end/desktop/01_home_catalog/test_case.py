@@ -1,7 +1,3 @@
-"""
-@relation(SDOC-SRS-1229, scope=file)
-"""
-
 import os
 import sys
 from typing import List

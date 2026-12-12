@@ -1,7 +1,3 @@
-"""
-@relation(SDOC-SRS-57, scope=file)
-"""
-
 import re
 from collections import defaultdict
 from typing import Dict, List, Optional

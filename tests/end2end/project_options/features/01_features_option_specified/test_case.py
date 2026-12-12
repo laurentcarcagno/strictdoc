@@ -22,6 +22,5 @@ class Test(E2ECase):
             # TODO: Add more assertions indicating that ALL features are
             # activated.
             screen_project_index.assert_link_to_requirements_coverage_present()
-            screen_project_index.assert_link_to_source_coverage_present()
 
             screen_project_index.assert_no_js_errors()

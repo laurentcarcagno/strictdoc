@@ -1,7 +1,3 @@
-"""
-@relation(SDOC-SRS-72, scope=file)
-"""
-
 from typing import List
 
 from reqif.parser import ReqIFParser, ReqIFZParser

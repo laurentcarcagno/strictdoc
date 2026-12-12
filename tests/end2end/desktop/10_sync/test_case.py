@@ -7,11 +7,6 @@ The project is shared with a colleague: another clone of the same server. The
 user types in the WYSIWYG Markdown editor of a node; the update that the
 colleague's push causes waits for the end of the typing (see 09_editing), then
 the files are combined.
-
-@relation(SDOC-SRS-1245, scope=file)
-@relation(SDOC-SRS-1247, scope=file)
-@relation(SDOC-SRS-1248, scope=file)
-@relation(SDOC-SRS-1250, scope=file)
 """
 
 import os

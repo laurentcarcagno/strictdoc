@@ -18,9 +18,6 @@ folder while the gate of the project is held, so that a save never cuts a file
 that the copy reads. The analysis reads the copy, after the gate is given back.
 The name "HEAD+" of the web server is accepted on the right as the current
 state, and never written in a page.
-
-@relation(SDOC-SRS-1248, scope=file)
-@relation(SDOC-SRS-1251, scope=file)
 """
 
 import html

@@ -1,7 +1,3 @@
-"""
-@relation(SDOC-SRS-31, SDOC-SRS-101, scope=file)
-"""
-
 from typing import Any, Optional, Tuple, Union
 
 from strictdoc.backend.sdoc.models.grammar_element import ReferenceType
@@ -130,10 +126,6 @@ class Reference:
 
 @auto_described
 class FileReference(Reference):
-    """
-    @relation(SDOC-SRS-145, scope=function)
-    """
-
     def __init__(
         self, parent: Any, g_file_entry: FileEntry, role: Optional[str] = None
     ):

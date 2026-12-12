@@ -56,7 +56,6 @@ documents to normalise their content (a no-op round-trip).
                 TraceabilityIndexBuilder.create(
                     project_config=project_config,
                     parallelizer=parallelizer,
-                    skip_source_files=True,
                 )
             )
         except DocumentTreeError as exc:

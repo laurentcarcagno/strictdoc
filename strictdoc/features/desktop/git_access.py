@@ -33,10 +33,6 @@ GitAccess.build_environment gives:
 
 The signed-in user decides: without a session, or when the access token has
 ended, no credential is given at all.
-
-@relation(SDOC-SRS-1239, scope=file)
-@relation(SDOC-SRS-1241, scope=file)
-@relation(SDOC-SRS-1257, scope=file)
 """
 
 import os
@@ -585,8 +581,6 @@ class DesktopGitService(GitService):
         does not change. The files are written in another folder first, which
         is renamed at the end, so that a tree that was cut short is written
         again.
-
-        @relation(SDOC-SRS-1251, scope=function)
         """
         root = self.repository_root(path)
         relative = os.path.relpath(os.path.realpath(path), root)
@@ -639,8 +633,6 @@ class DesktopGitService(GitService):
         version tag of the repository marks now: the trees of tags that were
         deleted or moved, and what a stop left (a folder that was being
         written, a temporary index).
-
-        @relation(SDOC-SRS-1251, scope=function)
         """
         root = self.repository_root(path)
         repo = self._repo(root)
@@ -787,8 +779,6 @@ class DesktopGitService(GitService):
         the merge. The copy is not: it stays on this computer, outside of the
         index, and ".git/info/exclude" hides it, so that no commit takes it and
         nothing goes to the team.
-
-        @relation(SDOC-SRS-1247, scope=function)
         """
         root = self.repository_root(path)
         repo = self._repo(root)
@@ -818,8 +808,6 @@ class DesktopGitService(GitService):
         that path is then an ordinary file, and it is shared. A line that cannot
         be read back as a path is kept. It returns the paths that were
         forgotten, relative to the project.
-
-        @relation(SDOC-SRS-1247, scope=function)
         """
         root = self.repository_root(path)
         repo = self._repo(root)

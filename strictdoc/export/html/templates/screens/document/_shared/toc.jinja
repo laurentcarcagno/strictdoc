@@ -11,12 +11,6 @@
     {%- for section, node_context_ in view_object.table_of_contents() -%}
       <li data-nodeid="{{ section.reserved_mid.get_string_value() }}"{% set toc_chunk_frame = view_object.chunk_frame_id_for(section) %}{% if toc_chunk_frame %} data-chunk-frame="{{ toc_chunk_frame }}"{% endif %}>
         {%- if section.is_document_node() -%}
-          {%- if not section.ng_has_requirements and view_object.is_deeptrace() -%}
-            <span class="toc-title-no-link" title="{{ _("Section has no requirements") }}">
-              <span class="toc-section-number">
-                {{ section.context.title_number_string }}
-              </span>{{ section.title }}
-            </span>
           {#
              The calculation below: "&nbsp;" * (node_context_.get_level() * 2 - 1)
              is needed to accommodate for the case when a section or a
@@ -25,7 +19,6 @@
              on the left side. The (*2 - 1) takes into account the dots of the
              levels: 1.2.3 is (6-1) symbols, 1.2.3.4 is (8-1) symbols, etc.
           #}
-          {%- else -%}
             <a
               href="#{{ view_object.render_local_anchor(section) }}"
               anchor="{{ view_object.render_local_anchor(section) }}"
@@ -37,7 +30,6 @@
               {# TODO #fragment #}
               {# {{ section.document_is_included() }} {{ section.get_parent_or_including_document().reserved_title }}/{{ section.get_document().reserved_title }} #}
             </a>
-          {%- endif -%}
         {%- else -%}
         {# if requirement #}
         <a

@@ -150,11 +150,6 @@ sdoc-node[node-style="card"].highlighted {
   margin-top: var(--base-padding);
 }
 
-[data-viewtype="deep_traceability"] sdoc-node[node-style="card"] {
-  /* width: var(--card-width); */
-  /* flex-grow: 1; */
-}
-
 [data-viewtype="requirements-coverage"] sdoc-node[node-style="card"] {
   width: calc(var(--card-width)*0.75);
   /* width: auto; */

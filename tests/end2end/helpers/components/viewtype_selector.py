@@ -1,9 +1,6 @@
 from selenium.webdriver.common.by import By
 from seleniumbase import BaseCase
 
-from tests.end2end.helpers.screens.deep_traceability.screen_deep_traceability import (
-    Screen_Deep_Traceability,
-)
 from tests.end2end.helpers.screens.document.screen_document import (
     Screen_Document,
 )
@@ -74,14 +71,6 @@ class ViewType_Selector:  # pylint: disable=invalid-name
         self.assert_viewtype_menu_opened()
         self.test_case.click_xpath('//*[@data-viewtype_link="traceability"]')
         return Screen_Traceability(self.test_case)
-
-    def do_go_to_deep_traceability(self) -> Screen_Deep_Traceability:
-        self.do_click_viewtype_handler()
-        self.assert_viewtype_menu_opened()
-        self.test_case.click_xpath(
-            '//*[@data-viewtype_link="deep_traceability"]'
-        )
-        return Screen_Deep_Traceability(self.test_case)
 
     # empty state assertions
 

@@ -5,9 +5,6 @@ The application writes in the folders of the user (settings, caches, data, the
 profile of Git) and reads the Git setup of the computer. Every test gets other
 folders, empty, and a Git setup that holds nothing: the real home folder keeps
 what it had.
-
-@relation(SDOC-SRS-1239, scope=file)
-@relation(SDOC-SRS-1241, scope=file)
 """
 
 from typing import Iterator

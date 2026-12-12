@@ -923,8 +923,6 @@ html[data-nav="collapsed"] .nav_button__label {
 [data-viewtype="project-statistics"] .nav [data-link="project_information"],
 [data-viewtype="requirements-coverage"] .nav [data-link="requirements_coverage"],
 [data-viewtype="traceability-matrix"] .nav [data-link="traceability-matrix"],
-[data-viewtype="coverage-tree"] .nav [data-link="source_coverage"],
-[data-viewtype="tree-map"] .nav [data-link="tree-map"],
 [data-viewtype="portal"] .nav [data-link="projects"],
 [data-viewtype="hierarchy"] .nav [data-link="hierarchy"],
 [data-viewtype="comments"] .nav [data-link="comments"],
@@ -944,8 +942,6 @@ html[data-nav="collapsed"] .nav_button__label {
 [data-viewtype="project-statistics"] .nav [data-link="project_information"] svg,
 [data-viewtype="requirements-coverage"] .nav [data-link="requirements_coverage"] svg,
 [data-viewtype="traceability-matrix"] .nav [data-link="traceability-matrix"] svg,
-[data-viewtype="coverage-tree"] .nav [data-link="source_coverage"] svg,
-[data-viewtype="tree-map"] .nav [data-link="tree-map"] svg,
 [data-viewtype="portal"] .nav [data-link="projects"] svg,
 [data-viewtype="hierarchy"] .nav [data-link="hierarchy"] svg,
 [data-viewtype="comments"] .nav [data-link="comments"] svg,
@@ -1576,7 +1572,6 @@ a.header__version {
 [data-viewtype="document"] [data-viewtype_link="document"],
 [data-viewtype="table"] [data-viewtype_link="table"],
 [data-viewtype="traceability"] [data-viewtype_link="traceability"],
-[data-viewtype="deep_traceability"] [data-viewtype_link="deep_traceability"],
 [data-viewtype="html2pdf"] [data-viewtype_link="html2pdf"],
 .dropdown_menu_item.active {
   background-color: var(--color-bg-accent);

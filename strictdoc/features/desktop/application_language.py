@@ -12,8 +12,6 @@ every project is read in the language of the application.
 
 The variable STRICTDOC_LANGUAGE that the application started with is the
 default, for a user who chose no language.
-
-@relation(SDOC-SRS-1252, scope=file)
 """
 
 import os

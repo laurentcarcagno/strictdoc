@@ -70,7 +70,7 @@ Un objet par projet. Il remplace ce qui vivait auparavant dans la fermeture de
 | `git_committer` | `GitCommitter` si l'option `git` est active |
 | `connections` | `ConnectionManager` WebSocket (rechargement des navigateurs) |
 | `document_watcher` | observateur de fichiers si `--watch` |
-| `server_features_by_screen_filename` | écrans portés par une `Feature` (statistiques de projet, tree map) |
+| `server_features_by_screen_filename` | écrans portés par une `Feature` (statistiques de projet) |
 
 Méthodes : `write_document_to_file(document)` (inhibe l'observateur, écrit via
 `SDMarkdownWriter` pour `.md` et `.markdown`, sinon `SDWriter`, puis prévient le
@@ -125,17 +125,15 @@ Environ 130 routes. Inventaire par groupe.
 | `GET /fragments/document/{mid}/chunk` | tranche d'un grand document (chargement paresseux) |
 | `GET /search`, `/autocomplete/uid`, `/autocomplete/field` | recherche et complétion. `/search` prend `q`, `kind`, `status`, `links` ; un `q` qui est exactement un UID redirige (302) vers `/item/<uid>` |
 | `GET /export_html2pdf/{mid}`, `/reqif/export_document/{mid}`, `/reqif/export_tree` | exports |
-| `GET /__nestor` | écran Nestor |
 | `WEBSOCKET /ws/{client_id}` | diffuse `reload` ou `error:<message>` aux navigateurs |
 
 `get_document(url)` : si la page HTML existe et est plus récente que
 `traceability_index.index_last_updated`, la sert (304 si l'ETag correspond,
 `Cache-Control: no-cache`). Sinon prend
 `acquire_subset(write_ids={document:<chemin>})`, puis `generate_document()`
-choisit le générateur selon le chemin : `_source_files/...` (vue d'un fichier
-source), `index.html`, `traceability_matrix.html`, `source_coverage.html`, un
-écran de `Feature`, ou un document avec suffixe `-TABLE`, `-TRACE`,
-`-DEEP-TRACE`, `-PDF` (`DocumentType`). Une fonction désactivée répond 412
+choisit le générateur selon le chemin : `index.html`, `traceability_matrix.html`,
+un écran de `Feature`, ou un document avec suffixe `-TABLE`, `-TRACE`, `-PDF`
+(`DocumentType`). Une fonction désactivée répond 412
 (précondition non remplie).
 
 ### Édition d'un nœud (`/actions/document/...`)

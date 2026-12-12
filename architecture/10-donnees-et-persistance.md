@@ -17,9 +17,8 @@ HTML, caches) se recalcule. Ce document dit où chaque chose vit.
 | Projets et membres créés à chaud | `projects.json` à côté du registre | permanente | non |
 | Journal d'audit | `audit.jsonl` dans `audit_dir` ou `output_dir` | rotation par taille | non |
 | Journal d'audit LLM | `llm_audit.jsonl` à côté du précédent | rotation | non |
-| Réglages du lanceur Tk | `.strictdoc_launcher.json` | permanente | oui |
 | Index de traçabilité, graphe | mémoire du processus | processus | oui |
-| Documents analysés | cache pickle `<cache>/sdoc/`, `/grammar/`, `/source_file/` | jusqu'à changement du fichier | oui |
+| Documents analysés | cache pickle `<cache>/sdoc/`, `/grammar/` | jusqu'à changement du fichier | oui |
 | Dépendances fichier | `<cache>/dependencies` | permanente | oui |
 | Templates compilés | `<cache>/jinja/<hash>/` | jusqu'à mise à jour du code | oui |
 | Pages HTML | `output/html/` (export) ou `output/server/html/` (serveur) | | oui |
@@ -64,7 +63,7 @@ de schéma.
 ### Cache des documents (`backend/sdoc/pickle_cache.py`)
 
 `PickleCache` stocke `PickleCacheEntry(mtime_ns, size, md5, content)` dans
-`<cache>/<sdoc|grammar|source_file|...>/<nom>_<md5 du chemin>`. Lecture :
+`<cache>/<sdoc|grammar|...>/<nom>_<md5 du chemin>`. Lecture :
 
 1. même mtime et même taille : renvoie le contenu sans lire le fichier ;
 2. sinon compare le MD5 du contenu ; identique : « guérit » l'entrée et renvoie ;
@@ -75,7 +74,7 @@ de schéma.
 est une erreur franche qui demande d'effacer le cache.
 
 Utilisateurs : `SDReader`, `SDocGrammarReader`, `SDMarkdownReader` et son lecteur
-de grammaire, `SourceFileTraceabilityCachingReader`.
+de grammaire.
 
 ### Dépendances et régénération
 

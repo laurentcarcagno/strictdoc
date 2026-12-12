@@ -1,7 +1,3 @@
-"""
-@relation(SDOC-SRS-1230, scope=file)
-"""
-
 import os
 import shutil
 from pathlib import Path
@@ -417,8 +413,6 @@ def test_024_a_folder_whose_origin_has_credentials_is_refused(
 ) -> None:
     """
     A folder whose origin holds a user name or a password is refused.
-
-    @relation(SDOC-SRS-1241, scope=function)
     """
     folder = _create_folder_with_origin(
         tmp_path,
@@ -440,8 +434,6 @@ def test_025_the_refusal_of_that_folder_is_in_french_in_french(
 ) -> None:
     """
     The reason of that refusal follows the language.
-
-    @relation(SDOC-SRS-1241, scope=function)
     """
     folder = _create_folder_with_origin(
         tmp_path,
@@ -476,8 +468,6 @@ def test_026_a_clone_address_with_credentials_is_refused_in_the_language(
 ) -> None:
     """
     A clone address with a user name or a password is refused.
-
-    @relation(SDOC-SRS-1241, scope=function)
     """
     i18n.set_language(language)
     folder = tmp_path / "workspace"

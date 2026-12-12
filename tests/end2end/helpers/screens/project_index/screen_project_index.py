@@ -22,13 +22,9 @@ from tests.end2end.helpers.screens.project_statistics.project_statistics import 
 )
 from tests.end2end.helpers.screens.screen import Screen
 from tests.end2end.helpers.screens.search.search import Screen_Search
-from tests.end2end.helpers.screens.source_coverage.screen_source_coverage import (
-    Screen_SourceCoverage,
-)
 from tests.end2end.helpers.screens.traceability_matrix.screen_requirements_coverage import (
     Screen_RequirementsCoverage,
 )
-from tests.end2end.helpers.screens.tree_map.tree_map import Screen_TreeMap
 
 # Windows CI can be very slow when initializing the browser and loading
 # generated static assets, so this must be longer than the usual 10s.
@@ -120,41 +116,6 @@ class Screen_ProjectIndex(Screen):  # pylint: disable=invalid-name
             '//*[@data-testid="dashboard-input-path-external"]'
         )
 
-    def assert_dashboard_source_root_path_present(self) -> None:
-        self.test_case.assert_element(
-            '//*[@data-testid="dashboard-source-root-path"]',
-            by=By.XPATH,
-        )
-
-    def assert_dashboard_source_root_path_external_toggle_present(
-        self,
-    ) -> None:
-        self.test_case.assert_element(
-            '//*[@data-testid="dashboard-source-root-path-external"]',
-            by=By.XPATH,
-        )
-
-    def assert_dashboard_source_root_path_external_full_hidden(self) -> None:
-        self.test_case.assert_element_not_visible(
-            '//*[@data-testid="dashboard-source-root-path"]'
-            '//*[@class="dashboard-path-external-full"]',
-            by=By.XPATH,
-        )
-
-    def assert_dashboard_source_root_path_external_full_visible(
-        self,
-    ) -> None:
-        self.test_case.assert_element_visible(
-            '//*[@data-testid="dashboard-source-root-path"]'
-            '//*[@class="dashboard-path-external-full"]',
-            by=By.XPATH,
-        )
-
-    def do_click_on_dashboard_source_root_path_external_toggle(self) -> None:
-        self.test_case.click_xpath(
-            '//*[@data-testid="dashboard-source-root-path-external"]'
-        )
-
     def assert_link_to_project_statistics_present(self) -> None:
         self.test_case.assert_element(
             '//a[@data-testid="project-tree-link-project-statistics"]',
@@ -164,12 +125,6 @@ class Screen_ProjectIndex(Screen):  # pylint: disable=invalid-name
     def assert_link_to_requirements_coverage_present(self) -> None:
         self.test_case.assert_element(
             '//a[@data-testid="project-tree-link-requirements-coverage"]',
-            by=By.XPATH,
-        )
-
-    def assert_link_to_source_coverage_present(self) -> None:
-        self.test_case.assert_element(
-            '//a[@data-testid="project-tree-link-source-coverage"]',
             by=By.XPATH,
         )
 
@@ -205,12 +160,6 @@ class Screen_ProjectIndex(Screen):  # pylint: disable=invalid-name
         )
         return Screen_RequirementsCoverage(self.test_case)
 
-    def do_click_on_source_coverage_link(self) -> Screen_SourceCoverage:
-        self.test_case.click_xpath(
-            '//a[@data-testid="project-tree-link-source-coverage"]',
-        )
-        return Screen_SourceCoverage(self.test_case)
-
     def do_click_on_search_screen_link(
         self,
     ) -> Screen_Search:
@@ -240,14 +189,6 @@ class Screen_ProjectIndex(Screen):  # pylint: disable=invalid-name
             f"//a[@data-testid='tree-file-link'][.//*[(@class='sdoc-tree__title' or @class='project_tree-file-title') and normalize-space(text())='{document_title}']]"
         )
         return Screen_Document(self.test_case)
-
-    def do_click_on_tree_map_screen_link(
-        self,
-    ) -> Screen_TreeMap:
-        self.test_case.click_xpath(
-            '//a[@data-testid="project-tree-link-tree-map"]',
-        )
-        return Screen_TreeMap(self.test_case)
 
     #
     # Static HTML search.

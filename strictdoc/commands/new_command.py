@@ -1,7 +1,3 @@
-"""
-@relation(SDOC-LLR-208, scope=file)
-"""
-
 import argparse
 from pathlib import Path
 from typing import Dict, List, Tuple
@@ -84,10 +80,9 @@ Next steps:
         output_path: Path,
     ) -> Tuple[List[Path], Dict[Path, str]]:
         docs_path = output_path / "docs"
-        src_path = output_path / "src"
         hlr_requirement_mid = MID.create()
         llr_requirement_mid = MID.create()
-        return [output_path, docs_path, src_path], {
+        return [output_path, docs_path], {
             docs_path / "high_level_requirements.md": (
                 f"""\
 # High-Level Requirements
@@ -119,20 +114,6 @@ Next steps:
 **Statement**: The software shall print a hello world message.
 """
             ),
-            src_path / "main.c": (
-                """\
-/**
-* @relation(LLR-1, scope=file)
-*/
-#include <stdio.h>
-
-int main(void)
-{
-    printf("Hello, StrictDoc!\\n");
-    return 0;
-}
-"""
-            ),
             output_path / "strictdoc_config.py": (
                 """\
 from strictdoc.core.project_config import ProjectConfig
@@ -145,23 +126,17 @@ def create_config() -> ProjectConfig:
             # Stable features.
             "TABLE_SCREEN",
             "TRACEABILITY_SCREEN",
-            "DEEP_TRACEABILITY_SCREEN",
             "SEARCH",
             "TRACEABILITY_MATRIX_SCREEN",
-            "REQUIREMENT_TO_SOURCE_TRACEABILITY",
 
             # Experimental features.
             # "PROJECT_STATISTICS_SCREEN",
-            # "TREE_MAP_SCREEN",
             # "REQIF",
             # "HTML2PDF",
             # "DIFF",
         ],
         include_doc_paths=[
             "/docs/",
-        ],
-        include_source_paths=[
-            "/src/**",
         ],
     )
 """

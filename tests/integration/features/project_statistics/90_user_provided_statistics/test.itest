@@ -6,8 +6,6 @@
 #
 # FIXME: Migrate this test to %T.
 #
-# @relation(SDOC-SRS-154, scope=file)
-#
 
 RUN: cd %S/
 RUN: %strictdoc export %S --output-dir %T | filecheck %s

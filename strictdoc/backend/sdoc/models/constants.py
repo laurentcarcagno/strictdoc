@@ -1,7 +1,3 @@
-"""
-@relation(SDOC-SRS-18, scope=file)
-"""
-
 from typing import Any, List
 
 from strictdoc.backend.sdoc.models.anchor import Anchor

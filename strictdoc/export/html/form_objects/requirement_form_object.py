@@ -1,7 +1,3 @@
-"""
-@relation(SDOC-SRS-55, scope=file)
-"""
-
 import re
 from collections import defaultdict
 from enum import Enum

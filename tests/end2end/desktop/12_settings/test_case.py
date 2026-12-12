@@ -5,9 +5,6 @@ updates, changed in the screen of the settings and applied with no restart.
 The language of the application is the one of the user. A project that is
 declared in English is shown in the language of the application, and the home
 screen stays in it when the project is opened.
-
-@relation(SDOC-SRS-1252, scope=file)
-@relation(SDOC-SRS-1259, scope=file)
 """
 
 import os

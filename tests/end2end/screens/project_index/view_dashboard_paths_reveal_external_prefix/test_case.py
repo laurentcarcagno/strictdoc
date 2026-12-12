@@ -1,7 +1,3 @@
-"""
-@relation(SDOC-SRS-53, scope=file)
-"""
-
 import os
 
 from tests.end2end.e2e_case import E2ECase
@@ -30,10 +26,3 @@ class Test(E2ECase):
             screen_project_index.assert_dashboard_input_path_external_full_hidden()
             screen_project_index.do_click_on_dashboard_input_path_external_toggle()
             screen_project_index.assert_dashboard_input_path_external_full_visible()
-
-            # Source root path: same reveal behavior.
-            screen_project_index.assert_dashboard_source_root_path_present()
-            screen_project_index.assert_dashboard_source_root_path_external_toggle_present()
-            screen_project_index.assert_dashboard_source_root_path_external_full_hidden()
-            screen_project_index.do_click_on_dashboard_source_root_path_external_toggle()
-            screen_project_index.assert_dashboard_source_root_path_external_full_visible()

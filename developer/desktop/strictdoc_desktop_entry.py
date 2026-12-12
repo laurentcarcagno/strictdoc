@@ -4,8 +4,6 @@ Entry point of strictdoc-desktop.exe, the program without a console window.
 It runs the command "strictdoc desktop" with the arguments it gets. A program
 without a console has no standard output: the file descriptors 1 and 2 are
 pointed at the null device, so that the code that prints does not fail.
-
-@relation(SDOC-SRS-1257, scope=file)
 """
 
 import os

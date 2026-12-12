@@ -1,7 +1,4 @@
 /**
- * @relation(SDOC-SRS-155, scope=file)
- * @relation(SDOC-SRS-156, scope=file)
- *
  * Required DOM contract:
  * - #search
  * - #userinput

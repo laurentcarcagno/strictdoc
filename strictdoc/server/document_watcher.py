@@ -1,7 +1,3 @@
-"""
-@relation(SDOC-SRS-126, scope=file)
-"""
-
 import hashlib
 import os
 import threading
@@ -26,9 +22,6 @@ WATCHED_DOCUMENT_EXTENSIONS = (
     ".markdown",
     ".sgra",
     ".reqif",
-    ".junit.xml",
-    ".gcov.json",
-    ".robot.xml",
 )
 
 

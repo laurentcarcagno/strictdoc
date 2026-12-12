@@ -1,7 +1,3 @@
-#
-# @relation(SDOC-SRS-2, scope=file)
-#
-
 RUN: %strictdoc --debug export %S --no-parallelization --config %S/strictdoc_config.py --output-dir %T | filecheck %s --dump-input=fail --check-prefix=CHECK-FIRST
 CHECK-FIRST: Export to HTML: Parent doc
 CHECK-FIRST: Export to HTML: Child doc

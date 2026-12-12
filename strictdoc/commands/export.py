@@ -23,7 +23,6 @@ EXPORT_FORMATS = [
     "reqif-sdoc",
     "reqifz-sdoc",
     "sdoc",
-    "doxygen",
     "spdx",
 ]
 

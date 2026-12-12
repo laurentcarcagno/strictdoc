@@ -1,7 +1,5 @@
 """
 Folders of the desktop application.
-
-@relation(SDOC-SRS-1225, scope=file)
 """
 
 import hashlib

@@ -1,7 +1,3 @@
-"""
-@relation(SDOC-SRS-21, scope=file)
-"""
-
 from collections import OrderedDict
 from typing import Any, Dict, Generator, List, Optional, Tuple, Union
 

@@ -1,7 +1,3 @@
-"""
-@relation(SDOC-SRS-126, scope=file)
-"""
-
 import asyncio
 import logging
 import os

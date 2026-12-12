@@ -17,11 +17,11 @@ depuis, vérifier les chemins cités avant de s'y fier.
 | 00 | [00-vue-ensemble.md](00-vue-ensemble.md) | produit, pipeline, carte du dépôt, pile, règles | première fois, ou pour situer un fichier |
 | 01 | [01-cli-et-commandes.md](01-cli-et-commandes.md) | CLI, commandes, export, convert | ajouter ou modifier une commande ou une option |
 | 02 | [02-modele-sdoc-et-grammaire.md](02-modele-sdoc-et-grammaire.md) | format `.sdoc`, grammaire textX, modèle objet, lecture, écriture | toucher au modèle de données ou à la syntaxe |
-| 03 | [03-formats-et-backends.md](03-formats-et-backends.md) | classe `Format`, Markdown, ReqIF, Excel, DOCX, JSON, SPDX, code source | un format d'import ou d'export, les marqueurs `@relation` |
+| 03 | [03-formats-et-backends.md](03-formats-et-backends.md) | classe `Format`, Markdown, ReqIF, Excel, DOCX, JSON, SPDX | un format d'import ou d'export |
 | 04 | [04-core-index-et-tracabilite.md](04-core-index-et-tracabilite.md) | `ProjectConfig`, découverte des fichiers, index, graphe, requêtes, transformations | configuration, traçabilité, droits d'édition |
 | 05 | [05-serveur-web.md](05-serveur-web.md) | FastAPI, middlewares, `ProjectContext`, verrous, routes | une route, un problème de concurrence, un écran serveur |
 | 06 | [06-frontend-et-export-html.md](06-frontend-et-export-html.md) | Jinja, objets vue, objets de formulaire, Turbo, JS/CSS, Milkdown, i18n | tout ce qui s'affiche |
-| 07 | [07-features-amont.md](07-features-amont.md) | recherche, statistiques, tree map, diff, PDF, couverture source, lanceur | une fonction d'origine, câblage d'une feature |
+| 07 | [07-features-amont.md](07-features-amont.md) | recherche, trace, statistiques, diff, PDF, index de projet | une fonction d'origine, câblage d'une feature |
 | 08 | [08-features-fork-isis.md](08-features-fork-isis.md) | rôles, commentaires, relecteurs, hiérarchie, dossiers, multi-projet, Git, SVG, vue en pages | une fonction ajoutée par le fork |
 | 09 | [09-assistant-llm-et-kb.md](09-assistant-llm-et-kb.md) | assistant LLM, politique, audit, base de connaissances | l'assistant, un fournisseur de modèle, la base |
 | 10 | [10-donnees-et-persistance.md](10-donnees-et-persistance.md) | fichiers, caches, journaux, navigateur, services externes | « où est stocké X ? », cache, invalidation |
@@ -37,7 +37,7 @@ depuis, vérifier les chemins cités avant de s'y fier.
 | La syntaxe d'un `.sdoc` | 02 « Le format » | `backend/sdoc/grammar/grammar.py` |
 | Les champs d'un nœud, les relations | 02 « Modèle objet » | `backend/sdoc/models/node.py`, `reference.py`, `grammar_element.py` |
 | Écrire un nouveau format | 03 « L'abstraction Format » | `core/format.py`, `core/project_config.py` (`default_formats`) |
-| Lien code source vers exigence (`@relation`) | 03 « sdoc_source_code » ; 04 « FileTraceabilityIndex » | `backend/sdoc_source_code/`, `core/file_traceability_index.py` |
+| Relation `File` d'une exigence | 04 « Relation `File` » | `backend/sdoc/models/reference.py`, `core/traceability_index_builder.py` |
 | Import ou export Word | 03 « docx » ; 08 « Word » | `backend/docx/`, `server/routers/docx_router.py` |
 | Lire la configuration, ajouter une option | 04 « Configuration » ; 12 « Ajouter un champ de configuration » | `core/project_config.py`, `strictdoc_config.py` |
 | Retrouver les parents d'un nœud, les enfants | 04 « TraceabilityIndex » | `core/traceability_index.py`, `core/graph_database.py` |
@@ -60,7 +60,7 @@ depuis, vérifier les chemins cités avant de s'y fier.
 | Traduire un texte | 06 « Internationalisation » | `features/i18n/`, `developer/i18n/update_catalogs.py` |
 | Écran de recherche | 07 « search » | `features/search/`, `_static/static_html_search.js` |
 | PDF | 07 « html2pdf » | `features/html2pdf/` |
-| Statistiques, tree map | 07 « project_statistics et tree_map » | `features/project_statistics/`, `features/tree_map/`, `core/feature.py` |
+| Statistiques | 07 « `project_statistics` (seule `Feature` migrée) » | `features/project_statistics/`, `core/feature.py` |
 | Comparer deux versions (diff) | 07 « diff_and_changelog » | `features/diff_and_changelog/` |
 | Commentaires de relecture | 08 « Commentaires » | `features/comments/`, `features/reviewers/` |
 | Hiérarchie, documents d'entrée, liens suspects | 08 « hiérarchie » | `features/hierarchy/` |
@@ -74,7 +74,7 @@ depuis, vérifier les chemins cités avant de s'y fier.
 | Où est la donnée, que supprimer pour repartir propre | 10 | `output/_cache`, `backend/sdoc/pickle_cache.py` |
 | Lancer un test précis | 11 « Invoke » | `tasks.py`, `tests/` |
 | Écrire un test d'intégration ou end2end | 11 « Les quatre niveaux » | `tests/integration/lit.cfg.py`, `tests/end2end/` |
-| Règles de style, messages de commit | 12 | `docs/strictdoc_11_developer_guide.sdoc` |
+| Règles de style, messages de commit | 12 | `docs/strictdoc_11_developer_guide.md` |
 | État du déploiement et reprise de travail | `HISTORY.md` (hors dossier) | `developer/design/` |
 
 ## Vocabulaire
@@ -93,9 +93,7 @@ depuis, vérifier les chemins cités avant de s'y fier.
 | `DocumentTree` | documents découverts et leurs fichiers | 04 |
 | `TraceabilityIndex` | tout le modèle en mémoire avec son graphe | 04 |
 | `GraphDatabase` | liens typés entre nœuds (parents, enfants, UID, MID, liens en ligne) | 04 |
-| `FileTraceabilityIndex` | liens entre exigences et fichiers source | 04 |
-| `@relation(...)` | marqueur dans un commentaire de code | 03 |
-| Source node | nœud SDoc écrit dans un commentaire de code | 03, 04 |
+| `@relation(...)` | ancien marqueur de code, retiré du fork | 11 |
 | `ProjectContext` | état serveur d'un projet (index, gabarits, révisions, Git) | 05 |
 | `Principal`, rôle | identité et droit de l'utilisateur de la requête | 08 |
 | `render_app_screen` | rend un écran de feature dans le cadre du projet (barre latérale, en-tête) | 06 |
@@ -125,7 +123,6 @@ depuis, vérifier les chemins cités avant de s'y fier.
 | `strictdoc/export/html/generators/view_objects/document_screen_view_object.py` | 1 200 | rendu de l'écran document |
 | `strictdoc/export/html/form_objects/requirement_form_object.py` | 1 170 | formulaire d'un nœud |
 | `strictdoc/core/transforms/update_requirement.py` | 590 | création et mise à jour d'un nœud |
-| `strictdoc/core/file_traceability_index.py` | 1 430 | code source vers exigences |
 | `strictdoc/features/roles/route_roles.py` | 250 | rôle de chaque route |
 | `strictdoc/core/format.py`, `core/feature.py` | 200, 110 | abstractions d'extension |
 | `strictdoc/core/environment.py` | 170 | dossiers de templates et de ressources |

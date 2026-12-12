@@ -1,7 +1,3 @@
-"""
-@relation(SDOC-SRS-110, SDOC-SRS-151, scope=file)
-"""
-
 from typing import TYPE_CHECKING, Any, List, Optional, Tuple
 
 from strictdoc.backend.sdoc.constants import SDocMarkup

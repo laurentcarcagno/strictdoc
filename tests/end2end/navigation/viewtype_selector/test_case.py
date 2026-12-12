@@ -44,12 +44,6 @@ class Test(E2ECase):
             # menu is closed
             viewtype_selector.assert_viewtype_menu_closed()
 
-            # go to deep traceability
-            screen_deep_traceability = (
-                viewtype_selector.do_go_to_deep_traceability()
-            )
-            screen_deep_traceability.assert_on_screen_deep_traceability()
-
             # go to traceability
             screen_traceability = viewtype_selector.do_go_to_traceability()
             screen_traceability.assert_on_screen_traceability()

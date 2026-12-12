@@ -42,11 +42,6 @@ saved. Git does the preserving, and no file of the working copy waits in a
 state that only this application knows. The merge commit stays on his computer
 like the comment (the queue says that a reader sends nothing). The comments of
 a reader will be shared by the synchronization of the comments, later.
-
-@relation(SDOC-SRS-1245, scope=file)
-@relation(SDOC-SRS-1247, scope=file)
-@relation(SDOC-SRS-1248, scope=file)
-@relation(SDOC-SRS-1250, scope=file)
 """
 
 import json

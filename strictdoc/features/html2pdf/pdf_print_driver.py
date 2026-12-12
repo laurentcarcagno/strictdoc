@@ -1,7 +1,3 @@
-"""
-@relation(SDOC-SRS-51, scope=file)
-"""
-
 import os.path
 from subprocess import CalledProcessError, CompletedProcess, TimeoutExpired, run
 from typing import List, Tuple

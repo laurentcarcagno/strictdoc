@@ -13,15 +13,14 @@ framework ni étape de build (sauf le bundle de l'éditeur Markdown).
 ```
 HTMLGenerator (export/html/html_generator.py)
   export_complete_tree()      export statique : assets, index de recherche, documents en parallèle,
-                              arbre du projet, carte, matrice, couverture source
-  export_single_document()    un document : jusqu'à 5 pages
+                              arbre du projet, carte, matrice
+  export_single_document()    un document : jusqu'à 4 pages
       DocumentType.DOCUMENT   <doc>.html           generators/document.py
       DocumentType.TABLE      <doc>-TABLE.html     generators/document_table.py
       DocumentType.TRACE      <doc>-TRACE.html     features/trace/generator.py
-      DocumentType.DEEPTRACE  <doc>-DEEP-TRACE.html features/deep_trace/generator.py
       DocumentType.PDF        <doc>-PDF.html       features/html2pdf/generator.py
   export_project_tree_screen, export_project_map, export_requirements_coverage_screen,
-  export_source_files_screens, export_source_coverage_screen, export_static_html_search_index
+  export_static_html_search_index
 ```
 
 Chaque page est produite par un **objet vue** (`view object`) passé au template.
@@ -34,7 +33,7 @@ Le template appelle ses méthodes (`view_object.render_node_link(...)`,
 | `AppScreenViewObject` | `generators/view_objects/app_screen_view_object.py` | le cadre (barre latérale et en-tête du projet) autour d'un écran qu'une feature rend elle-même ; voir plus bas |
 | `ProjectTreeViewObject` | `features/project_index/view_object.py` | arbre du projet (`index.html`) |
 | `ServerErrorViewObject` | `generators/view_objects/server_error_view_object.py` | pages d'erreur |
-| `ProjectStatisticsViewObject`, `TraceabilityMatrixViewObject`, `SourceCoverageViewObject`, `SourceFileViewObject`, `SearchScreenViewObject`, `TreeMapViewObject`, `DiffScreenViewObject`, `DiffScreenResultsViewObject`, `NestorViewObject` | dans leur feature | écrans propres |
+| `ProjectStatisticsViewObject`, `TraceabilityMatrixViewObject`, `SearchScreenViewObject`, `DiffScreenViewObject`, `DiffScreenResultsViewObject` | dans leur feature | écrans propres |
 
 ### Écrans de feature dans le cadre du projet (`AppScreenViewObject`)
 
@@ -65,7 +64,7 @@ n'est pas affiché.
 
 | Groupe | Entrées (conditions) |
 |---|---|
-| Analysis | recherche (`SEARCH`), matrice de traçabilité (`TRACEABILITY_MATRIX_SCREEN`), hiérarchie des documents (serveur et `document_hierarchy` non vide), couverture des sources (`REQUIREMENT_TO_SOURCE_TRACEABILITY`), statistiques et carte du projet (l'ancien « Tree map ») si la `Feature` est activée |
+| Analysis | recherche (`SEARCH`), matrice de traçabilité (`TRACEABILITY_MATRIX_SCREEN`), hiérarchie des documents (serveur et `document_hierarchy` non vide), statistiques du projet si la `Feature` est activée |
 | Review | commentaires (serveur et `COMMENTS`), liens suspects (serveur et `suspect_links`) |
 | Versions | comparer les versions (l'ancien « Diff », `DIFF`), gestion de configuration (serveur et `GIT`) |
 | Administration | membres (serveur avec `members_admin`), journal d'audit (serveur avec `auth_mode="proxy"`) ; groupe caché aux autres rôles que l'administrateur |
@@ -96,7 +95,7 @@ mémorisé (`sdoc-nav-collapsed`) revient au-dessus du seuil. Les tableaux des
 
 | Classe | Rôle |
 |---|---|
-| `LinkRenderer` (`renderers/link_renderer.py`) | tous les liens : `render_url`, `render_static_url`, `render_node_link`, ancres locales, liens vers fichiers source et plages, liens Doxygen. Prend `root_path` (profondeur du document) et `static_path` |
+| `LinkRenderer` (`renderers/link_renderer.py`) | tous les liens : `render_url`, `render_static_url`, `render_node_link`, ancres locales. Prend `root_path` (profondeur du document) et `static_path` |
 | `MarkupRenderer` (`renderers/markup_renderer.py`) | rend un champ selon le balisage du document : `RstToHtmlFragmentWriter`, `MarkdownToHtmlFragmentWriter` ou texte brut ; gère `[LINK:]` et `[ANCHOR:]` |
 
 ### Gabarits Jinja
@@ -170,7 +169,7 @@ en est un portage.
 | `mobile_nav.js` | bouton du menu sur petit écran |
 | `modal.js`, `dropdown_menu.js`, `tabs.js`, `resizable_bar.js`, `nav.js`, `scroll_into_view.js`, `action_button_guard.js`, `copy_to_clipboard.js` | composants d'interface par écouteurs délégués |
 | `draggable_list.js`, `move_node_tree.js` | déplacement de nœuds |
-| `media_zoom.js`, `zoomable.js`, `pan_with_space.js` | zoom d'images et de diagrammes, déplacement |
+| `media_zoom.js`, `pan_with_space.js` | zoom d'images et de diagrammes, déplacement |
 | `static_html_search.js` | recherche du site statique : index chargé depuis `static_html_search_index.js`, stocké dans IndexedDB, invalidé par `search_index_timestamp` |
 | `project_tree_preserve_scroll.js` | mémorise le défilement de l'arbre |
 
@@ -235,8 +234,7 @@ Les autres documents gardent le champ texte simple.
 ## Autres bibliothèques embarquées
 
 `features/mathjax` (formules, déprécié), `features/mermaid`,
-`features/plantuml` (diagrammes), `features/nestor` (graphe Nestor,
-`bundle.umd.js`). Les trois premières sont des fichiers statiques chargés selon
+`features/plantuml` (diagrammes). Ce sont des fichiers statiques chargés selon
 les options du document et du projet.
 
 ## Où modifier quoi

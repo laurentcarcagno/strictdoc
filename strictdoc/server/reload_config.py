@@ -1,7 +1,3 @@
-"""
-@relation(SDOC-SRS-126, scope=file)
-"""
-
 import os
 from dataclasses import dataclass
 from typing import List, Optional
@@ -99,7 +95,7 @@ class UvicornReloadConfig:
         "tests/**",  # Makes the process hang, server doesn't start.
 
         Example of a possible StrictDoc path that must be excluded:
-        output/cache/server/html/_source_files/strictdoc/backend/reqif/sdoc_reqif_fields.py.html
+        output/cache/server/html/strictdoc/docs/strictdoc_01_user_guide-TABLE.html
 
         This function produces output like this:
         [

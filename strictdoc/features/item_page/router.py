@@ -5,8 +5,6 @@ Git. /UID/{uid_or_mid} is the stable link that redirects to the node in its
 document; this page is the item itself.
 
 The role each route needs is in strictdoc/features/roles/route_roles.py.
-
-@relation(SDOC-SRS-1213, scope=file)
 """
 
 from typing import Any, Dict, List, Optional

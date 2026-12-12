@@ -17,10 +17,6 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.18.0\n"
 
-#: strictdoc/features/tree_map/templates/features/tree_map/tips.jinja:22
-msgid "\"Backspace\" returns to the previous view recorded in the breadcrumb."
-msgstr "« Retour arrière » revient à la vue précédente du fil d'Ariane."
-
 #: strictdoc/export/html/generators/view_objects/server_error_view_object.py:39
 #, python-format
 msgid "%(code)s — Error"
@@ -95,22 +91,6 @@ msgid ""
 msgstr ""
 "<code>foo bar</code> trouve comme <code>.*foo.*bar.*</code> (mots dans "
 "l'ordre, séparés par n'importe quel texte)."
-
-#: strictdoc/features/tree_map/templates/features/tree_map/tips.jinja:16
-msgid ""
-"<kbd>Shift</kbd>+<kbd>Alt</kbd>+<kbd>Click</kbd> opens the corresponding "
-"Document view in a new tab."
-msgstr ""
-"<kbd>Maj</kbd>+<kbd>Alt</kbd>+<kbd>Clic</kbd> ouvre la vue Document "
-"correspondante dans un nouvel onglet."
-
-#: strictdoc/features/tree_map/templates/features/tree_map/tips.jinja:13
-msgid ""
-"<kbd>Shift</kbd>+<kbd>Click</kbd> opens a node preview. For a document tile,"
-" it opens the document in a new tab."
-msgstr ""
-"<kbd>Maj</kbd>+<kbd>Clic</kbd> ouvre un aperçu du nœud. Sur une tuile de "
-"document, ouvre le document dans un nouvel onglet."
 
 #: strictdoc/core/transforms/update_requirement.py:185
 #, python-format
@@ -306,10 +286,6 @@ msgstr "Authentification requise."
 msgid "Author"
 msgstr "Auteur"
 
-#: strictdoc/features/tree_map/assets/tree_map.js:1290
-msgid "Back"
-msgstr "Retour"
-
 #: strictdoc/export/html/templates/website/document/index.jinja:1
 msgid "Back to Main"
 msgstr "Retour à l'accueil"
@@ -381,10 +357,6 @@ msgstr "Cliquer pour copier un lien stable vers ce nœud"
 msgid "Click to reveal"
 msgstr "Cliquer pour afficher"
 
-#: strictdoc/features/source_file_view/templates/features/source_file_view/range_button.jinja:17
-msgid "Click to toggle range (Ctrl/Cmd + Click with focus)"
-msgstr "Cliquer pour afficher ou masquer la plage (Ctrl/Cmd + Clic avec le focus)"
-
 #: strictdoc/export/html/templates/components/node/node_controls/index.jinja:160
 msgid "Clone"
 msgstr "Dupliquer"
@@ -404,14 +376,6 @@ msgstr "Duplication impossible dans un contenu généré."
 #: strictdoc/export/html/templates/screens/document/table/tips.jinja:26
 msgid "Close"
 msgstr "Fermer"
-
-#: strictdoc/features/source_coverage/templates/features/source_coverage/thead.jinja:34
-msgid "Code LOC"
-msgstr "Lignes de code"
-
-#: strictdoc/features/source_coverage/templates/features/source_coverage/thead.jinja:22
-msgid "Code lines covered by requirements"
-msgstr "Lignes de code couvertes par des exigences"
 
 #: strictdoc/export/html/_static/move_node_tree.js:261
 #: strictdoc/export/html/templates/_shared/nav.jinja.html:174
@@ -507,11 +471,6 @@ msgstr "Différences"
 #: strictdoc/features/llm/templates/features/llm/drafts.jinja.html:16
 msgid "Date"
 msgstr "Date"
-
-#: strictdoc/export/html/document_type.py:47
-#: strictdoc/export/html/templates/screens/document/_shared/viewtype_menu.jinja:66
-msgid "Deep Traceability"
-msgstr "Traçabilité profonde"
 
 #: strictdoc/export/html/templates/components/button/delete.jinja:8
 #: strictdoc/export/html/templates/components/node/node_controls/index.jinja:73
@@ -631,10 +590,6 @@ msgstr "Chemins des documents :"
 #: strictdoc/server/routers/main_router.py:3461
 msgid "Document title must not be empty."
 msgstr "Titre du document obligatoire."
-
-#: strictdoc/features/tree_map/data_generator.py:413
-msgid "Document tree map"
-msgstr "Carte de l'arborescence"
 
 #: strictdoc/features/hierarchy/templates/features/hierarchy/hierarchy.jinja.html:18
 #: strictdoc/features/projects/templates/members.jinja.html:16
@@ -787,10 +742,6 @@ msgstr "Exporter l'arborescence en ReqIF"
 msgid "File"
 msgstr "Fichier"
 
-#: strictdoc/features/source_coverage/templates/features/source_coverage/thead.jinja:21
-msgid "File path"
-msgstr "Chemin du fichier"
-
 #: strictdoc/export/html/templates/screens/document/table/tips.jinja:6
 msgid "Filter view"
 msgstr "Filtrer la vue"
@@ -826,18 +777,6 @@ msgid_plural "Found <b>%(count)s</b> results."
 msgstr[0] "<b>%(count)s</b> résultat."
 msgstr[1] "<b>%(count)s</b> résultats."
 
-#: strictdoc/features/source_coverage/templates/features/source_coverage/thead.jinja:23
-msgid "Functions covered by requirements"
-msgstr "Fonctions couvertes par des exigences"
-
-#: strictdoc/features/source_file_view/templates/features/source_file_view/file_stats.jinja:13
-msgid "Functions covered by requirements:"
-msgstr "Fonctions couvertes par des exigences :"
-
-#: strictdoc/features/source_file_view/templates/features/source_file_view/file_stats.jinja:11
-msgid "Functions:"
-msgstr "Fonctions :"
-
 #: strictdoc/features/project_statistics/generator.py:138
 msgid "General information"
 msgstr "Informations générales"
@@ -862,10 +801,6 @@ msgstr "Commit ou version Git"
 msgid "Git tag"
 msgstr "Étiquette Git"
 
-#: strictdoc/export/html/templates/screens/document/_shared/viewtype_menu.jinja:64
-msgid "Go to Deep Traceability view"
-msgstr "Aller à la vue Traçabilité profonde"
-
 #: strictdoc/export/html/templates/screens/document/_shared/viewtype_menu.jinja:35
 msgid "Go to Document view"
 msgstr "Aller à la vue Document"
@@ -889,10 +824,6 @@ msgstr "Aller à l'accueil"
 #: strictdoc/export/html/templates/actions/document/move_node/frame_move_node_success.jinja:14
 msgid "Go to new location"
 msgstr "Aller au nouvel emplacement"
-
-#: strictdoc/features/source_file_view/templates/features/source_file_view/requirement.jinja:32
-msgid "Go to requirement in document"
-msgstr "Aller à l'exigence dans le document"
 
 #: strictdoc/export/html/form_objects/grammar_form_object.py:191
 #, python-format
@@ -934,14 +865,6 @@ msgid "Hold <code>Space</code> and drag to move around the table."
 msgstr ""
 "Maintenir <code>Espace</code> et faire glisser pour se déplacer dans le "
 "tableau."
-
-#: strictdoc/features/tree_map/templates/features/tree_map/tips.jinja:10
-msgid ""
-"Hold <kbd>Shift</kbd> while pointing at a tile to see its title, MID, and "
-"UID."
-msgstr ""
-"Maintenir <kbd>Maj</kbd> en pointant une tuile pour afficher son titre, son "
-"MID et son UID."
 
 #: strictdoc/features/diff_and_changelog/templates/features/diff_and_changelog/legend.jinja:70
 msgid ""
@@ -1017,10 +940,6 @@ msgstr ""
 "Identifiant invalide : « %(name)s ». Lettres, chiffres et . _ @ + - "
 "uniquement."
 
-#: strictdoc/features/tree_map/assets/tree_map.js:890
-msgid "Items"
-msgstr "Éléments"
-
 #: strictdoc/core/transforms/update_document_config.py:157
 msgid "Key must not be empty."
 msgstr "Clé obligatoire."
@@ -1052,10 +971,6 @@ msgstr "« HEAD+ » n'est pas accepté à gauche, seulement comme révision de d
 #: strictdoc/features/hierarchy/templates/features/hierarchy/hierarchy.jinja.html:18
 msgid "Level"
 msgstr "Niveau"
-
-#: strictdoc/features/source_file_view/templates/features/source_file_view/file_stats.jinja:5
-msgid "Lines:"
-msgstr "Lignes :"
 
 #: strictdoc/features/llm/templates/features/llm/draft.jinja.html:86
 msgid "Linked to (UIDs of the context, separated by commas)"
@@ -1103,10 +1018,6 @@ msgstr "Modèle"
 msgid "Move"
 msgstr "Déplacer"
 
-#: strictdoc/features/tree_map/templates/features/tree_map/tips.jinja:18
-msgid "Move the pointer over the tree map area to use these shortcuts:"
-msgstr "Placer le pointeur sur la carte pour utiliser ces raccourcis :"
-
 #: strictdoc/export/html/templates/components/node/node_controls/index.jinja:136
 msgid "Moving autogenerated nodes is disabled"
 msgstr "Déplacement impossible pour un nœud généré"
@@ -1139,10 +1050,6 @@ msgstr "Exigences voisines pour le style (0 à 5)"
 #: strictdoc/features/projects/templates/portal.jinja.html:86
 msgid "New project"
 msgstr "Nouveau projet"
-
-#: strictdoc/features/tree_map/assets/tree_map.js:1373
-msgid "No data"
-msgstr "Aucune donnée"
 
 #: strictdoc/features/projects/templates/members.jinja.html:68
 msgid "No member"
@@ -1201,17 +1108,8 @@ msgstr "Le champ %(field)s du nœud n'accepte que ces valeurs : %(options)s."
 
 #: strictdoc/export/html/templates/screens/document/table/filter.jinja:47
 #: strictdoc/features/hierarchy/templates/features/hierarchy/hierarchy.jinja.html:18
-#: strictdoc/features/source_file_view/templates/features/source_file_view/aside.jinja:3
 msgid "Nodes"
 msgstr "Nœuds"
-
-#: strictdoc/features/source_file_view/templates/features/source_file_view/file_stats.jinja:9
-msgid "Non-empty lines covered with requirements:"
-msgstr "Lignes non vides couvertes par des exigences :"
-
-#: strictdoc/features/source_file_view/templates/features/source_file_view/file_stats.jinja:7
-msgid "Non-empty lines:"
-msgstr "Lignes non vides :"
 
 #: strictdoc/features/project_statistics/generator.py:220
 msgid "Non-root-level requirements not connected to any parent requirement"
@@ -1312,10 +1210,6 @@ msgstr "Parent"
 msgid "Parent requirement with an UID \"%(uid)s\" does not exist."
 msgstr "Aucune exigence parente d'UID « %(uid)s »."
 
-#: strictdoc/features/source_file_view/templates/features/source_file_view/file_stats.jinja:3
-msgid "Path:"
-msgstr "Chemin :"
-
 #: strictdoc/server/routers/main_router.py:2823
 msgid "Please save the requirement first before uploading any images."
 msgstr "Enregistrer d'abord l'exigence, puis ajouter les images."
@@ -1337,10 +1231,6 @@ msgstr "Portail"
 msgid "Preview"
 msgstr "Aperçu"
 
-#: strictdoc/features/tree_map/assets/tree_map.js:1402
-msgid "Preview folder contents"
-msgstr "Aperçu du contenu des dossiers"
-
 #: strictdoc/export/html/templates/_shared/nav.jinja.html:19
 #: strictdoc/features/projects/templates/portal.jinja.html:63
 #: strictdoc/features/projects/templates/shell.jinja.html:41
@@ -1349,7 +1239,6 @@ msgstr "Projet"
 
 #: strictdoc/export/html/templates/_shared/nav.jinja.html:29
 #: strictdoc/export/html/templates/_shared/nav.jinja.html:33
-#: strictdoc/features/nestor/templates/features/nestor/index.jinja:1
 #: strictdoc/features/project_index/templates/features/project_index/index.jinja:1
 msgid "Project index"
 msgstr "Index du projet"
@@ -1410,10 +1299,6 @@ msgstr ""
 msgid "Query syntax rules:"
 msgstr "Règles de la syntaxe de requête :"
 
-#: strictdoc/features/source_file_view/templates/features/source_file_view/aside.jinja:4
-msgid "Ranges"
-msgstr "Plages"
-
 #: strictdoc/export/html/templates/screens/document/table/main.jinja:99
 #: strictdoc/features/llm/templates/features/llm/draft.jinja.html:78
 msgid "Rationale"
@@ -1422,14 +1307,6 @@ msgstr "Justification"
 #: strictdoc/features/docx/templates/features/docx/frame_form_import_docx.jinja.html:36
 msgid "Reject them (use the original text)"
 msgstr "Les refuser (texte d'origine)"
-
-#: strictdoc/features/source_file_view/templates/features/source_file_view/node_title_for_banner_header.jinja:8
-msgid "Relation from document node to source file"
-msgstr "Relation du nœud vers le fichier source"
-
-#: strictdoc/features/source_file_view/templates/features/source_file_view/node_title_for_banner_header.jinja:10
-msgid "Relation from source file to document node"
-msgstr "Relation du fichier source vers le nœud"
 
 #: strictdoc/export/html/templates/components/form/row/row_with_relation.jinja:74
 #: strictdoc/export/html/templates/components/grammar_form_element/row_with_relation/index.jinja:44
@@ -1485,33 +1362,9 @@ msgstr ""
 "Une exigence avec des relations parentes a un UID. Donner un UID, ou "
 "supprimer les relations parentes."
 
-#: strictdoc/features/tree_map/data_generator.py:439
-msgid "Requirement/section is fully covered by one or more source files."
-msgstr "Exigence ou section entièrement couverte par un ou plusieurs fichiers source."
-
-#: strictdoc/features/tree_map/data_generator.py:477
-msgid "Requirement/section is fully covered by one or more tests."
-msgstr "Exigence ou section entièrement couverte par un ou plusieurs tests."
-
-#: strictdoc/features/tree_map/data_generator.py:453
-msgid "Requirement/section is not covered by any source files."
-msgstr "Exigence ou section couverte par aucun fichier source."
-
-#: strictdoc/features/tree_map/data_generator.py:490
-msgid "Requirement/section is not covered by any tests."
-msgstr "Exigence ou section couverte par aucun test."
-
 #: strictdoc/features/project_statistics/generator.py:191
 msgid "Requirements"
 msgstr "Exigences"
-
-#: strictdoc/features/tree_map/data_generator.py:428
-msgid "Requirements coverage with source"
-msgstr "Couverture des exigences par le code"
-
-#: strictdoc/features/tree_map/data_generator.py:465
-msgid "Requirements coverage with test"
-msgstr "Couverture des exigences par les tests"
 
 #: strictdoc/features/project_statistics/generator.py:240
 msgid "Requirements status breakdown"
@@ -1595,18 +1448,6 @@ msgstr "Enregistrer"
 msgid "Search"
 msgstr "Recherche"
 
-#: strictdoc/export/html/templates/screens/document/_shared/toc.jinja:15
-msgid "Section has no requirements"
-msgstr "Section sans exigence"
-
-#: strictdoc/features/tree_map/data_generator.py:446
-msgid "Section is partially covered by one or more source files."
-msgstr "Section partiellement couverte par un ou plusieurs fichiers source."
-
-#: strictdoc/features/tree_map/data_generator.py:484
-msgid "Section is partially covered by one or more tests."
-msgstr "Section partiellement couverte par un ou plusieurs tests."
-
 #: strictdoc/features/project_statistics/generator.py:173
 msgid "Sections"
 msgstr "Sections"
@@ -1658,28 +1499,6 @@ msgstr "Trier par niveau"
 #: strictdoc/export/html/templates/screens/document/table/main.jinja:111
 msgid "Sort by Type"
 msgstr "Trier par type"
-
-#: strictdoc/export/html/templates/_shared/nav.jinja.html:68
-#: strictdoc/export/html/templates/_shared/nav.jinja.html:72
-#: strictdoc/features/source_coverage/templates/features/source_coverage/index.jinja:2
-msgid "Source coverage"
-msgstr "Couverture du code"
-
-#: strictdoc/features/source_file_view/templates/features/source_file_view/main.jinja:117
-msgid "Source file is empty."
-msgstr "Fichier source vide."
-
-#: strictdoc/features/project_statistics/generator.py:266
-msgid "Source files"
-msgstr "Fichiers source"
-
-#: strictdoc/features/project_index/templates/features/project_index/main.jinja:56
-msgid "Source paths:"
-msgstr "Chemins des sources :"
-
-#: strictdoc/features/project_index/templates/features/project_index/main.jinja:46
-msgid "Source root path:"
-msgstr "Racine des sources :"
 
 #: strictdoc/export/html/templates/components/node/root.jinja:29
 msgid "Start adding text, sections, and requirements."
@@ -1784,14 +1603,6 @@ msgstr ""
 "La fonction de couverture des exigences n'est pas activée dans la "
 "configuration du projet."
 
-#: strictdoc/server/routers/main_router.py:5393
-msgid ""
-"The Requirements to Source Files feature is not activated in the project "
-"config."
-msgstr ""
-"La traçabilité des exigences vers le code n'est pas activée dans la "
-"configuration du projet."
-
 #: strictdoc/server/routers/main_router.py:4789
 msgid "The Search feature is not activated in the project config."
 msgstr "La recherche n'est pas activée dans la configuration du projet."
@@ -1836,7 +1647,6 @@ msgid "The document is empty."
 msgstr "Le document est vide."
 
 #: strictdoc/features/project_index/templates/features/project_index/project_tree.jinja:22
-#: strictdoc/features/source_coverage/templates/features/source_coverage/main.jinja:38
 msgid "The document tree has no documents yet."
 msgstr "L'arborescence ne contient aucun document."
 
@@ -1938,36 +1748,6 @@ msgstr ""
 msgid "This element cannot be deleted:"
 msgstr "Suppression impossible :"
 
-#: strictdoc/features/tree_map/data_generator.py:430
-msgid ""
-"This graph shows which requirements are covered by at least one source file."
-" A requirement is also considered covered if it has child requirements that "
-"are themselves covered by source files."
-msgstr ""
-"Exigences couvertes par au moins un fichier source. Une exigence est aussi "
-"couverte si ses exigences enfants le sont."
-
-#: strictdoc/features/tree_map/data_generator.py:467
-msgid ""
-"This graph shows which requirements are covered by at least one test. A "
-"requirement is also considered covered if it has child requirements that are"
-" themselves covered by tests. A source file is considered a test file if its"
-" path contains \"tests/\"."
-msgstr ""
-"Exigences couvertes par au moins un test. Une exigence est aussi couverte si"
-" ses exigences enfants le sont. Un fichier source est un test si son chemin "
-"contient « tests/ »."
-
-#: strictdoc/features/tree_map/data_generator.py:415
-msgid ""
-"This is a general representation of a document tree. All nodes are included,"
-" both normative (e.g., REQUIREMENT) and non-normative (e.g., TEXT). The "
-"numbers indicate how many nodes each section or node contains."
-msgstr ""
-"Vue d'ensemble de l'arborescence. Tous les nœuds y sont, normatifs "
-"(REQUIREMENT, par exemple) et non normatifs (TEXT, par exemple). Les nombres"
-" indiquent combien de nœuds contient chaque section ou nœud."
-
 #: strictdoc/export/html/templates/components/confirm/index.jinja:14
 msgid "This is an unrecoverable action."
 msgstr "Action définitive."
@@ -1993,7 +1773,6 @@ msgstr "Cette adresse n'a pas de rôle : accès refusé."
 msgid "This table is empty because the document has no requirements."
 msgstr "Tableau vide : le document ne contient aucune exigence."
 
-#: strictdoc/features/deep_trace/templates/features/deep_trace/main.jinja:41
 #: strictdoc/features/trace/templates/features/trace/main.jinja:50
 msgid "This view is empty because"
 msgstr "Vue vide :"
@@ -2014,10 +1793,6 @@ msgstr "Titre"
 msgid "Toggle"
 msgstr "Afficher ou masquer"
 
-#: strictdoc/features/source_coverage/templates/features/source_coverage/thead.jinja:37
-msgid "Total LOC"
-msgstr "Lignes totales"
-
 #: strictdoc/features/project_statistics/generator.py:324
 msgid "Total TBC"
 msgstr "TBC"
@@ -2030,10 +1805,6 @@ msgstr "TBD"
 msgid "Total documents"
 msgstr "Documents"
 
-#: strictdoc/features/source_coverage/templates/features/source_coverage/thead.jinja:46
-msgid "Total func."
-msgstr "Fonctions"
-
 #: strictdoc/features/project_statistics/generator.py:196
 msgid "Total requirements"
 msgstr "Exigences"
@@ -2041,22 +1812,6 @@ msgstr "Exigences"
 #: strictdoc/features/project_statistics/generator.py:178
 msgid "Total sections"
 msgstr "Sections"
-
-#: strictdoc/features/project_statistics/generator.py:271
-msgid "Total source files"
-msgstr "Fichiers source"
-
-#: strictdoc/features/project_statistics/generator.py:279
-msgid "Total source files with complete requirements coverage"
-msgstr "Fichiers source entièrement couverts par des exigences"
-
-#: strictdoc/features/project_statistics/generator.py:301
-msgid "Total source files with no requirements coverage"
-msgstr "Fichiers source couverts par aucune exigence"
-
-#: strictdoc/features/project_statistics/generator.py:290
-msgid "Total source files with partial requirements coverage"
-msgstr "Fichiers source partiellement couverts par des exigences"
 
 #: strictdoc/export/html/document_type.py:45
 #: strictdoc/export/html/templates/screens/document/_shared/viewtype_menu.jinja:56
@@ -2072,20 +1827,6 @@ msgstr "Matrice de traçabilité"
 #: strictdoc/features/docx/templates/features/docx/frame_form_import_docx.jinja.html:29
 msgid "Tracked changes in the document"
 msgstr "Modifications suivies dans le document"
-
-#: strictdoc/export/html/templates/_shared/nav.jinja.html:114
-#: strictdoc/export/html/templates/_shared/nav.jinja.html:118
-#: strictdoc/features/tree_map/templates/features/tree_map/viewtype.jinja:15
-msgid "Tree map"
-msgstr "Carte arborescente"
-
-#: strictdoc/features/tree_map/templates/features/tree_map/tips.jinja:4
-msgid "Tree map tips"
-msgstr "Aide de la carte arborescente"
-
-#: strictdoc/features/tree_map/templates/features/tree_map/viewtype.jinja:25
-msgid "Tree maps"
-msgstr "Cartes arborescentes"
 
 #: strictdoc/export/html/templates/screens/document/table/main.jinja:110
 msgid "Type"
@@ -2128,10 +1869,6 @@ msgstr ""
 "Le panneau <strong>Nœuds</strong> filtre les types de nœuds affichés dans le"
 " tableau."
 
-#: strictdoc/features/tree_map/templates/features/tree_map/tips.jinja:7
-msgid "Use the selector in the page header to switch maps."
-msgstr "Le sélecteur de l'en-tête change de carte."
-
 #: strictdoc/features/projects/templates/members.jinja.html:43
 #: strictdoc/features/projects/templates/members.jinja.html:66
 msgid "User"
@@ -2168,10 +1905,6 @@ msgid "Warning: Editing file relations is not supported yet."
 msgstr ""
 "Attention : la modification des relations vers des fichiers n'est pas encore"
 " disponible."
-
-#: strictdoc/features/tree_map/templates/features/tree_map/tips.jinja:35
-msgid "When a control or folder has keyboard focus:"
-msgstr "Quand une commande ou un dossier a le focus clavier :"
 
 #: strictdoc/export/html/templates/screens/document/table/tips.jinja:22
 msgid ""
@@ -2231,10 +1964,6 @@ msgstr "Votre rôle"
 msgid "Your role (%(role)s) does not allow this. The role '%(required)s' is needed."
 msgstr "Votre rôle (%(role)s) ne le permet pas. Rôle requis : %(required)s."
 
-#: strictdoc/features/tree_map/templates/features/tree_map/tips.jinja:41
-msgid "activates it."
-msgstr "l'active."
-
 #: strictdoc/features/projects/templates/members.jinja.html:8
 #: strictdoc/features/projects/templates/portal.jinja.html:8
 #: strictdoc/features/roles/assets/roles/role_gating.js:46
@@ -2276,18 +2005,6 @@ msgstr "dans"
 msgid "its parent requirements"
 msgstr "ses exigences parentes"
 
-#: strictdoc/features/tree_map/templates/features/tree_map/tips.jinja:31
-msgid "move between neighboring items."
-msgstr "passent d'un élément voisin à l'autre."
-
-#: strictdoc/features/tree_map/templates/features/tree_map/tips.jinja:45
-msgid "moves to the next control."
-msgstr "passe à la commande suivante."
-
-#: strictdoc/features/tree_map/templates/features/tree_map/tips.jinja:51
-msgid "moves to the previous one."
-msgstr "revient à la précédente."
-
 #: strictdoc/features/roles/assets/roles/role_gating.js:48
 msgid "no role"
 msgstr "aucun rôle"
@@ -2300,14 +2017,6 @@ msgstr "aucun"
 #: strictdoc/features/diff_and_changelog/templates/features/diff_and_changelog/diff_controls.jinja:14
 msgid "open all modified"
 msgstr "ouvrir les modifiés"
-
-#: strictdoc/features/tree_map/templates/features/tree_map/tips.jinja:26
-msgid "open the parent folder."
-msgstr "ouvre le dossier parent."
-
-#: strictdoc/features/tree_map/templates/features/tree_map/tips.jinja:39
-msgid "or"
-msgstr "ou"
 
 #: strictdoc/features/projects/templates/members.jinja.html:5
 #: strictdoc/features/projects/templates/portal.jinja.html:5
@@ -2337,10 +2046,6 @@ msgstr "le nœud courant"
 #: strictdoc/features/trace/templates/features/trace/main.jinja:52
 msgid "the document has no content."
 msgstr "le document ne contient rien."
-
-#: strictdoc/features/deep_trace/templates/features/deep_trace/main.jinja:43
-msgid "the document has no requirements."
-msgstr "le document ne contient aucune exigence."
 
 
 #: strictdoc/features/folders/templates/features/folders/frame_form_new_folder.jinja.html:5
@@ -2622,10 +2327,6 @@ msgstr "Administration"
 #: strictdoc/export/html/templates/_shared/nav.jinja.html
 msgid "Compare versions"
 msgstr "Comparer les versions"
-
-#: strictdoc/export/html/templates/_shared/nav.jinja.html
-msgid "Project map"
-msgstr "Carte du projet"
 
 #: strictdoc/export/html/templates/_shared/nav.jinja.html
 msgid "All projects"

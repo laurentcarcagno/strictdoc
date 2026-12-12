@@ -1,7 +1,3 @@
-"""
-@relation(SDOC-SRS-62, scope=file)
-"""
-
 from markupsafe import Markup
 
 from strictdoc.backend.sdoc.models.document import SDocDocument

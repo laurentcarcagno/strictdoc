@@ -1,8 +1,3 @@
-"""
-@relation(SDOC-SRS-1232, scope=file)
-@relation(SDOC-SRS-1233, scope=file)
-"""
-
 import logging
 import threading
 import time

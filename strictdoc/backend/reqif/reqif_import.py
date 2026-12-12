@@ -1,7 +1,3 @@
-"""
-@relation(SDOC-SRS-72, scope=file)
-"""
-
 import os.path
 from dataclasses import dataclass
 from typing import List, Optional

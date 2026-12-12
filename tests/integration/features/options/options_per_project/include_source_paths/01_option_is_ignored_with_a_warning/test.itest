@@ -1,0 +1,3 @@
+RUN: %expect_exit 0 %strictdoc export %S --output-dir %T 2>&1 | filecheck %s --dump-input=fail
+CHECK: warning: config: the option 'include_source_paths' has been removed from StrictDoc and is ignored. Remove it from the project configuration.
+CHECK: Export completed.

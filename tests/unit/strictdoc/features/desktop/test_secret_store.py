@@ -1,7 +1,3 @@
-"""
-@relation(SDOC-SRS-1224, scope=file)
-"""
-
 import sys
 from types import SimpleNamespace
 from typing import Dict, List, Optional, Tuple

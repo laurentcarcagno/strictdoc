@@ -1,5 +1,3 @@
-// @relation(SDOC-SRS-112, scope=file)
-
 (function () {
 const SELECTOR = '[js-requirements-coverage]';
 

@@ -1,8 +1,3 @@
-"""
-@relation(SDOC-SRS-1220, scope=file)
-@relation(SDOC-SRS-1229, scope=file)
-"""
-
 import os
 from typing import Optional
 

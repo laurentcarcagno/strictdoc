@@ -21,10 +21,6 @@ company (ai_policy.py) is valid. The LLMConfig of a project is made before its
 server starts and then changed in place: the routes of the assistant read it at
 every call, so a change of the settings needs no restart. Without any provider,
 the feature of the assistant is off for the project and no AI button shows.
-
-@relation(SDOC-SRS-1253, scope=file)
-@relation(SDOC-SRS-1254, scope=file)
-@relation(SDOC-SRS-1255, scope=file)
 """
 
 import json

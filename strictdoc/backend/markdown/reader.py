@@ -40,9 +40,6 @@ from strictdoc.backend.sdoc.models.reference import (
     Reference,
 )
 from strictdoc.backend.sdoc.pickle_cache import PickleCache
-from strictdoc.backend.sdoc_source_code.reader_registry import (
-    SourceCodeReaderRegistry,
-)
 from strictdoc.core.project_config import ProjectConfig
 from strictdoc.helpers.cast import assert_cast
 from strictdoc.helpers.mid import MID
@@ -145,6 +142,8 @@ class SDMarkdownReader:
         project_config: Optional[ProjectConfig] = None,
     ) -> SDocDocument:
         """Convert a StrictDoc-conventional markdown file into SDocDocument."""
+        # The parameter keeps the signature shared with the other readers.
+        del project_config
         input_string = strip_bom(input_string)
 
         markdown_tokens: Sequence[Token] = (
@@ -212,7 +211,6 @@ class SDMarkdownReader:
             document_reference=document_reference,
             including_document_reference=including_document_reference,
             file_path=file_path,
-            project_config=project_config,
             has_custom_grammar=has_custom_grammar,
         )
 
@@ -513,7 +511,6 @@ class SDMarkdownReader:
         document_reference: DocumentReference,
         including_document_reference: DocumentReference,
         file_path: Optional[str],
-        project_config: Optional[ProjectConfig] = None,
         has_custom_grammar: bool = False,
     ) -> None:
         """
@@ -576,7 +573,6 @@ class SDMarkdownReader:
                 document_reference=document_reference,
                 including_document_reference=including_document_reference,
                 file_path=file_path,
-                project_config=project_config,
                 has_custom_grammar=has_custom_grammar,
             )
             stack.append((heading_node.level, created_node))
@@ -595,7 +591,6 @@ class SDMarkdownReader:
         document_reference: DocumentReference,
         including_document_reference: DocumentReference,
         file_path: Optional[str],
-        project_config: Optional[ProjectConfig],
         has_custom_grammar: bool = False,
     ) -> SDocNode:
         """
@@ -653,7 +648,6 @@ class SDMarkdownReader:
                 document_reference=document_reference,
                 including_document_reference=including_document_reference,
                 file_path=file_path,
-                project_config=project_config,
                 node_type=parsed_node.explicit_node_type or "REQUIREMENT",
                 line_start=heading_line_start,
             )
@@ -812,7 +806,6 @@ class SDMarkdownReader:
                     document_reference=document_reference,
                     including_document_reference=including_document_reference,
                     file_path=file_path,
-                    project_config=project_config,
                     has_custom_grammar=has_custom_grammar,
                 )
         else:
@@ -1592,7 +1585,6 @@ class SDMarkdownReader:
         document_reference: DocumentReference,
         including_document_reference: DocumentReference,
         file_path: Optional[str] = None,
-        project_config: Optional[ProjectConfig] = None,
         node_type: str = "REQUIREMENT",
         line_start: Optional[int] = None,
     ) -> SDocNode:
@@ -1653,7 +1645,6 @@ class SDMarkdownReader:
                 ),
                 requirement,
                 file_path,
-                project_config,
             )
         requirement.ng_document_reference = document_reference
         requirement.ng_including_document_reference = (
@@ -2033,7 +2024,6 @@ class SDMarkdownReader:
         items: List[Dict[str, str]],
         requirement: SDocNode,
         file_path: Optional[str],
-        project_config: Optional[ProjectConfig] = None,
     ) -> List[Reference]:
         """Convert the list of parsed relation dicts to Reference objects. Raises if items is empty."""
         if len(items) == 0:
@@ -2048,9 +2038,7 @@ class SDMarkdownReader:
                 filename=file_path,
             )
         return [
-            SDMarkdownReader._build_reference(
-                kv_, requirement, file_path, project_config
-            )
+            SDMarkdownReader._build_reference(kv_, requirement, file_path)
             for kv_ in items
         ]
 
@@ -2078,7 +2066,6 @@ class SDMarkdownReader:
         kv: Dict[str, str],
         requirement: SDocNode,
         file_path: Optional[str],
-        project_config: Optional[ProjectConfig] = None,
     ) -> Reference:
         """Dispatch a single relation dict to ParentReqReference, ChildReqReference, or FileReference."""
         relation_type = kv.get("Type")
@@ -2175,28 +2162,6 @@ class SDMarkdownReader:
             line_range_value = kv.get("Lines")
             hash_value = kv.get("Hash")
             has_element_kv = element_value is not None or id_value is not None
-            if (
-                element_value is not None
-                and len(element_value) > 0
-                and project_config is not None
-            ):
-                reader = SourceCodeReaderRegistry.get_reader(
-                    path, project_config
-                )
-                valid_elements = reader.supported_elements()
-                if element_value not in valid_elements:
-                    raise StrictDocSemanticError(
-                        title=(
-                            f"Markdown parsing error: unknown Element value "
-                            f"'{element_value}' for file '{path}'. "
-                            f"Valid values: {valid_elements if valid_elements else '(none for this file type)'}."
-                        ),
-                        hint=None,
-                        example=None,
-                        line=1,
-                        col=1,
-                        filename=file_path,
-                    )
             has_line_kv = (
                 line_range_value is not None and len(line_range_value) > 0
             )

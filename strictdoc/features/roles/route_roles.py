@@ -158,7 +158,6 @@ ROUTE_ROLES: Dict[RouteKey, str] = {
         "GET /actions/table/get_document_config_field_inline",
         "GET /actions/table/get_document_custom_meta_inline",
         "GET /actions/table/get_document_custom_meta_new_inline",
-        "GET /__nestor",
         "GET /audit",
         "GET /members",
         "POST /actions/members/set",

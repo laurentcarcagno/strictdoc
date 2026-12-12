@@ -1,9 +1,6 @@
 """
 The screen of the settings, the language of the application, and the
 protection of the forms.
-
-@relation(SDOC-SRS-1252, scope=file)
-@relation(SDOC-SRS-1259, scope=file)
 """
 
 import json

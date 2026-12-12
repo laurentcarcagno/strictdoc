@@ -257,7 +257,6 @@ The cached artifacts include:
 - Precompiled Jinja templates
 - Markdown fragments converted to HTML
 - Pickled Python objects from parsed SDoc files
-- Pickled Python objects from parsed source files
 - Git revisions used for the Diff/Changelog feature.
 
 A general algorithm is as follows:

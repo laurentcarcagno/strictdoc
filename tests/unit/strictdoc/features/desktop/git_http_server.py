@@ -6,9 +6,6 @@ whom.
 
 The credentials are made up for the tests. Nothing here reads a credential of
 the computer.
-
-@relation(SDOC-SRS-1239, scope=file)
-@relation(SDOC-SRS-1241, scope=file)
 """
 
 import base64

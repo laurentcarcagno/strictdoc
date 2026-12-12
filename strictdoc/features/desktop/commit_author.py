@@ -14,8 +14,6 @@ commit, a tag or a merge asks the committer for its author, and the committer
 holds one of these two functions: the one of the signed-in user, or the one
 that refuses. Nobody signed in, or a server that was given no author function,
 is a CommitAuthorError and nothing is committed.
-
-@relation(SDOC-SRS-1238, scope=file)
 """
 
 from typing import Callable

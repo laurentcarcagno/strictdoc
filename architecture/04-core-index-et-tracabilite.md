@@ -50,13 +50,13 @@ Regroupés par thème (voir le constructeur, lignes 182-320) :
 |---|---|
 | Projet | `project_title`, `dir_for_sdoc_assets` (`_static`), `dir_for_sdoc_cache` (`output/_cache`), `language` |
 | Fonctions | `project_features` (liste de chaînes de `ProjectFeature` ou d'instances de `Feature`) |
-| Entrées | `include_doc_paths`, `exclude_doc_paths`, `source_root_path`, `include_source_paths`, `exclude_source_paths`, `grammars` (alias `@nom` vers fichier), `test_report_root_dict`, `source_nodes` |
+| Entrées | `include_doc_paths`, `exclude_doc_paths`, `grammars` (alias `@nom` vers fichier) |
 | Serveur | `server_host`, `server_port` (1024 à 65000), `lazy_document_loading_threshold` (200) |
 | PDF | `html2pdf_strict`, `html2pdf_template`, `html2pdf_forced_page_break_nodes`, `chromedriver`, `chrome_binary` |
 | Bundle | `bundle_document_uid`, `bundle_document_version`, `bundle_document_date` |
 | Matrice | `traceability_matrix_relation_columns` |
 | ReqIF | `reqif_profile`, `reqif_multiline_is_xhtml`, `reqif_enable_mid`, `reqif_import_markup` |
-| Apparence | `launcher_logo_path`, `favicon_path`, `custom_css_path`, `document_line_width` |
+| Apparence | `favicon_path`, `custom_css_path`, `document_line_width` |
 | Extensibilité | `user_plugin` (`StrictDocPlugin`), `custom_node_prefix_function`, `custom_node_uid_function`, `formats` (liste de `Format`) |
 | Fork : identité | `auth_mode` (`none` ou `proxy`), `trusted_proxies`, `roles`, `audit_dir` |
 | Fork : hiérarchie | `document_hierarchy` (liste de `Level`), `relation_policy` (`off`, `warn`, `enforce`), `input_documents_editable`, `applicable_documents`, `suspect_links`, `suspect_fields` |
@@ -74,12 +74,22 @@ Variables d'environnement lues par la configuration : `STRICTDOC_AUTH_MODE`,
 ### Fonctions activables (`ProjectFeature`)
 
 Enum de chaînes. `DEFAULT_FEATURES` = `TABLE_SCREEN`, `TRACEABILITY_SCREEN`,
-`DEEP_TRACEABILITY_SCREEN`, `SEARCH`. Les autres : `MATHJAX`, `HTML2PDF`,
-`REQIF`, `DOCX`, `COMMENTS`, `LLM`, `GIT`, `DIFF`, `PROJECT_STATISTICS_SCREEN`,
-`TREE_MAP_SCREEN`, `TRACEABILITY_MATRIX_SCREEN`,
-`REQUIREMENT_TO_SOURCE_TRACEABILITY`, `SOURCE_FILE_LANGUAGE_PARSERS`, `MERMAID`,
-`NESTOR`, `ALL_FEATURES`. Des méthodes `is_activated_*()` (lignes 1180-1250)
-répondent par fonction. `ALL_FEATURES` se développe en toutes les valeurs.
+`SEARCH`. Les autres : `HTML2PDF`, `REQIF`, `DOCX`, `COMMENTS`, `LLM`, `GIT`,
+`DIFF`, `PROJECT_STATISTICS_SCREEN`, `TRACEABILITY_MATRIX_SCREEN`, `MERMAID`,
+`ALL_FEATURES`. Des méthodes `is_activated_*()` (lignes 1080-1140) répondent par
+fonction. `ALL_FEATURES` se développe en toutes les valeurs.
+
+Fonctions et options retirées : `REMOVED_PROJECT_FEATURES`
+(`DEEP_TRACEABILITY_SCREEN`, `NESTOR`, `REQUIREMENT_TO_SOURCE_TRACEABILITY`,
+`SOURCE_FILE_LANGUAGE_PARSERS`, `TREE_MAP_SCREEN`) et `REMOVED_PROJECT_OPTIONS`
+(`launcher_logo_path`, `source_root_path`, `include_source_paths`,
+`exclude_source_paths`, `test_report_root_dict`, `source_nodes`) sont deux
+tuples de `project_config.py`. Une configuration Python ou TOML qui en cite un
+élément se charge. `ProjectConfig` écrit un avertissement sur la sortie
+d'erreur (`warning: config: ... has been removed from StrictDoc and is
+ignored`), une fois par nom à la construction de la configuration, puis écarte
+la fonction ou ignore l'option. Un nom absent de `ProjectFeature` et de
+`REMOVED_PROJECT_FEATURES` reste refusé par une assertion.
 
 ### Deux abstractions d'extension
 
@@ -88,10 +98,9 @@ répondent par fonction. `ALL_FEATURES` se développe en toutes les valeurs.
 | `Format` | `core/format.py` | contenu : lire, écrire, importer ([03](03-formats-et-backends.md)) |
 | `Feature` | `core/feature.py` | capacité transverse qui se branche sur `export` et `server` : `HANDLE`, `supports_export()`/`export()`, `supports_server()`/`screen_filename()`/`render_screen()`, `screen_icon()` |
 
-Aujourd'hui deux `Feature` seulement implémentent l'interface :
-`ProjectStatisticsFeature` (`features/project_statistics/feature.py`) et
-`TreeMapFeature` (`features/tree_map/feature.py`). `ProjectConfig._builtin_features_by_handle()`
-les enregistre ; `get_features()` résout `project_features` en instances. Les
+Aujourd'hui une seule `Feature` implémente l'interface :
+`ProjectStatisticsFeature` (`features/project_statistics/feature.py`).
+`ProjectConfig._builtin_features_by_handle()` l'enregistre ; `get_features()` résout `project_features` en instances. Les
 autres entrées de l'enum restent câblées à la main (tâche
 `20260712_1_feature_abstraction`). Le plugin `StrictDocPlugin`
 (`core/plugin.py`) n'a qu'un crochet : `traceability_index_build_finished`.
@@ -102,7 +111,6 @@ autres entrées de l'enum restent câblées à la main (tâche
 |---|---|
 | `file_tree.py` | `File`, `Folder`, `FileTree`, `FileFinder.find_files_with_extensions` (parcours avec inclusions/exclusions), `PathFinder` |
 | `document_finder.py` | `DocumentFinder.find_sdoc_content(project_config, parallelizer)` renvoie `(DocumentTree, AssetManager)` |
-| `source_files_finder.py`, `source_tree.py` | `SourceFilesFinder.find_source_files`, `SourceFile` (type par extension), `SourceTree` |
 
 `DocumentFinder` :
 
@@ -119,8 +127,7 @@ autres entrées de l'enum restent câblées à la main (tâche
    fichiers du serveur pour rester aligné.
 
 `DocumentTree` (`core/document_tree.py`) : `file_tree`, `document_list`,
-`map_docs_by_paths`, `map_docs_by_rel_paths`, `map_grammars_by_filenames`,
-`source_tree` (attaché plus tard).
+`map_docs_by_paths`, `map_docs_by_rel_paths`, `map_grammars_by_filenames`.
 
 `DocumentMeta` (`core/document_meta.py`) : tout ce qui situe un document sur le
 disque et dans les URL : `input_doc_full_path`, `input_doc_rel_path`,
@@ -143,13 +150,9 @@ calculant les niveaux ; `DocumentTreeIterator` fait de même sur l'arbre.
 2. DocumentFinder.find_sdoc_content  -> DocumentTree, AssetManager
 3. create_from_document_tree         -> TraceabilityIndex (graphe)
 4. node_filter                       si --filter-nodes (QueryObject)
-5. si REQUIREMENT_TO_SOURCE_TRACEABILITY :
-     SourceFilesFinder -> pour chaque fichier SourceFileTraceabilityCachingReader
-     -> traceability_index.create_traceability_info(...)
-     -> FileTraceabilityIndex.validate_and_resolve(...)
-6. résolution des InlineLink en attente (lève une erreur si l'UID n'existe pas)
-7. FileDependencyManager.resolve_modification_dates
-8. user_plugin.traceability_index_build_finished(index)
+5. résolution des InlineLink en attente (lève une erreur si l'UID n'existe pas)
+6. FileDependencyManager.resolve_modification_dates
+7. user_plugin.traceability_index_build_finished(index)
 ```
 
 `create_from_document_tree` (annoté `SDOC-SRS-32`, `SDOC-SRS-102`) :
@@ -194,7 +197,6 @@ L'objet central : tout ce que les générateurs et les routes lisent. Il porte
 |---|---|
 | Accès | `get_node_by_mid`, `get_node_by_uid`, `get_linkable_node_by_uid`, `get_document_by_title`, `get_document_iterator`, `get_grammar_element` |
 | Relations | `get_parent_requirements`, `get_children_requirements`, `get_parent_relations_with_roles`, `get_child_relations_with_roles`, `get_display_role_for_*_relation` (rôle ou rôle inverse selon la grammaire), `has_parent_requirements`, `get_incoming_links` |
-| Code source | `get_source_file_reqs`, `get_requirement_file_links`, `get_coverage_info`, `has_source_file_reqs` |
 | Mutation (serveur) | `create_document`, `create_requirement`, `update_requirement_uid`, `update_requirement_parent_uid`, `update_requirement_child_uid`, `update_node_mid`, `update_with_anchor`, `delete_requirement`, `delete_document`, `remove_requirement_parent_uid`, `remove_inline_link`, `remove_anchor_by_uid`, `update_last_updated` |
 | Validation avant mutation | `validate_can_remove_node`, `validate_can_remove_document`, `validate_node_against_anchors` |
 | Droits fins | `can_edit_document`, `can_edit_node`, `can_comment_node`, `can_delete_node`, `can_clone_node`, `can_add_node`, `can_create_node_at`, `can_move_node`, `can_move_node_to`, `can_move_node_across_documents`, `input_allows_edit` (fork : documents d'entrée en lecture seule), `subtree_has_autogenerated_content`, `is_move_grammar_compatible` |
@@ -205,19 +207,11 @@ L'objet central : tout ce que les générateurs et les routes lisent. Il porte
 variable de contexte `CURRENT_ROLE` (`features/roles/principal.py`) car ces
 prédicats n'ont pas la requête sous la main.
 
-### Traçabilité code vers exigences : `FileTraceabilityIndex`
+### Relation `File`
 
-`core/file_traceability_index.py` (1 430 lignes). Après lecture de tous les
-fichiers source, `validate_and_resolve()` :
-
-1. indexe les fonctions publiques par nom ;
-2. crée les nœuds générés à partir des commentaires (« source nodes ») et les
-   fusionne avec les nœuds SDoc existants (`merge_sdoc_node_with_source_node`) ;
-3. valide chaque marqueur `@relation` (UID inconnu, plage non fermée, ...) ;
-4. relie exigences et fichiers dans les deux sens (`connect_sdoc_node_with_file_path`,
-   `forward_*` pour les liens déclarés dans le `.sdoc` avec `File`) ;
-5. calcule la couverture de code (`calculate_code_coverage_and_sort_nodes`) :
-   plages couvertes, fusionnées, fonctions sans lien.
+La grammaire lit la relation `File` d'une exigence et les écrivains la gardent
+à la réécriture. `traceability_index_builder.py` la saute (`continue` sur
+`ReferenceType.FILE`) : elle n'est ni résolue ni affichée.
 
 ### Requêtes (`core/query_engine/`)
 
@@ -228,7 +222,7 @@ Mini-langage de filtrage de nœuds : `grammar.py` (textX), `query_reader.py`
 `none(...) in`, `node["CHAMP"]`, `node.contains("x")`, `node.contains_any_text`,
 `node.has_parent_requirements`, `node.has_child_requirements`,
 `node.is_requirement`, `node.is_root`, `node.is_section`,
-`node.is_source_file()` et ses variantes de couverture. Utilisé par `--filter-nodes` et par l'écran de
+Utilisé par `--filter-nodes` et par l'écran de
 recherche du serveur (`/search`).
 
 ### Dépendances entre fichiers
@@ -275,9 +269,9 @@ les objets et sur l'index.
 | `deprecation_engine.py` | `DEPRECATION_ENGINE.add_message(...)`, affiché une fois |
 | `paths.py` | `SDocRelativePath`, conversions URL et chemin |
 | `textx.py` | `drop_textx_meta`, `preserve_source_location_data` |
-| `cast.py`, `string.py`, `list.py`, `sorting.py`, `ordered_set.py`, `md5.py`, `sha256.py`, `lxml.py`, `net.py`, `shard.py`, `path_filter.py` | petits utilitaires |
+| `cast.py`, `string.py`, `sorting.py`, `ordered_set.py`, `md5.py`, `sha256.py`, `lxml.py`, `net.py`, `shard.py`, `path_filter.py` | petits utilitaires |
 | `auto_described.py` | décorateur `__repr__` automatique |
-| `cargo_nextest.py`, `google_test.py`, `file_stats.py`, `diff.py`, `math.py`, `html_table.py`, `coverage.py` | rapports de test, statistiques de fichiers, diff, hook de couverture |
+| `file_stats.py`, `diff.py`, `math.py`, `coverage.py` | statistiques de fichiers, diff, hook de couverture |
 
 ## Environnement (`core/environment.py`)
 

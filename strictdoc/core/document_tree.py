@@ -3,7 +3,6 @@ from typing import Dict, List, Optional
 from strictdoc.backend.sdoc.models.document import SDocDocument
 from strictdoc.backend.sdoc.models.document_grammar import DocumentGrammar
 from strictdoc.core.file_system.file_tree import FileTree
-from strictdoc.core.file_system.source_tree import SourceTree
 
 
 class DocumentTree:
@@ -29,8 +28,6 @@ class DocumentTree:
             map_grammars_by_filenames
         )
 
-        self.source_tree: Optional[SourceTree] = None  # Attached later.
-
     def __repr__(self) -> str:
         return (
             f"DocumentTree("
@@ -53,6 +50,3 @@ class DocumentTree:
         self, filename: str
     ) -> Optional[DocumentGrammar]:
         return self.map_grammars_by_filenames.get(filename)
-
-    def attach_source_tree(self, source_tree: SourceTree) -> None:
-        self.source_tree = source_tree

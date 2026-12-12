@@ -1,7 +1,3 @@
-"""
-@relation(SDOC-SRS-152, scope=file)
-"""
-
 from dataclasses import dataclass
 
 from strictdoc.backend.excel.import_.excel_to_sdoc_converter import (

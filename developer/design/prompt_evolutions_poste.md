@@ -104,8 +104,8 @@ donne aussi une revue (`.claude/evolutions/revues/<id>.md`), corrige chacun
 de ses écarts.
 
 - AGENTS.md et le Developer Guide (SDG) s'appliquent :
-  `docs/strictdoc_11_developer_guide.sdoc`, puis `.md` après la tâche E2-6.
-  Le SDG est en lecture seule, sauf dans la tâche E2-6 (décision E-17).
+  `docs/strictdoc_11_developer_guide.md`. Le SDG n'est modifié que sur demande
+  explicite de l'utilisateur.
 - Lignes de 80 caractères, noms complets, annotations de type,
   `if x is not None` et jamais `if x`, fonctions publiques avant les privées,
   variables de boucle et de lambda terminées par `_`, fichiers ouverts avec
@@ -202,9 +202,8 @@ Tu réalises une fiche de documentation : `.claude/evolutions/fiches/<id>.md`.
 - Ne décris que ce que le code livré fait : vérifie chaque affirmation dans
   le code (Grep, Read par extraits).
 - Applique `developer/skills/humanizer/SKILL.md` à tout texte écrit.
-- Le Developer Guide (SDG : `docs/strictdoc_11_developer_guide.sdoc`, puis
-  `.md` après la tâche E2-6) est en lecture seule, sauf quand ta fiche est
-  E2-6 (décision E-17).
+- Le Developer Guide (SDG : `docs/strictdoc_11_developer_guide.md`) n'est
+  modifié que sur demande explicite de l'utilisateur.
 - Ne modifie que les fichiers listés dans la fiche. Après une modification
   de `docs/strictdoc_01_user_guide.md`, vérifie le test
   `self_testing/commands/passthrough/01_hello_world`.

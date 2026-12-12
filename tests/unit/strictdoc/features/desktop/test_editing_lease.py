@@ -1,7 +1,5 @@
 """
 The lease of a page that has an editor open.
-
-@relation(SDOC-SRS-1246, scope=file)
 """
 
 import threading

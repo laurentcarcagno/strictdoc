@@ -19,8 +19,6 @@ class AssetManager:
     """
     The centralized registry for all asset directories discovered within
     the project tree.
-
-    @relation(SDOC-LLR-212, scope=class)
     """
 
     def __init__(self) -> None:

@@ -3,10 +3,6 @@ What a role may do with the sharing of a project, in the desktop application.
 
 This is the one place that says it. A service of roles will replace it: the
 rest of the application asks these functions and never reads a role itself.
-
-@relation(SDOC-SRS-1242, scope=file)
-@relation(SDOC-SRS-1243, scope=file)
-@relation(SDOC-SRS-1250, scope=file)
 """
 
 from typing import Dict, Optional, Tuple

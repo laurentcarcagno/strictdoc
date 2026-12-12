@@ -15,8 +15,6 @@ DocumentMeta(
     output_document_dir_full_path = "/tmp/doc_project/output/html/doc_project",
     output_document_dir_rel_path = "doc_project"
 )
-
-@relation(SDOC-SRS-48, scope=file)
 """
 
 import os
@@ -96,13 +94,6 @@ class DocumentMeta:
             f"{self.document_filename_base}-TRACE.html"
         )
 
-    def get_html_deep_traceability_path(self) -> str:
-        return (
-            f"{self.output_document_dir_full_path}"
-            f"/"
-            f"{self.document_filename_base}-DEEP-TRACE.html"
-        )
-
     def get_html_pdf_path(self) -> str:
         return (
             f"{self.output_document_dir_full_path}"
@@ -141,16 +132,6 @@ class DocumentMeta:
             f"{file_name_part}"
         )
 
-    def get_html_deep_traceability_link(self) -> str:
-        file_name_part = f"{self.document_filename_base}-DEEP-TRACE.html"
-        if len(self.output_document_dir_rel_path.relative_path_posix) == 0:
-            return file_name_part
-        return (
-            f"{self.output_document_dir_rel_path.relative_path_posix}"
-            "/"
-            f"{file_name_part}"
-        )
-
     def get_html_pdf_link(self) -> str:
         file_name_part = f"{self.document_filename_base}-PDF.html"
         if len(self.output_document_dir_rel_path.relative_path_posix) == 0:
@@ -175,8 +156,6 @@ class DocumentMeta:
             document_link = self.get_html_table_link()
         elif document_type == DocumentType.TRACE:
             document_link = self.get_html_traceability_link()
-        elif document_type == DocumentType.DEEPTRACE:
-            document_link = self.get_html_deep_traceability_link()
         elif document_type == DocumentType.PDF:
             document_link = self.get_html_pdf_link()
         else:

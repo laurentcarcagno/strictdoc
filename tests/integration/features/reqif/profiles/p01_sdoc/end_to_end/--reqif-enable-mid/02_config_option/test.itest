@@ -1,7 +1,3 @@
-#
-# @relation(SDOC-SRS-72, scope=file)
-#
-
 # FIXME: Make config available as --config.
 RUN: cp %S/strictdoc_config.py %T/../
 

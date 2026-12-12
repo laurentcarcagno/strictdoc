@@ -6,8 +6,6 @@
 # Bug report that reproduced this on a LEVEL field:
 # https://github.com/strictdoc-project/strictdoc/pull/2682
 #
-# @relation(SDOC-SRS-152, scope=file)
-#
 
 RUN: %mkdir %T
 RUN: %strictdoc convert %S/input.xls %T/ --input-format=excel

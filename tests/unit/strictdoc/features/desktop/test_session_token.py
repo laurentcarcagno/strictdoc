@@ -1,9 +1,3 @@
-"""
-@relation(SDOC-SRS-1221, scope=file)
-@relation(SDOC-SRS-1222, scope=file)
-@relation(SDOC-SRS-1234, scope=file)
-"""
-
 import urllib.error
 import urllib.request
 from typing import Any, Optional
@@ -450,9 +444,6 @@ def _get_cookie_of(url: str) -> Optional[str]:
 
 
 def test_018_a_server_gives_the_cookie_again_through_a_new_start_path() -> None:
-    """
-    @relation(SDOC-SRS-1234, scope=function)
-    """
     server = LocalServer(
         application_factory=lambda: Starlette(routes=[Route("/", _home)])
     )

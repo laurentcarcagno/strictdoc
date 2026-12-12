@@ -1,7 +1,3 @@
-#
-# @relation(SDOC-LLR-208, scope=file)
-#
-
 RUN: %strictdoc new %T/project | filecheck %s --dump-input=fail
 CHECK: StrictDoc project skeleton created
 CHECK: Next steps:
@@ -11,8 +7,7 @@ CHECK: strictdoc server .
 RUN: %check_exists --dir "%T/project/docs"
 RUN: %check_exists --file "%T/project/docs/high_level_requirements.md"
 RUN: %check_exists --file "%T/project/docs/low_level_requirements.md"
-RUN: %check_exists --dir "%T/project/src"
-RUN: %check_exists --file "%T/project/src/main.c"
+RUN: %check_exists --invert --dir "%T/project/src"
 RUN: %check_exists --file "%T/project/strictdoc_config.py"
 
 RUN: %cat %T/project/docs/high_level_requirements.md | filecheck %s --dump-input=fail --check-prefix CHECK-HLR
@@ -29,14 +24,15 @@ CHECK-LLR: **UID**: LLR-1
 CHECK-LLR: **Type**: `Parent`
 CHECK-LLR: **ID**: `HLR-1`
 
-RUN: %cat %T/project/src/main.c | filecheck %s --dump-input=fail --check-prefix CHECK-SOURCE
-CHECK-SOURCE: {{@}}relation(LLR-1, scope=file)
+RUN: %cat %T/project/strictdoc_config.py | filecheck %s --dump-input=fail --check-prefix CHECK-CONFIG
+CHECK-CONFIG: project_features=[
+CHECK-CONFIG-NOT: REQUIREMENT_TO_SOURCE_TRACEABILITY
+CHECK-CONFIG-NOT: include_source_paths
 
-RUN: %strictdoc --debug export %T/project --output-dir %T/output --no-parallelization | filecheck %s --dump-input=fail --check-prefix CHECK-EXPORT
+RUN: %strictdoc --debug export %T/project --output-dir %T/output --no-parallelization 2>&1 | filecheck %s --dump-input=fail --check-prefix CHECK-EXPORT
+CHECK-EXPORT-NOT: has been removed from StrictDoc
 CHECK-EXPORT: Export to HTML: High-Level Requirements
 CHECK-EXPORT: Export to HTML: Low-Level Requirements
 
-RUN: %check_exists --file "%T/output/html/_source_files/src/main.c.html"
 RUN: %cat %T/output/html/project/docs/low_level_requirements.html | filecheck %s --dump-input=fail --check-prefix CHECK-HTML
 CHECK-HTML: class="requirement__link-parent" href="{{.*}}#HLR-1"
-CHECK-HTML: href="{{.*}}_source_files/src/main.c.html#LLR-1#1#10"

@@ -1,7 +1,3 @@
-"""
-@relation(SDOC-SRS-98, SDOC-SRS-109, scope=file)
-"""
-
 from collections import defaultdict
 from dataclasses import dataclass
 from typing import DefaultDict, Dict, Generator, List, Optional, Set, Tuple
@@ -334,8 +330,6 @@ class SDocDocument(SDocDocumentIF):
     def build_search_index(self) -> None:
         """
         Build a static search index for this document.
-
-        @relation(SDOC-SRS-155, scope=function)
         """
 
         document_index = defaultdict(set)

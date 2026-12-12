@@ -1,0 +1,9 @@
+RUN: %expect_exit 0 %strictdoc export %S --output-dir %T 2>&1 | filecheck %s --dump-input=fail
+CHECK: warning: config: project_features: the feature 'REQUIREMENT_TO_SOURCE_TRACEABILITY' has been removed from StrictDoc and is ignored. Remove it from the project configuration.
+CHECK: Export completed.
+
+RUN: %check_exists --invert --file "%T/html/source_coverage.html"
+RUN: %check_exists --invert --dir "%T/html/_source_files"
+RUN: %cat "%T/html/index.html" | filecheck %s --check-prefix CHECK-INDEX
+CHECK-INDEX: <html
+CHECK-INDEX-NOT: source_coverage.html

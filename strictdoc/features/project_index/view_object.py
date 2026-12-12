@@ -1,7 +1,3 @@
-"""
-@relation(SDOC-SRS-53, scope=file)
-"""
-
 import os
 from dataclasses import dataclass
 from typing import Tuple, Union

@@ -8,9 +8,6 @@ the root group and of its sub-groups.
 A server that does not answer (a network error, a timeout, an HTTP 5xx) raises
 CatalogUnreachableError, so that the caller can use the last known list. A
 refusal of the server (401, 403, 404) raises the plain CatalogError.
-
-@relation(SDOC-SRS-1227, scope=file)
-@relation(SDOC-SRS-1228, scope=file)
 """
 
 from typing import Any, Dict, List, Tuple

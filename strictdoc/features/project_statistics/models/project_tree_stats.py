@@ -6,8 +6,6 @@ NOTE: If a user wants to customize the default project statistics screen by
       create a custom version of this model class with their own set of metric
       fields. This class serves as an example of how project metrics and
       statistics can be structured and stored.
-
-@relation(SDOC-SRS-97, scope=file)
 """
 
 from collections import defaultdict
@@ -28,10 +26,6 @@ class DocumentTreeStats:
     total_documents: int = 0
     total_requirements: int = 0
     total_sections: int = 0
-    total_source_files: int = 0
-    total_source_files_complete_coverage: int = 0
-    total_source_files_partial_coverage: int = 0
-    total_source_files_no_coverage: int = 0
 
     total_tbd: int = 0
     total_tbc: int = 0

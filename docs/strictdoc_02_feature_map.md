@@ -267,49 +267,6 @@ levels and linked requirements.
 
 <img src="_assets/Feature_Screenshot_WebUI_2.png" alt="StrictDoc web interface" width="100%" />
 
-## Traceability between requirements and source code
-
-**Type**: SECTION \
-**MID**: 5ac3e3c690494371bd9de04be5eae0b0
-
-### Definition
-
-**Type**: SECTION \
-**MID**: 538d26fae4644debbc8f244709b8be7b
-
-#### Traceability between requirements and source code
-
-**Type**: FEATURE \
-**MID**: e14eee106ea443e598378e55401914dc \
-**UID**: SDOC-FEAT-4
-
-**Statement**: StrictDoc supports traceability between requirements and source code, enabling
-the creation of links from requirements specified in .sdoc files to relevant
-source code files. This feature ensures that each requirement is adequately
-addressed in the implementation by associating it with corresponding segments of
-the codebase. Traceability links are defined using custom references, allowing
-teams to track which parts of the code fulfill specific requirements. This
-capability is essential for compliance, validation, and maintaining consistency
-between documentation and actual implementation. These connections can be
-visualized in the generated HTML exports, providing a clear and navigable
-overview of the relationship between requirements and the codebase​.
-
-**DOCUMENTATION**:
-
-- [LINK: SECTION-TRACEABILITY-REQS-TO-SOURCE-CODE]
-
-### Screenshots
-
-**Type**: SECTION \
-**MID**: ceec313d9ec040b9bcaaf64967ed6af8
-
-**Type**: TEXT \
-**MID**: 363aae23cbb44f30aff42ef6a430ffdf
-
-<img src="_assets/Feature_Screenshot_TraceabilityToSource_1.png" alt="Traceability to source 1" width="100%" />
-
-<img src="_assets/Feature_Screenshot_TraceabilityToSource_2.png" alt="Traceability to source 2" width="100%" />
-
 ## Document grammar
 
 **Type**: SECTION \
@@ -623,7 +580,7 @@ report, when the `DOCX` feature is activated.
 The "strictdoc_config.py" file is a project-level configuration file used in
 StrictDoc to manage various project settings. This configuration file allows
 customization for features such as selected functionalities, document paths,
-source file paths, etc.
+etc.
 
 Key options configurable via "strictdoc_config.py" include:
 
@@ -631,7 +588,7 @@ Key options configurable via "strictdoc_config.py" include:
 - Feature selection: Selects additional features to activate or deactivate, such
   as traceability features or experimental tools.
 - Paths customization: cache dir, asset dir, document include/exclude paths,
-  source file include/exclude paths, etc.
+  etc.
 
 This configuration ensures that StrictDoc works according to the specific needs
 of a given project, making it more flexible and adaptable​.

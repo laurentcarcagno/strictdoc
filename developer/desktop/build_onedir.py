@@ -7,10 +7,6 @@ and its chromedriver, a frozen html2pdf4doc program, and on Windows MinGit.
 The Linux script (build_deb.py) and the Windows script
 (windows/build_installer.ps1) both call this script, in a virtual environment
 where StrictDoc, its "desktop" dependencies and PyInstaller are installed.
-
-@relation(SDOC-SRS-1256, scope=file)
-@relation(SDOC-SRS-1257, scope=file)
-@relation(SDOC-SRS-1258, scope=file)
 """
 
 import argparse

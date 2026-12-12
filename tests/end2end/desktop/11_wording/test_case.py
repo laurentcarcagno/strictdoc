@@ -4,9 +4,6 @@ English and in French: the home, the project, a document, the table, the page
 of an item, its history, the versions, the menus of the tree, the window of the
 merge, the update and the publication of a version. None shows a word of the
 tool, and none links to the pages of Git.
-
-@relation(SDOC-SRS-1248, scope=file)
-@relation(SDOC-SRS-1249, scope=file)
 """
 
 import os
