@@ -15,7 +15,27 @@
 (() => {
   const KEY = 'sdoc-page-view';
   const MODES = ['normal', 'one', 'two'];
-  const SHEET = { width: 210, height: 297, margin: 15, gap: 8 }; // mm
+  // The measures of the PDF page, copied from html2pdf4doc 0.0.35: the default
+  // options, which features/html2pdf/templates/features/html2pdf/index.jinja
+  // does not change (paperWidth 210mm, paperHeight 297mm, printLeftMargin and
+  // printRightMargin 21mm, printTopMargin and printBottomMargin 12mm). `gap` is
+  // only the space between two sheets on the screen.
+  const SHEET = {
+    width: 210,
+    height: 297,
+    top: 12,
+    bottom: 12,
+    left: 21,
+    right: 21,
+    gap: 8
+  }; // mm
+  // The header and the footer bands of the PDF page, in px: the height of
+  // html2pdf4doc/template/header.jinja and footer.jinja plus their margins
+  // (headerMargin and footerMargin 16px).
+  const BANDS = {
+    header: 48,
+    footer: 38
+  };
   const root = document.documentElement;
 
   let mode = 'normal';
@@ -46,12 +66,29 @@
   const KEEP_WITH_NEXT = 'h1,h2,h3,h4,h5,h6,sdoc-node-title,sdoc-node-field-label';
   const MAX_DEPTH = 14;
 
+  // A frame has no box of its own: its children are parts of its parent. This
+  // is `display: contents`, and an inline element that holds only blocks (the
+  // `sdoc-autogen` around the paragraphs of a Markdown text).
+  function isFrame(element, style) {
+    if (style.display === 'contents') return true;
+    if (style.display !== 'inline') return false;
+    for (const node of element.childNodes) {
+      if (node.nodeType === Node.TEXT_NODE && node.textContent.trim() !== '') return false;
+    }
+    return element.children.length > 0 && [...element.children].every((child) => {
+      const display = getComputedStyle(child).display;
+      return display === 'none' || !display.startsWith('inline');
+    });
+  }
+
   // The children of an element that can go on different sheets: they are
   // blocks, stacked one under the other. Anything else (text with inline
   // elements, fields side by side) is one part.
   function partsOf(element, style) {
-    if (['svg', 'img', 'pre', 'textarea', 'sdoc-markdown-editor'].includes(element.localName)) return null;
-    if (style.display.startsWith('inline') && style.display !== 'inline-flex') return null;
+    if (['svg', 'img', 'pre', 'textarea', 'sdoc-markdown-editor'].includes(element.localName))
+      return null;
+    if (style.display.startsWith('inline') && style.display !== 'inline-flex' && !isFrame(element,
+        style)) return null;
     for (const node of element.childNodes) {
       if (node.nodeType === Node.TEXT_NODE && node.textContent.trim() !== '') return null;
     }
@@ -61,7 +98,7 @@
       const childStyle = getComputedStyle(child);
       if (childStyle.position === 'absolute' || childStyle.position === 'fixed') continue;
       if (childStyle.display === 'none' || child.localName === 'sdoc-field-service') continue;
-      if (childStyle.display === 'contents') {
+      if (isFrame(child, childStyle)) {
         // A frame: its children are parts of the parent.
         const inner = partsOf(child, childStyle);
         if (!inner) return null;
@@ -73,7 +110,8 @@
         }
         continue;
       }
-      if (childStyle.display.startsWith('inline') && childStyle.display !== 'inline-flex') return null;
+      if (childStyle.display.startsWith('inline') && childStyle.display !== 'inline-flex')
+      return null;
       const rect = child.getBoundingClientRect();
       if (rect.height === 0) continue;
       if (rect.top < end - 1) return null;
@@ -83,7 +121,51 @@
     return parts.length > 0 ? parts : null;
   }
 
+  // The table of contents of the PDF (features/html2pdf/templates/features/
+  // html2pdf/toc.jinja), drawn from the entries of the sidebar. It is only
+  // drawn: it takes no click and has no page numbers.
+  function tableOfContents() {
+    const items = [...document.querySelectorAll('[data-testid="toc-list"] li[data-nodeid]')];
+    if (items.length === 0) return null;
+    const toc = document.createElement('div');
+    toc.className = 'pdf-toc sdoc-page-toc';
+    toc.setAttribute('aria-hidden', 'true');
+    const cell = (text, dotted) => {
+      const element = document.createElement('span');
+      element.className = 'pdf-toc-cell';
+      if (dotted) {
+        element.setAttribute('dotted', '');
+        const inner = document.createElement('span');
+        inner.textContent = text;
+        element.append(inner);
+      } else {
+        element.textContent = text;
+      }
+      return element;
+    };
+    const row = (cells) => {
+      const element = document.createElement('div');
+      element.className = 'pdf-toc-row';
+      element.append(...cells);
+      toc.append(element);
+    };
+    const heading = cell(document.querySelector('[data-toc-title]')?.dataset.tocTitle ?? '');
+    heading.style.cssText = 'text-align:center;font-weight:bold';
+    row([cell(''), heading, cell('')]);
+    for (const item of items) {
+      const link = item.querySelector(':scope > a');
+      if (!link) continue;
+      const number = link.querySelector('.toc-section-number');
+      const title = link.cloneNode(true);
+      title.querySelector('.toc-section-number')?.remove();
+      row([cell(number ? number.textContent.trim() : '\u00a0'), cell(title.textContent.trim(),
+        true), cell('')]);
+    }
+    return toc;
+  }
+
   function clearMoves(content) {
+    content.querySelectorAll('.sdoc-page-toc').forEach((toc) => toc.remove());
     content.querySelectorAll('.sdoc-page-clone').forEach((clone) => clone.remove());
     content.querySelectorAll('[data-page-moved]').forEach((block) => {
       block.style.transform = '';
@@ -94,6 +176,7 @@
 
   // Paragraph-like: inline content only, lines of one height, no frame of its own.
   const NOT_TEXT = 'img,svg,pre,table,textarea,input,iframe,video,canvas,sdoc-markdown-editor';
+
   function linesOf(element, style, height) {
     const lineHeight = parseFloat(style.lineHeight);
     if (!(lineHeight > 0) || style.display !== 'block') return 0;
@@ -111,7 +194,8 @@
     clone.querySelectorAll('[id]').forEach((inner) => inner.removeAttribute('id'));
     clone.classList.add('sdoc-page-clone');
     clone.setAttribute('aria-hidden', 'true');
-    clone.style.cssText += ';position:absolute;pointer-events:none;width:' + element.getBoundingClientRect().width + 'px';
+    clone.style.cssText += ';position:absolute;pointer-events:none;width:' + element
+      .getBoundingClientRect().width + 'px';
     element.after(clone);
     return clone;
   }
@@ -138,26 +222,44 @@
     const mm = pixelsPerMm();
     const width = SHEET.width * mm;
     const height = SHEET.height * mm;
-    const margin = SHEET.margin * mm;
+    const topMargin = SHEET.top * mm;
+    const frame = (SHEET.top + SHEET.bottom) * mm + BANDS.header + BANDS.footer;
     const gap = SHEET.gap * mm;
     const columns = mode === 'two' ? 2 : 1;
-    const usable = height - 2 * margin;
+    const usable = height - frame;
 
     // The flow is one column of the width of the text of a sheet.
     clearMoves(content);
     content.style.cssText = '';
     content.style.width = `${width}px`;
-    content.style.paddingInline = `${margin}px`;
+    content.style.paddingLeft = `${SHEET.left * mm}px`;
+    content.style.paddingRight = `${SHEET.right * mm}px`;
     content.style.boxSizing = 'border-box';
     content.style.transform = 'none';
+
+    // The first sheet is the title page, the table of contents follows.
+    const titleBlock = [...content.children].find((child) => child.querySelector(
+      'h1[data-testid="document-title"]'));
+    const toc = titleBlock ? tableOfContents() : null;
+    if (toc) titleBlock.after(toc);
 
     const origin = content.getBoundingClientRect().top;
     const pages = [];
     const moved = [];
     let page = null;
+    let pendingBreak = false;
+    // The node types of `html2pdf_forced_page_break_nodes`: the PDF template
+    // puts a break class on them, the screen only exposes the list.
+    const forcedBreakTypes = (document.querySelector('[data-forced-break-node-types]')?.dataset
+      .forcedBreakNodeTypes ?? '').split(' ').filter((type) => type !== '');
 
     const startPage = (start) => {
-      page = { start, bottom: start, units: [], index: pages.length };
+      page = {
+        start,
+        bottom: start,
+        units: [],
+        index: pages.length
+      };
       pages.push(page);
     };
     const add = (unit) => {
@@ -170,7 +272,8 @@
     // A new sheet; a title or a label at the bottom of the old one comes along.
     const breakPage = (start) => {
       const carried = [];
-      while (page.units.length > 1 && page.units[page.units.length - 1].element.matches(KEEP_WITH_NEXT)) {
+      while (page.units.length > 1 && page.units[page.units.length - 1].element.matches(
+          KEEP_WITH_NEXT)) {
         carried.unshift(page.units.pop());
       }
       page.bottom = Math.max(page.start, ...page.units.map((unit) => unit.bottom));
@@ -192,13 +295,33 @@
       const top = rect.top - origin;
       const bottom = rect.bottom - origin;
       if (!page) startPage(top);
+      // A top-level section, the first node after the title page and the one
+      // after the table of contents start a sheet, as in the PDF.
+      if (depth === 0) {
+        const breaks = pendingBreak || element.matches('.sdoc-html2pdf4doc-break-before') ||
+          forcedBreakTypes.some((type) => element.getAttribute('node-type') === type) ||
+          element.querySelector('h2') !== null;
+        pendingBreak = false;
+        if (breaks && page.units.length > 0) breakPage(top);
+      }
       if (bottom - page.start <= usable) {
-        add({ element, top, bottom, parent });
+        add({
+          element,
+          top,
+          bottom,
+          parent
+        });
         return;
       }
       const parts = depth < MAX_DEPTH ? partsOf(element, style) : null;
       if (parts) {
-        const unit = { element, top, bottom, parent, first: null };
+        const unit = {
+          element,
+          top,
+          bottom,
+          parent,
+          first: null
+        };
         moved.push(unit);
         parts.forEach((part) => place(part, unit, depth + 1));
         return;
@@ -206,7 +329,12 @@
       const count = linesOf(element, style, bottom - top);
       if (count >= 4 && lines(element, style, top, count, parent)) return;
       if (page.units.length > 0) breakPage(top);
-      add({ element, top, bottom, parent });
+      add({
+        element,
+        top,
+        bottom,
+        parent
+      });
     };
 
     // A paragraph of `count` lines over as many sheets as it takes.
@@ -228,7 +356,13 @@
         }
         const piece = from === 0 ? element : copyOf(element);
         const natural = piece.getBoundingClientRect().top - origin + from * lineHeight;
-        const unit = { element: piece, top: start, bottom: top + to * lineHeight, natural, parent };
+        const unit = {
+          element: piece,
+          top: start,
+          bottom: top + to * lineHeight,
+          natural,
+          parent
+        };
         unit.clip = [from * lineHeight, (count - to) * lineHeight];
         add(unit);
         from = to;
@@ -236,7 +370,10 @@
       }
       return true;
     };
-    for (const child of [...content.children]) place(child, null, 0);
+    for (const child of [...content.children]) {
+      place(child, null, 0);
+      if (child === titleBlock || child === toc) pendingBreak = true;
+    }
     if (pages.length === 0) startPage(0);
     pages.forEach((each) => {
       moved.push(...each.units);
@@ -245,7 +382,7 @@
 
     // A sheet is at least A4, and taller for a node that does not fit.
     for (const each of pages) {
-      each.height = Math.max(height, each.bottom - each.start + 2 * margin);
+      each.height = Math.max(height, each.bottom - each.start + frame);
     }
     const rows = Math.ceil(pages.length / columns);
     const rowTops = [];
@@ -286,16 +423,21 @@
       const row = Math.floor(leaf.page.index / columns);
       return {
         dx: column * (width + gap),
-        dy: rowTops[row] + margin + (leaf.top - leaf.page.start) - leaf.natural,
+        dy: rowTops[row] + topMargin + BANDS.header + (leaf.top - leaf.page.start) - leaf
+          .natural,
       };
     };
     for (const unit of moved) {
       if (unit.first === null) continue;
       const own = where(unit);
-      const base = unit.parent ? where(unit.parent) : { dx: 0, dy: 0 };
+      const base = unit.parent ? where(unit.parent) : {
+        dx: 0,
+        dy: 0
+      };
       unit.element.style.transform = `translate(${own.dx - base.dx}px, ${own.dy - base.dy}px)`;
       unit.element.dataset.pageMoved = '';
-      if (unit.clip) unit.element.style.clipPath = `inset(${unit.clip[0]}px 0 ${unit.clip[1]}px 0)`;
+      if (unit.clip) unit.element.style.clipPath =
+        `inset(${unit.clip[0]}px 0 ${unit.clip[1]}px 0)`;
     }
     content.prepend(sheets);
     content.style.height = `${totalHeight}px`;
@@ -303,7 +445,8 @@
     // The window may be narrower than the sheets: scale the whole down.
     const main = content.closest('.main');
     const style = getComputedStyle(main);
-    const available = main.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const available = main.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style
+      .paddingRight);
     const scale = Math.min(1, available / totalWidth);
     const offset = Math.max(0, (available - totalWidth * scale) / 2);
     content.style.transform = `scale(${scale})`;
@@ -359,13 +502,18 @@
     if (!main) return;
     // Nodes arrive, change or go (edits, lazy chunks): lay out again.
     new MutationObserver((mutations) => {
-      const outside = mutations.some((mutation) =>
-        [...mutation.addedNodes, ...mutation.removedNodes].some(
-          (node) => !(node.classList && (node.classList.contains('sdoc-page-sheets') || node.classList.contains('sdoc-page-clone'))),
-        ),
-      );
+      const outside = mutations.some((mutation) => [...mutation.addedNodes, ...mutation
+        .removedNodes
+      ].some(
+        (node) => !(node.classList && (node.classList.contains('sdoc-page-sheets') || node
+          .classList.contains('sdoc-page-clone') || node.classList.contains(
+            'sdoc-page-toc'))),
+      ), );
       if (outside) schedule();
-    }).observe(main, { childList: true, subtree: true });
+    }).observe(main, {
+      childList: true,
+      subtree: true
+    });
     window.addEventListener('resize', schedule);
     window.addEventListener('load', schedule);
     schedule();

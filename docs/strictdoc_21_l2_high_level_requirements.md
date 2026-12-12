@@ -1788,6 +1788,23 @@ parent relation UID.
 **Statement**: StrictDoc shall provide a "copy text to buffer" button for all requirement's
 text fields.
 
+#### Page view with the pages of the PDF
+
+**MID**: 4f946ef7f1194dc08bce102104677eed \
+**UID**: SDOC-SRS-1260 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SRS-51`
+
+**Statement**: StrictDoc shall lay out the page view of the document screen with the
+page measures of the PDF export: paper size, margins, header and footer bands,
+text width, font sizes and line heights, title page, table of contents and a page
+break before each top-level section.
+
+**Rationale**: An author sees while editing how many pages the exported PDF has and
+where its pages break.
+
 ### Screen: Table (TBL)
 
 **Type**: SECTION \

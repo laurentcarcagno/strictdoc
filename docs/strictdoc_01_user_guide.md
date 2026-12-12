@@ -3644,12 +3644,16 @@ no rename or delete for folders yet: do it on disk.
 
 **Page view.** The document view is a wide column (up to 1280 px). The *Normal*,
 *1 page* and *2 pages* buttons next to the view menu show the document on A4
-sheets, one or two side by side, to see how long a page is while editing. A node
+sheets, one or two side by side, to see how long a page is while editing. The
+sheets have the measures of the PDF export: its margins, its header and footer
+bands, and the width and size of its text. The first sheet is the title page,
+the table of contents follows, and a top-level section starts a sheet. A node
 that does not fit at the bottom of a sheet starts the next one, a section title
 stays with the node that follows it, and a node taller than a page makes its
 sheet taller. The sheets are scaled down when the window is too narrow for them.
-It is a view of the screen, not the layout of the PDF export, and the choice is
-kept in the browser.
+The number of sheets is the number of pages of the PDF, except for blocks taller
+than a page and for images, which can still differ. The choice is kept in the
+browser.
 
 **Versioning a document.** The right-click menu of a document has *Version
 document* (administrators, with the `GIT` feature). A form shows the repository

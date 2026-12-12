@@ -59,12 +59,14 @@ html.sdoc-page-view [data-viewtype="document"] .content {
 
 /*
  * The sheet is the page: the nodes are not cards. They have no background, no
- * frame and no inner margin of their own, so that the text runs from one
- * margin of the sheet to the other and a node cut between two sheets does
- * not leave half a frame.
+ * frame and no side margin, so that the text runs from one margin of the
+ * sheet to the other and a node cut between two sheets does not leave half a
+ * frame. They keep the 24 px above them that the PDF puts there.
  */
 html.sdoc-page-view [data-viewtype="document"] .content sdoc-node {
+  padding-block: 24px 0;
   padding-inline: 0;
+  margin: 0;
   background: transparent;
   box-shadow: none;
   outline: none;
@@ -95,6 +97,94 @@ html.sdoc-page-view [data-viewtype="document"] .content sdoc-node-content {
   font-size: 11px;
   color: var(--hem-mute-ink, #73777d);
   text-align: center;
+}
+
+/*
+ * The measures of the text are those of the PDF, so that a sheet holds the
+ * lines of a page of the PDF. They are copied from the rules of
+ * features/html2pdf/assets/html2pdf_original_look.css (sizes, line heights,
+ * fonts, weight of the headings, field labels and UIDs, frames at 0), without
+ * the palette: the colors do not change the number of pages.
+ */
+html.sdoc-page-view [data-viewtype="document"] .content {
+  --base-font-family: 'IBM Plex Sans', system-ui, sans-serif;
+  --code-font-family: 'IBM Plex Mono', consolas, monaco, monospace;
+  --base-font-size: 16px;
+  --document-font-size: 16px;
+  --base-line-height: 1.6;
+  --font-size: var(--base-font-size);
+  --font-size-l: 1.25rem;
+  --font-size-sm: 0.8125rem;
+  --font-size-xsm: 0.75rem;
+  --font-size-xxsm: 11px;
+  --code-font-size: .85em;
+  --hem-font-heading: var(--base-font-family);
+  --hem-font-body: var(--base-font-family);
+  --hem-font-mono: var(--code-font-family);
+
+  font-family: var(--base-font-family);
+  font-size: var(--base-font-size);
+  line-height: var(--base-line-height);
+}
+
+html.sdoc-page-view [data-viewtype="document"] .content sdoc-node-content {
+  font-size: inherit;
+  line-height: inherit;
+}
+
+html.sdoc-page-view [data-viewtype="document"] .content sdoc-node-title {
+  font-size: 1.125em;
+}
+
+html.sdoc-page-view [data-viewtype="document"] .content h1[data-testid="document-title"],
+html.sdoc-page-view [data-viewtype="document"] .content sdoc-node-title > :is(h1, h2, h3, h4, h5, h6),
+html.sdoc-page-view [data-viewtype="document"] .content sdoc-section-title :is(h1, h2, h3, h4, h5, h6) {
+  font-family: inherit;
+  font-size: revert;
+  font-weight: 700;
+  letter-spacing: normal;
+  line-height: revert;
+}
+
+html.sdoc-page-view [data-viewtype="document"] .content sdoc-node-field-label {
+  font-family: var(--code-font-family);
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  letter-spacing: normal;
+  text-transform: none;
+  line-height: 1;
+}
+
+html.sdoc-page-view [data-viewtype="document"] .content sdoc-node-uid {
+  font-family: var(--code-font-family);
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+  letter-spacing: normal;
+  text-transform: uppercase;
+}
+
+html.sdoc-page-view [data-viewtype="document"] .content sdoc-meta-label {
+  font-family: var(--code-font-family);
+  font-size: inherit;
+  letter-spacing: normal;
+}
+
+html.sdoc-page-view [data-viewtype="document"] .content .requirement__type-tag {
+  font-size: inherit;
+  font-weight: inherit;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+html.sdoc-page-view [data-viewtype="document"] .content sdoc-node-content,
+html.sdoc-page-view [data-viewtype="document"] .content sdoc-meta {
+  border: 0;
+  outline: 0;
+}
+
+/* The table of contents of the PDF, only drawn. */
+html.sdoc-page-view .sdoc-page-toc {
+  pointer-events: none;
 }
 
 /* The label of the node type is at the right margin of the text. */

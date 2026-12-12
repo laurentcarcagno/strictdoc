@@ -1,0 +1,37 @@
+[DOCUMENT]
+TITLE: Reference forced breaks
+OPTIONS:
+  MARKUP: Markdown
+
+[GRAMMAR]
+ELEMENTS:
+- TAG: TEXT
+  FIELDS:
+  - TITLE: STATEMENT
+    TYPE: String
+    REQUIRED: True
+- TAG: CHAPTER
+  FIELDS:
+  - TITLE: STATEMENT
+    TYPE: String
+    REQUIRED: True
+
+[TEXT]
+STATEMENT: >>>
+The introduction of the document is one short paragraph. It stays on its own page, because the chapters after it start a page each.
+<<<
+
+[CHAPTER]
+STATEMENT: >>>
+The first chapter is one short paragraph.
+<<<
+
+[CHAPTER]
+STATEMENT: >>>
+The second chapter is one short paragraph.
+<<<
+
+[CHAPTER]
+STATEMENT: >>>
+The third chapter is one short paragraph.
+<<<
