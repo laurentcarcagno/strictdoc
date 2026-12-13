@@ -3,17 +3,26 @@
 import json
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
-from typing import Any, Dict, List
-from urllib.parse import parse_qs, urlparse
+from typing import Any, Dict, List, Optional
+from urllib.parse import parse_qs, unquote, urlparse
 
 SECRET = "s3cret"
 
 
 class FakeKeycloak:
-    def __init__(self, users: List[Dict[str, Any]]) -> None:
+    def __init__(
+        self,
+        users: List[Dict[str, Any]],
+        groups: Optional[Dict[str, List[Dict[str, Any]]]] = None,
+    ) -> None:
+        # The accounts of the realm; `groups` goes from the path of a group
+        # (without the leading "/") to the accounts that are in it.
         self.users = users
+        self.groups = groups if groups is not None else {}
         self.tokens_issued = 0
         self.user_requests = 0
+        self.group_requests = 0
+        self.member_requests = 0
         self.down = False
         outer = self
 
@@ -50,17 +59,40 @@ class FakeKeycloak:
                     self._send(503, {})
                     return
                 url = urlparse(self.path)
-                if (
-                    url.path != "/admin/realms/infra/users"
-                    or self.headers.get("Authorization") != "Bearer tok"
-                ):
+                if self.headers.get("Authorization") != "Bearer tok":
                     self._send(401, {})
                     return
-                outer.user_requests += 1
+                realm = "/admin/realms/infra"
                 query = parse_qs(url.query)
-                first = int(query["first"][0])
-                size = int(query["max"][0])
-                self._send(200, outer.users[first : first + size])
+                if url.path == f"{realm}/users":
+                    outer.user_requests += 1
+                    first = int(query["first"][0])
+                    size = int(query["max"][0])
+                    self._send(200, outer.users[first : first + size])
+                    return
+                by_path = f"{realm}/group-by-path/"
+                if url.path.startswith(by_path):
+                    outer.group_requests += 1
+                    path = unquote(url.path[len(by_path) :]).strip("/")
+                    if path not in outer.groups:
+                        self._send(404, {"error": "Group path not found"})
+                        return
+                    self._send(200, {"id": f"id:{path}", "path": f"/{path}"})
+                    return
+                if url.path.startswith(f"{realm}/groups/") and (
+                    url.path.endswith("/members")
+                ):
+                    outer.member_requests += 1
+                    identifier = unquote(url.path.split("/")[-2])
+                    members = outer.groups.get(identifier[len("id:") :])
+                    if members is None:
+                        self._send(404, {})
+                        return
+                    first = int(query["first"][0])
+                    size = int(query["max"][0])
+                    self._send(200, members[first : first + size])
+                    return
+                self._send(404, {})
 
         self._server = HTTPServer(("127.0.0.1", 0), Handler)
         self._thread = threading.Thread(

@@ -9,12 +9,13 @@ A Python file, like strictdoc_config.py, defines ``create_projects()``:
                 slug="revalto",
                 title="Revalto flight software",
                 path="/data/revalto",
-                roles={"administrator": ["revalto-admins"],
-                       "author": ["revalto-authors"],
-                       "reviewer": ["revalto-reviewers"],
-                       "reader": ["revalto-readers"]},
             ),
         ]
+
+The roles of a project come from the Keycloak groups
+/strictdoc/<project path>/{readers,reviewers,authors,publishers,admins}
+(role_service.py). The project path is ``project_path``, or the slug. The
+option ``roles`` of an older registry still loads, but it gives no role.
 
 Each project is served at <slug>.<root host>; the root host shows the portal.
 """
@@ -23,8 +24,9 @@ import importlib.util
 import json
 import os
 import re
+import sys
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional
+from typing import Dict, Iterable, List, Optional
 
 from strictdoc.commands.server_config import ServerCommandConfig
 from strictdoc.core.project_config import (
@@ -33,7 +35,12 @@ from strictdoc.core.project_config import (
     ProjectFeature,
 )
 from strictdoc.features.git_config.config import GitConfig
-from strictdoc.features.roles.roles import validate_roles
+from strictdoc.features.roles.role_service import (
+    GROUP_ROLES,
+    GROUP_ROOT,
+    PLATFORM_PATH,
+    get_project_groups,
+)
 from strictdoc.helpers.exception import StrictDocException
 
 SLUG_PATTERN = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$")
@@ -47,10 +54,20 @@ class ProjectSpec:
     path: str
     # A strictdoc_config.py or strictdoc.toml; default: the one in the folder.
     config: Optional[str] = None
-    # The groups of each role, as the option `roles` of a project.
+    # Ignored: the groups of a project come from its path. The field stays so
+    # that an older registry loads.
     roles: Dict[str, List[str]] = field(default_factory=dict)
     # Read-only for everybody.
     archived: bool = False
+    # The path of the project under the root of the groups
+    # (/strictdoc/<project path>/...). Default: the slug.
+    project_path: Optional[str] = None
+
+    def group_path(self) -> str:
+        """The path of the project in the names of its groups."""
+        if self.project_path is not None:
+            return self.project_path
+        return self.slug
 
 
 def load_registry(
@@ -77,6 +94,16 @@ def load_registry(
         if isinstance(spec_, ProjectSpec) and not os.path.isabs(spec_.path):
             spec_.path = os.path.join(base, spec_.path)
     validate_specs(specs, data_root)
+    for spec_ in specs:
+        if len(spec_.roles) > 0:
+            groups = ",".join(GROUP_ROLES)
+            print(  # noqa: T201
+                f"Project '{spec_.slug}': the option roles is ignored; the "
+                f"roles come from the groups "
+                f"{GROUP_ROOT}/{_clean_group_path(spec_)}/{{{groups}}}.",
+                file=sys.stderr,
+                flush=True,
+            )
     return specs
 
 
@@ -87,6 +114,7 @@ def validate_specs(
         raise StrictDocException("The registry lists no project.")
     seen: Dict[str, ProjectSpec] = {}
     paths: Dict[str, str] = {}
+    group_paths: Dict[str, str] = {}
     root = os.path.realpath(data_root) if data_root else None
     for spec_ in specs:
         if not isinstance(spec_, ProjectSpec):
@@ -124,12 +152,29 @@ def validate_specs(
                 f"Project '{spec_.slug}': the configuration file does not "
                 f"exist: {spec_.config}."
             )
-        try:
-            validate_roles(spec_.roles)
-        except ValueError as exception_:
+        _validate_project_path(spec_)
+        group_key = _clean_group_path(spec_).casefold()
+        if group_key in group_paths:
             raise StrictDocException(
-                f"Project '{spec_.slug}': roles: {exception_}"
-            ) from exception_
+                f"Projects '{group_paths[group_key]}' and '{spec_.slug}' have "
+                f"the same group path '{_clean_group_path(spec_)}': they "
+                "would share their groups and their roles."
+            )
+        group_paths[group_key] = spec_.slug
+
+
+def find_group_path_owner(
+    specs: Iterable[ProjectSpec], group_path: str
+) -> Optional[ProjectSpec]:
+    """
+    The first project whose group path is the given one, compared as
+    validate_specs does: cleaned, and without the case.
+    """
+    key = _clean_path(group_path).casefold()
+    for spec_ in specs:
+        if _clean_group_path(spec_).casefold() == key:
+            return spec_
+    return None
 
 
 def build_project_config(
@@ -137,7 +182,6 @@ def build_project_config(
     *,
     output_root: str,
     audit_root: Optional[str],
-    proxy: bool,
 ) -> ProjectConfig:
     """
     The configuration of one project. Its output (caches, generated files) and
@@ -145,17 +189,18 @@ def build_project_config(
     environment variables of a single-project deployment (STRICTDOC_ROLES,
     STRICTDOC_AUDIT_DIR) do not apply to a project of a registry, except that
     the audit variable names the folder that holds one folder per project.
+
+    The roles of the project are the groups of its path. The configuration
+    holds them as its ``roles`` table, which says the real groups and satisfies
+    the check of the proxy mode; the server decides the role with the
+    function ``group_role`` (set by the manager), not with this table.
     """
-    roles = validate_roles(spec.roles)
-    if spec.archived and len(roles) > 0:
-        every_group = sorted({g for groups in roles.values() for g in groups})
-        roles = {"reader": every_group}
-    if proxy and len(roles) == 0:
-        raise StrictDocException(
-            f"Project '{spec.slug}': behind a login proxy it needs roles."
-        )
-    # The configuration reads its roles from this variable first; the roles of
-    # the spec are the ones of the project, whatever the deployment set.
+    roles = {
+        role_: [group_]
+        for role_, group_ in get_project_groups(spec.group_path()).items()
+    }
+    # The configuration reads its roles from this variable first; the groups
+    # of the project are the roles, whatever the deployment set.
     saved_roles = os.environ.get("STRICTDOC_ROLES")
     os.environ["STRICTDOC_ROLES"] = json.dumps(roles)
     try:
@@ -189,3 +234,29 @@ def build_project_config(
     os.makedirs(audit_dir, exist_ok=True)
     config.audit_dir = audit_dir
     return config
+
+
+def _clean_group_path(spec: ProjectSpec) -> str:
+    """The path of the groups of a project, as role_service reads it."""
+    return _clean_path(spec.group_path())
+
+
+def _clean_path(path: str) -> str:
+    return path.strip().strip("/")
+
+
+def _validate_project_path(spec: ProjectSpec) -> None:
+    if spec.project_path is None:
+        return
+    path = spec.project_path.strip().strip("/")
+    parts = path.split("/")
+    if len(path) == 0 or ".." in parts:
+        raise StrictDocException(
+            f"Project '{spec.slug}': the project path '{spec.project_path}' "
+            "is empty or contains '..'."
+        )
+    if parts[0].casefold() == PLATFORM_PATH:
+        raise StrictDocException(
+            f"Project '{spec.slug}': the project path '{spec.project_path}' "
+            f"cannot start with '{PLATFORM_PATH}'."
+        )

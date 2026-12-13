@@ -84,6 +84,11 @@ from strictdoc.features.git_config.committer import GitCommitter
 from strictdoc.features.git_config.config import GitConfig
 from strictdoc.features.git_config.git_service import Author
 from strictdoc.features.git_config.setup import find_project_root
+from strictdoc.features.roles.comment_guard import (
+    create_comment_guard,
+    create_document_reader,
+    create_document_rewriter,
+)
 from strictdoc.features.roles.enforcement import RoleMiddleware
 from strictdoc.features.roles.middleware import PrincipalMiddleware
 from strictdoc.features.roles.principal import PrincipalProvider
@@ -453,6 +458,9 @@ def give_git_access(
 
     The variable for the token in the GitConfig of the project is set aside
     here too, for a configuration that enable_git did not see.
+
+    When the project knows the user, the commits go through the guard of the
+    comments: a reader or a reviewer commits nothing but his own comments.
     """
     context = application.state.project_context
     if project_config.git is not None:
@@ -466,7 +474,19 @@ def give_git_access(
         return
     previous = context.git_committer
     context.git_committer = GitCommitter(
-        DesktopGitService(root, git_access),
+        DesktopGitService(
+            root,
+            git_access,
+            commit_guard=(
+                create_comment_guard(
+                    project_config.principal_provider,
+                    create_document_reader(project_config, root),
+                    create_document_rewriter(project_config, root),
+                )
+                if project_config.principal_provider is not None
+                else None
+            ),
+        ),
         create_missing_author_provider(),
         use_lfs=previous.use_lfs if previous is not None else False,
         asset_warning_bytes=(
@@ -509,6 +529,19 @@ def give_sending(
             message=runtime.sync_notice_text,
         )
 
+    def get_refusal_text() -> str:
+        # The reason belongs to the last error only when it is that error: a
+        # later error (no author, say) clears it.
+        current = context.git_committer
+        if current is None or not isinstance(
+            current.service, DesktopGitService
+        ):
+            return ""
+        service = current.service
+        if current.last_error != service.last_refusal:
+            service.last_refusal = ""
+        return service.last_refusal
+
     def get_status() -> ProjectStatus:
         current = context.git_committer
         return get_project_status(
@@ -521,6 +554,7 @@ def give_sending(
             ),
             merge_key=get_merge_key_of_project(),
             notice=get_notice(),
+            not_saved_text=get_refusal_text(),
         )
 
     if committer is not None and send_queue is not None and root is not None:

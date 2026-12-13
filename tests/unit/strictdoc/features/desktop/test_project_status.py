@@ -33,6 +33,7 @@ from strictdoc.features.desktop.project_status import (
     SendState,
     get_project_status,
     get_state_text,
+    get_status_answer,
 )
 from strictdoc.features.desktop.send_queue import SendQueue
 from strictdoc.features.git_config.git_service import Author
@@ -403,4 +404,21 @@ def test_014_files_that_cannot_be_read_come_after_a_change_not_saved() -> None:
     assert failed.state is SendState.NOT_SAVED
     assert get_project_status("", None, is_index_outdated=False) == (
         ProjectStatus(SendState.IDLE)
+    )
+
+
+def test_015_a_change_refused_by_the_role_says_why() -> None:
+    waiting = ProjectStatus(SendState.WAITING_NETWORK, 2)
+
+    refused = get_project_status("x", waiting, not_saved_text="why")
+    without_reason = get_project_status("x", waiting, not_saved_text="")
+
+    assert refused.state is SendState.NOT_SAVED
+    assert refused.message == "why"
+    assert refused.count == 2
+    assert without_reason.state is SendState.NOT_SAVED
+    assert without_reason.message == ""
+    assert get_status_answer(refused)["message"] == "why"
+    assert get_status_answer(without_reason)["message"] == (
+        "Your last change was not saved."
     )

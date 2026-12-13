@@ -3580,12 +3580,13 @@ Make the server reachable only through the proxy (a private network), and have
 the front web server remove the identity headers that clients send.
 
 **Roles.** With `auth_mode="proxy"` the server maps the groups of the user to
-one of four roles, given in `roles`:
+one of five roles, given in `roles`:
 
 ```python
 roles = (
     {
         "administrator": ["strictdoc-admins"],
+        "publisher": ["strictdoc-publishers"],
         "author": ["strictdoc-authors"],
         "reviewer": ["strictdoc-reviewers"],
         "reader": ["strictdoc-readers"],
@@ -3595,16 +3596,25 @@ roles = (
 
 A role includes the ones below it. A reader reads. A reviewer also adds
 comments. An author also edits documents, imports and exports Word files and
-resolves comments. An administrator also reads the audit log (`/audit`).
-A group belongs to one role only, and a user in no group is refused.
-`"proxy"` without `roles` is a configuration error. The environment
-variable `STRICTDOC_ROLES` (a JSON object) wins over the configuration file.
+resolves comments. A publisher also publishes versions: the server accepts the
+request, but the menu items of the page ask for the administrator role. An
+administrator also reads the audit log (`/audit`). A group belongs to one role
+only, and a user in no group is refused. `"proxy"` without `roles` is a
+configuration error. The environment variable `STRICTDOC_ROLES` (a JSON object)
+wins over the configuration file.
+
+The table `roles` applies to a server with one project. A server with several
+projects reads the roles from the groups of each project (see the next
+section). The server compares the group names exactly as the header carries
+them. When the mapper of the proxy sends the full path of the groups, the names
+in `roles` start with `/`.
 
 The server decides for every request: each route has a required role, a route
 without one is refused, and a refused request answers HTTP status 403. The
-buttons a user cannot use are hidden by the page, but this is only a
-convenience. Changes and refused attempts are written to `audit.jsonl` in the
-output folder (`audit_dir` or `STRICTDOC_AUDIT_DIR` to move it).
+page shows the buttons a user cannot use as disabled, with the role they need,
+but this is only a convenience. Changes and refused attempts are written to
+`audit.jsonl` in the output folder (`audit_dir` or `STRICTDOC_AUDIT_DIR` to move
+it).
 
 ## Folders and Markdown in the web interface
 
@@ -3884,12 +3894,8 @@ def create_projects():
             slug="revalto",
             title="Revalto flight software",
             path="/data/revalto",
-            roles={
-                "administrator": ["revalto-admins"],
-                "author": ["revalto-authors"],
-                "reviewer": ["revalto-reviewers"],
-                "reader": ["revalto-readers"],
-            },
+            # Optional: the path of the Keycloak groups. Default: the slug.
+            project_path="revalto",
         ),
     ]
 ```
@@ -3917,47 +3923,87 @@ bare "Not found". `/healthz` answers "ok" on every host.
 
 A slug has 1 to 32 lower case letters, digits or `-`. Each project folder must
 exist, be inside `--data-root` when it is given (links that leave it are
-refused) and be used by one project only. The `roles` of a project are its own:
-the `STRICTDOC_ROLES` variable of a one-project deployment does not apply.
+refused) and be used by one project only. The `STRICTDOC_ROLES` variable of a
+one-project deployment does not apply to a project of the registry.
 `STRICTDOC_AUDIT_DIR` names the folder that holds one audit folder per project.
 `archived=True` makes the project read-only for everybody. The login proxy
 (`auth_mode`) is the same for all the projects. Projects are added by editing
-the registry and restarting the server, or created by an administrator from
-the portal (see below).
+the registry and restarting the server, or created by a platform administrator
+from the portal (see below).
 
-**Projects and members created in the portal.** An administrator of the platform
-(a group that is administrator in every project of the registry, or the groups
-of `STRICTDOC_PLATFORM_ADMINS`, comma separated) sees a *New project* form on
-the `/_projects` page (*Projects* in the sidebar). A project gets a name (the
-slug) and a title; its folder is created under `--data-root` with a
-`strictdoc.toml` (tables, traceability, search, Word import and export, and the
-`COMMENTS` feature), it is served at once, with no restart, and the creator is
-its administrator and its current project. The projects created this way and the
-member lists of all the projects are kept in `projects.json`, next to the
-registry file.
+**Roles from the groups.** The role of a user in a project comes from the
+Keycloak groups of that project:
 
-The administrator of a project opens its **Members** page (*Members* in the
-sidebar, the button of its row on the `/_projects` page, or `/members`), adds
-people by their user name (the one that `/whoami` shows) and gives each a role.
-A member has the highest role between the one of the list and the one of the
-groups of the login server. Every member reads all the documents of the project.
-The roles are: reader (reads), reviewer (reads and comments on every document),
-author (writes, creates documents and names their reviewers) and administrator
-(also manages the members).
+```text
+/strictdoc/<project path>/readers
+/strictdoc/<project path>/reviewers
+/strictdoc/<project path>/authors
+/strictdoc/<project path>/publishers
+/strictdoc/<project path>/admins
+```
 
-When the deployment gives the server access to the users of the login server
-(Keycloak; see the deployment notes), the user name field suggests the accounts
-and accepts only them; only the administrators of the project see the list. If
-the login server does not answer, the name is typed by hand and not checked.
+`<project path>` is the `project_path` of the project, or its slug. A user in
+several groups has the highest role. The server reads the groups in the header
+`X-Forwarded-Groups` of the login proxy, so the proxy must send the full path of
+each group: in Keycloak, the mapper `groups` of the client of the web server has
+the full group path on. The roles are reader (reads), reviewer (also comments on
+every document), author (also writes, creates documents and names their
+reviewers), publisher (also publishes versions) and administrator (also
+administers the project). Two projects cannot have the same group path: the
+server refuses the registry. The option `roles` of a project of the registry is
+ignored, and the server prints a warning that names it. `archived=True` makes
+the project read-only for everybody who has a role in it, platform
+administrators included.
+
+**Projects created in the portal.** The group `/strictdoc/_platform/admins`
+makes a platform administrator. A platform administrator administers every
+project, sees a *New project* form on the `/_projects` page (*Projects* in the
+sidebar) and creates projects. A project gets a name (the slug) and a title; its
+folder is created under `--data-root` with a `strictdoc.toml` (tables,
+traceability, search, Word import and export, and the `COMMENTS` feature), it is
+served at once, with no restart, and it becomes the current project of the
+creator. Its group path is its slug: create its groups in Keycloak so that other
+people get a role. `projects.json`, next to the registry file, keeps the
+projects created this way. It may still hold the members of an older version.
+They give no role: the server leaves them in the file and prints a warning at
+startup.
+
+**Members.** The administrator of a project opens its **Members** page
+(*Members* in the sidebar, the button of its row on the `/_projects` page, or
+`/members`). The page is read-only. It shows the members of each group of the
+project and of the platform administrators, read in Keycloak. Add or remove a
+member in Keycloak. The server reads the groups with a service account of its
+own, the client `strictdoc-directory`. The deployment gives its address and
+secret through the variables `STRICTDOC_KEYCLOAK_URL` and
+`STRICTDOC_KEYCLOAK_CLIENT_SECRET`, and optionally `STRICTDOC_KEYCLOAK_REALM`
+(`infra` by default), `STRICTDOC_KEYCLOAK_CLIENT_ID` (`strictdoc-directory` by
+default) and `STRICTDOC_KEYCLOAK_CA` (a certificate file). The page says so when
+a group does not exist in Keycloak, when Keycloak does not answer and when the
+server has no access to Keycloak.
 
 **Reviewers of a document.** With the `COMMENTS` feature, the form that creates
-a document has a *Reviewers* field: the user names, separated by commas. In a
-project with a member list they must be members. The names are stored in the
+a document has a *Reviewers* field: the user names, separated by commas. While
+Keycloak answers, each name must belong to a group of the project or to the
+platform administrators. The names are stored in the
 metadata of the document (`REVIEWERS: ann, bob`). A reviewer may comment on that
-document even if the project role is reader; an author or administrator, and a
-project-wide reviewer, may comment on all of them. An author changes the
-reviewers later with the person icon in the document header. The server refuses
-a comment from anybody else.
+document even if the project role is reader. A user with the reviewer role or a
+higher one may comment on all the documents. An author changes the reviewers
+later with the person icon in the document header. The server refuses a comment
+from anybody else.
+
+**Moving a deployment that uses flat groups.** An older deployment gave the
+roles of a project from flat groups, such as `revalto-readers`, and kept the
+members in the portal. To move it:
+
+1. In Keycloak, create the groups of each project (`/strictdoc/revalto/readers`
+   to `/strictdoc/revalto/admins`) and the group
+   `/strictdoc/_platform/admins`.
+2. Copy the members of the flat groups into them.
+3. Set the mapper `groups` of the client of the web server to the full group
+   path, at the same time as you deploy the new code. The old code with full
+   paths, or the new code with short names, gives a role to nobody.
+4. Ask the users to sign out (`/oauth2/sign_out`), or wait for the proxy to
+   refresh its cookie: the cookie keeps the old groups until then.
 
 All the projects share one process: a long operation in one slows the others,
 and a crash stops all. The memory cost of one more project is small (see the
@@ -4472,17 +4518,28 @@ screen shows the installed version.
 
 **Sign in.** The first window is empty, with a *Sign in* button. It opens the
 sign-in page of your organization (Keycloak) in the application window; GitLab
-shows no page of its own. Once you are in, the home screen lists your projects.
-The tokens that GitLab gives go to the keyring of the system and are renewed
-without asking you. If the home screen says that the sign-in settings are
-incomplete, your administrator has not given the address of the GitLab server or
-the identifier of the OAuth application yet (see the deployment section below).
-When the server cannot be reached and your access token has ended, the screen
-says that you are offline and the application tries again by itself.
+shows no page of its own. The application then signs you in to Keycloak a
+second time, to read your roles. You see no second page when your Keycloak
+session exists, which the first sign-in has just opened. Without a session, the
+Keycloak page comes once. Once you are in, the home screen lists your projects.
+The tokens of GitLab and of Keycloak go to the keyring of the system and are
+renewed without asking you. The Keycloak token holds as long as you use the
+application at least once every 30 days (the default of the realm). After that,
+or when Keycloak refuses the token, *Sign in* asks Keycloak only, with its page
+if the Keycloak session has ended. The Keycloak account must be the one of
+GitLab: the same user name, or the same address when Keycloak verified it.
+Otherwise the application refuses the sign-in and lists no project. If the home
+screen says that the sign-in settings are incomplete, your administrator has not
+given the address of the GitLab server, the address of the Keycloak realm or the
+identifier of an OAuth application yet (see the deployment section below). When
+the server cannot be reached and your access token has ended, the screen says
+that you are offline and the application tries again by itself.
 
 **Choose a project.** The home screen is a catalog of the projects that you may
-open, each with your role (reader, author or administrator). A search field
-filters it by name. A project where you are only a guest does not show. The
+open, each with your role (reader, reviewer, author, publisher or
+administrator). A search field filters it by name. A project shows only when
+GitLab lists it for you and your Keycloak groups give you a role on it. A
+platform administrator has a role on every project that GitLab lists. The
 application keeps the catalog on your computer for 5 minutes: within that time
 the home screen shows the kept list and does not ask GitLab again. The *Refresh*
 button reads the catalog again at once. A new sign-in and the next launch of the
@@ -4506,13 +4563,18 @@ project shows a waiting screen while the project loads. The three projects
 opened last stay running, so that going back to one of them is immediate
 (`kept_servers` in the settings file).
 
-Opening a project asks GitLab for your role again. When the server cannot be
-reached, a project that is already on your computer still opens, with the role
-that the last list gave. The home screen then shows that list with its date:
+Opening a project reads the catalog again: GitLab lists the projects, and the
+groups come from your Keycloak token, which the application renews before it
+ends. When GitLab cannot be reached, or when the token must be renewed and
+Keycloak cannot be reached, a project that is already on your computer still
+opens, with the role that the last list gave. The home
+screen then shows that list with its date:
 "The server cannot be reached: this list dates from <date>. Only the projects
 already on this computer can be opened." A project that was never copied does
 not open and the screen says so. The list is used only for the user who read
-it. Your commits wait on your computer, as described below.
+it. The list of an older version of the application is not read: the first
+launch after an update needs a reading online before it can work offline. Your
+commits wait on your computer, as described below.
 
 **Edit and save.** Editing works as in the web version of StrictDoc. Each save
 makes a Git commit under the name of your GitLab account and sends it to the
@@ -4521,7 +4583,7 @@ network comes back. The application retries after a wait that grows up to one
 minute, and at once when you save again. Closing the application loses nothing:
 at the next launch it reads the state of every project folder again and sends
 what is missing. While something waits, a box at the bottom right of the window
-says "Changes not sent" and tells why. A reader sends nothing.
+says "Changes not sent" and tells why. A reader or a reviewer sends nothing.
 
 **Update and merge.** The application looks for the changes of your colleagues
 every 5 minutes (see the settings) and when you choose *Update the project* in
@@ -4550,12 +4612,28 @@ has two tabs: the differences of each document, and the changelog. The page
 does not take Git revisions. If no version is published yet, it says so and asks
 you to publish one. Any other choice gets a short message.
 
-**Roles.** The role comes from your access level on the project in GitLab.
-Reporter gives reader, Developer gives author, Maintainer and Owner give
-administrator, and a Guest does not see the project. A reader receives the
-updates and sends nothing. An author also edits, sends, updates and settles
-merges. An administrator also publishes versions. A service of roles is planned
-to replace this rule.
+**Roles.** Your role on a project comes from the Keycloak groups of that
+project. Your access level in GitLab gives no role. Your administrator creates
+the groups (see the deployment section below). If you are in several groups of
+a project, you have the highest role. Each role includes the ones before it:
+
+- A reader reads the project, receives the updates and may choose *Update the
+  project*. A reader sends nothing.
+- A reviewer also comments. The comments of a reviewer are Git commits that stay
+  on the computer: the application never sends them.
+- An author also edits documents, sends the changes and settles merges.
+- A publisher may publish versions: the server accepts the request. No screen
+  offers it yet, because the menu *Publish a version* of the application shows
+  only to an administrator.
+- An administrator also edits the configuration and the grammar of a document,
+  deletes documents and chooses *Publish a version* in the menu of the project.
+
+Before each commit of a reviewer, the application checks that the change only
+adds, changes or removes the comments of that reviewer. Otherwise it commits
+nothing and leaves the file on the disk. The box at the bottom right says why,
+with the name of the file. It starts with "Your last change was not saved: your
+role lets you change only your own comments." The reason goes away when a later
+change is accepted.
 
 **Settings.** The settings screen has a language (English, French, or the
 default: the variable `STRICTDOC_LANGUAGE`, else English), the minutes between
@@ -4569,31 +4647,38 @@ a key; Anthropic and Mistral are always external. The AI buttons show only when
 at least one server is complete. External servers also need the rules file of
 your administrator: without it, the screen says that no external server is used.
 
-**Sign out.** *Sign out* on the home screen or in the settings revokes the token
-at GitLab, deletes it from the keyring and clears the cookies of the window. The
-next sign-in asks for your Keycloak identifier again.
+**Sign out.** *Sign out* on the home screen or in the settings revokes the
+tokens at GitLab and at Keycloak, deletes them from the keyring and clears the
+cookies of the window. The next sign-in asks for your Keycloak identifier again.
 
 **PDF export.** The export to PDF is the one of StrictDoc. It uses the Chrome of
 the package, not a browser of your computer.
 
-**Limits.** The role that the application uses without the server is the one
-of the last list read. A change of your access level on GitLab reaches the
-application when it reads the catalog again. Every submodule of a project must
-be on the same server as the project. The update brings the submodules after
-the files of the project. When a submodule is refused or cannot be downloaded,
-the window of the update gives the result of the project ("The project was
-updated." or "The project is up to date.") and then the warning of that
-submodule, one sentence as above. The files of the project are never reported
-as a failure because of a submodule. The download of the submodules does not
-block the project: each network command stops after 30 seconds, not the
-download as a whole, and the next update tries again.
-A submodule commit that no branch and no tag of the server holds is taken for
-work done on your computer: the update leaves that submodule as it is and says
-"The part of the project, <path>, has changes that are only on this computer.
-The update leaves them as they are and does not bring this part. Ask the
-administrator of the project what to do with them." The Git screen follows the
-same rules when you update the submodules there, and refuses to add a submodule
-whose address is on another server.
+**Limits.** The role that the application uses without the server is the one of
+the last list read. A change of a Keycloak group reaches the application at the
+first reading of the catalog after the renewal of the Keycloak token. The check
+of the comments runs in the application: a commit made with Git directly is not
+checked. Two known cases pass it. A lone carriage return (`\r`) in the text of a
+comment of a `.sdoc` file can add a requirement. In a folder given to the commit
+(the application gives none today), a repository whose name Git reads as a
+pattern and a symbolic link in place of a document are not seen. The first save
+of a document that the application never saved also commits the changes of form
+that its writer makes. A change that the check refuses stays in the folder, and
+the application has no button to undo it. Every submodule of a project must be
+on the same server as the project. The update brings the submodules after the
+files of the project. When a submodule is refused or cannot be downloaded, the
+window of the update gives the result of the project ("The project was updated."
+or "The project is up to date.") and then the warning of that submodule, one
+sentence as above. The files of the project are never reported as a failure
+because of a submodule. The download of the submodules does not block the
+project: each network command stops after 30 seconds, not the download as a
+whole, and the next update tries again. A submodule commit that no branch and no
+tag of the server holds is taken for work done on your computer: the update
+leaves that submodule as it is and says "The part of the project, <path>, has
+changes that are only on this computer. The update leaves them as they are and
+does not bring this part. Ask the administrator of the project what to do with
+them." The Git screen follows the same rules when you update the submodules
+there, and refuses to add a submodule whose address is on another server.
 
 **Where the data are.** On Linux, by default:
 
@@ -4607,7 +4692,8 @@ whose address is on another server.
 ```
 
 The copies of the projects are in the folders that you chose. The keyring holds
-the service `strictdoc-desktop`, with one entry `gitlab/<host>` for the sign-in
+the service `strictdoc-desktop`, with one entry `gitlab/<host>` and one entry
+`keycloak/<host>` for the sign-ins (the host of `keycloak_url` for the second),
 and one entry `ai/<server id>` for each AI key.
 
 ## Deploying the desktop application (experimental)
@@ -4620,8 +4706,9 @@ and one entry `ai/<server id>` for each AI key.
 **MID**: 077c01e4334a4c38a00fdb17e747307e
 
 This section is for the administrators of GitLab, Keycloak and the workstations.
-The application needs a GitLab server, an OAuth application on it, a place for
-the packages, and optionally a rules file for external AI servers.
+The application needs a GitLab server, an OAuth application on it, a Keycloak
+client, a place for the packages, and optionally a rules file for external AI
+servers.
 
 **GitLab OAuth application.** Create one application in the Admin area of the
 instance. A group application cannot be marked trusted, and GitLab shows the
@@ -4638,26 +4725,77 @@ At each launch the application listens on a free port of 127.0.0.1 and asks for
 a redirect URI with that port. GitLab 19.5 accepts any port on this address, so
 the registered URI has no port.
 
-The application has no screen for the address of GitLab and the identifier of
-the OAuth application. They are two fields of the settings file of the user,
+**Keycloak client.** The application reads the roles of the user in Keycloak.
+Create one client in the realm that GitLab uses, with these properties:
+
+- client ID `strictdoc-desktop`;
+- public: there is no client secret;
+- the standard flow only: no implicit flow, no direct access grant and no
+  service account;
+- PKCE with the S256 method required;
+- redirect URI `http://127.0.0.1/*`;
+- the scope `offline_access` allowed;
+- a mapper `groups` of the type group membership, with the claim name `groups`
+  and the full group path, added to the access token.
+
+The application listens on a free port of 127.0.0.1 and asks for the redirect
+URI `http://127.0.0.1:<port>/__desktop/oidc/callback`. Keycloak accepts any port
+on this address (RFC 8252). The application reads the groups in the access
+token. With `offline_access`, the session of the user lasts 30 days without use
+by default (`offlineSessionIdleTimeout` of the realm).
+
+**Groups.** For each project, create these groups in Keycloak:
+
+```text
+/strictdoc/<project path>/readers
+/strictdoc/<project path>/reviewers
+/strictdoc/<project path>/authors
+/strictdoc/<project path>/publishers
+/strictdoc/<project path>/admins
+```
+
+`<project path>` is the GitLab path of the project under `gitlab_projects_root`.
+The application compares it without regard to case. A user in several groups of
+a project has the highest role. The group `/strictdoc/_platform/admins` makes a
+user administrator of every project. The application ignores the other groups of
+the user. Except for a platform administrator, a user who is in no group of a
+project does not see the project. The Keycloak account must be the one of
+GitLab: the same user name, or the same address with `email_verified` set.
+
+The application has no screen for the address of GitLab, the identifier of the
+OAuth application, the address of the Keycloak realm and the identifier of the
+Keycloak client. They are fields of the settings file of the user,
 `~/.config/StrictDoc/settings.json` on Linux, and there is no machine-wide
 default:
 
 ```json
 {
   "gitlab_url": "<gitlab_url>",
-  "oauth_client_id": "<application id>"
+  "oauth_client_id": "<application id>",
+  "keycloak_url": "https://<host>/realms/<realm>",
+  "keycloak_client_id": "strictdoc-desktop"
 }
 ```
+
+`keycloak_client_id` is `strictdoc-desktop` when the file does not give it.
+Without `keycloak_url`, the home screen says that the sign-in settings are
+incomplete. The application fills `keycloak_url` by itself for the test GitLab
+only.
 
 The catalog lists the projects of one GitLab group, sub-groups included and
 archived projects left out. The group is the field `gitlab_projects_root` of the
 same file, `HERMES/DOCUMENTATION/PROJETS` by default. The catalog asks GitLab
-with the token of the user, so it shows the projects where the user has at least
-the Reporter level. The application keeps the list for 5 minutes on the
-workstation. The submodules of a project must be on the same GitLab server as
-the project (`gitlab_url`): the application sends its token to that server
+with the token of the user, so it asks for the projects where the user has at
+least the Reporter level. The application lists only those on which the groups
+of the user give a role. It keeps the list for 5 minutes on
+the workstation. The submodules of a project must be on the same GitLab server
+as the project (`gitlab_url`): the application sends its token to that server
 only.
+
+**GitLab access level.** Give every user the Developer level on the projects,
+so that they can push. The application applies the roles, and GitLab does not.
+The check runs on the computer of the user: a user who works with `git` on the
+command line goes around it.
 
 **Protected branch.** The application sends every commit to the branch of the
 project without force. If that branch is protected (usually `main`), allow the
@@ -4754,7 +4892,10 @@ deployment tools of your organization.
   opens it. Give the right to write only to authors you trust.
 - The GitLab token is in the keyring of the system. Git receives it in the
   environment of its own process only, and it is written in no file, log or
-  command line.
+  command line. The Keycloak token is in the keyring too.
+- The application reads the groups in the Keycloak token without checking its
+  signature. A user who changes the keyring changes their role on their
+  own computer only.
 - Each project is served on 127.0.0.1 only, behind a random session token kept
   in a cookie. The server also checks the Host and Origin headers.
 - Connections to GitLab check the certificates of the operating system, so a

@@ -60,6 +60,7 @@ from strictdoc.features.desktop.catalog_cache import (
 )
 from strictdoc.features.desktop.commit_author import create_author_provider
 from strictdoc.features.desktop.git_access import create_git_access
+from strictdoc.features.desktop.gitlab_client import is_same_gitlab
 from strictdoc.features.desktop.oauth_gitlab import (
     CALLBACK_PATH,
     GitLabSignIn,
@@ -67,6 +68,14 @@ from strictdoc.features.desktop.oauth_gitlab import (
     OAuthError,
     is_sign_in_configured,
     parse_callback_query,
+)
+from strictdoc.features.desktop.oidc_keycloak import (
+    KEYCLOAK_CALLBACK_PATH,
+    SILENT_SIGN_IN_ERRORS,
+    KeycloakSignIn,
+    create_keycloak_keeper,
+    is_keycloak_configured,
+    is_keycloak_used,
 )
 from strictdoc.features.desktop.paths import get_data_dir
 from strictdoc.features.desktop.project_opener import (
@@ -184,6 +193,8 @@ def create_home_app(
     secret_store: Optional[SecretStore] = None,
     clear_cookies: Optional[Callable[[], bool]] = None,
     catalog_cache: Optional[CatalogCache] = None,
+    keycloak_keeper: Optional[TokenKeeper] = None,
+    keycloak_sign_in: Optional[KeycloakSignIn] = None,
 ) -> FastAPI:
     # The language of the user, for the home screen and for every project.
     apply_application_language(load_settings(settings_path))
@@ -192,6 +203,12 @@ def create_home_app(
         keeper
         if keeper is not None
         else TokenKeeper(MemorySecretStore(), use_timer=False)
+    )
+    # The Keycloak session, which gives the groups and so the roles.
+    keycloak_token_keeper = (
+        keycloak_keeper
+        if keycloak_keeper is not None
+        else create_keycloak_keeper(MemorySecretStore(), use_timer=False)
     )
     if principals is None:
         principals = ProjectPrincipals(token_keeper)
@@ -271,10 +288,20 @@ def create_home_app(
             cache.expire()
 
     token_keeper.add_session_listener(on_session_changed)
+    # A new Keycloak session, or the end of one, changes the groups: the next
+    # reading of the catalog asks the server. The file stays as the fallback.
+    keycloak_token_keeper.add_session_listener(cache.expire)
     gitlab_sign_in = (
         sign_in
         if sign_in is not None
         else GitLabSignIn(session_listener=token_keeper.adopt_sign_in)
+    )
+    oidc_sign_in = (
+        keycloak_sign_in
+        if keycloak_sign_in is not None
+        else KeycloakSignIn(
+            session_listener=keycloak_token_keeper.adopt_sign_in
+        )
     )
 
     @asynccontextmanager
@@ -288,6 +315,11 @@ def create_home_app(
                 gitlab_url=settings.gitlab_url.strip(),
                 client_id=settings.oauth_client_id.strip(),
             )
+        if is_keycloak_configured(settings):
+            keycloak_token_keeper.restore(
+                gitlab_url=settings.keycloak_url.strip(),
+                client_id=settings.keycloak_client_id.strip(),
+            )
         # What waited at the last closing is sent now, project open or not.
         send_queue.start()
         yield
@@ -295,6 +327,7 @@ def create_home_app(
         # the working copy, and the next launch reads it.
         send_queue.stop()
         token_keeper.close()
+        keycloak_token_keeper.close()
         # The web servers of the projects belong to the home server: they end
         # with it.
         manager.stop_all()
@@ -306,13 +339,16 @@ def create_home_app(
         ASSETS_URL, StaticFiles(directory=ASSETS_DIR), name="assets"
     )
 
-    # The callback of GitLab comes from another site: the browser does not
-    # send the session cookie. The middleware lets it pass, only with the state
-    # of a sign-in that this application started and that waits.
+    # The callbacks of GitLab and Keycloak come from another site: the browser
+    # does not send the session cookie. The middleware lets them pass, only
+    # with the state of a sign-in that this application started and that waits.
     public_paths: Dict[str, PublicPathChecker] = {
         CALLBACK_PATH: lambda query_: _is_callback_expected(
-            gitlab_sign_in, query_
-        )
+            gitlab_sign_in.is_valid_state, query_
+        ),
+        KEYCLOAK_CALLBACK_PATH: lambda query_: _is_callback_expected(
+            oidc_sign_in.is_valid_state, query_
+        ),
     }
     setattr(application.state, PUBLIC_PATHS_STATE_NAME, public_paths)
 
@@ -326,12 +362,19 @@ def create_home_app(
             identity=identity,
             user=_get_user(token_keeper),
             sign_in_status=token_keeper.status,
-            is_sign_in_refused=token_keeper.is_refused,
-            storage_error=token_keeper.storage_error,
+            is_sign_in_refused=(
+                token_keeper.is_refused or keycloak_token_keeper.is_refused
+            ),
+            storage_error=(
+                token_keeper.storage_error
+                if token_keeper.storage_error is not None
+                else keycloak_token_keeper.storage_error
+            ),
             unsent_messages=_get_unsent_messages(settings, send_queue),
             catalog_reading=read_catalog(
                 settings,
                 keeper=token_keeper,
+                keycloak=keycloak_token_keeper,
                 cache=cache,
                 identity=identity,
                 is_cache_used=True,
@@ -530,10 +573,17 @@ def create_home_app(
                 "message.jinja.html",
                 notice=gettext("The address of the home screen is not known."),
             )
+        settings = load_settings(settings_path)
         try:
-            authorization_url = gitlab_sign_in.start(
-                settings=load_settings(settings_path), port=port
-            )
+            if _is_keycloak_sign_in_next(settings, token_keeper):
+                # GitLab is signed in: only Keycloak is asked.
+                authorization_url = oidc_sign_in.start(
+                    settings=settings, port=port, is_silent=True
+                )
+            else:
+                authorization_url = gitlab_sign_in.start(
+                    settings=settings, port=port
+                )
         except OAuthError as exception_:
             return _render_page("message.jinja.html", notice=str(exception_))
         return RedirectResponse(authorization_url, status_code=303)
@@ -552,6 +602,7 @@ def create_home_app(
         this application gives, and nothing else changes for the user.
         """
         token_keeper.sign_out()
+        keycloak_token_keeper.sign_out()
         principals.clear()
         manager.stop_servers()
         if _clear_cookies_of_window(clear_cookies):
@@ -583,11 +634,73 @@ def create_home_app(
             gitlab_sign_in.complete(
                 state=state, code=parameters.get("code", "")
             )
+            settings = load_settings(settings_path)
+            if is_keycloak_used(settings):
+                # The sign-in goes on to Keycloak, with no page of its own
+                # when the user has a session there.
+                port = request.url.port
+                if port is None:
+                    return _render_page(
+                        "message.jinja.html",
+                        notice=gettext(
+                            "The address of the home screen is not known."
+                        ),
+                    )
+                return RedirectResponse(
+                    oidc_sign_in.start(
+                        settings=settings, port=port, is_silent=True
+                    ),
+                    status_code=303,
+                )
         except OAuthError as exception_:
             return _render_page("message.jinja.html", notice=str(exception_))
         # The answer is the page that GitLab called back, from another site.
         # The page goes to the home screen: that navigation is of the same
         # site, so the browser sends the session cookie again.
+        return _render_page("signed_in.jinja.html")
+
+    @application.get(KEYCLOAK_CALLBACK_PATH)
+    def finish_keycloak_sign_in(request: Request) -> Response:
+        parameters = parse_callback_query(
+            {
+                name_: request.query_params.getlist(name_)
+                for name_ in request.query_params
+            }
+        )
+        state = parameters.get("state", "")
+        if "error" in parameters:
+            was_silent = oidc_sign_in.refuse(state)
+            if was_silent and parameters["error"] in SILENT_SIGN_IN_ERRORS:
+                # No session at Keycloak: its sign-in page comes, once. A
+                # state that is not silent never comes back here.
+                port = request.url.port
+                if port is not None:
+                    try:
+                        return RedirectResponse(
+                            oidc_sign_in.start(
+                                settings=load_settings(settings_path),
+                                port=port,
+                                is_silent=False,
+                            ),
+                            status_code=303,
+                        )
+                    except OAuthError as exception_:
+                        return _render_page(
+                            "message.jinja.html", notice=str(exception_)
+                        )
+            return _render_page(
+                "message.jinja.html",
+                notice=gettext("The server refused the sign-in (%(reason)s).")
+                % {"reason": parameters["error"][:80]},
+            )
+        try:
+            oidc_sign_in.complete(
+                state=state,
+                code=parameters.get("code", ""),
+                gitlab_user=_get_user(token_keeper),
+            )
+        except OAuthError as exception_:
+            return _render_page("message.jinja.html", notice=str(exception_))
         return _render_page("signed_in.jinja.html")
 
     @application.post("/projects/open")
@@ -597,6 +710,7 @@ def create_home_app(
             settings,
             identifier,
             keeper=token_keeper,
+            keycloak=keycloak_token_keeper,
             principals=principals,
             manager=manager,
             cache=cache,
@@ -630,6 +744,7 @@ def create_home_app(
             settings,
             identifier,
             keeper=token_keeper,
+            keycloak=keycloak_token_keeper,
             principals=principals,
             manager=manager,
             cache=cache,
@@ -719,7 +834,7 @@ def render_home(
         )
     # The sign-in is for a user who is signed out, or whose sign-in is for
     # another GitLab than the one of the settings.
-    is_sign_in_offered = is_sign_in_configured(settings) and (
+    is_sign_in_offered = _is_sign_in_complete(settings) and (
         user is None or is_sign_in_required
     )
     output = TEMPLATES.get_template("home.jinja.html").render(
@@ -792,10 +907,10 @@ def _get_user(token_keeper: TokenKeeper) -> Optional[GitLabUser]:
 
 
 def _is_callback_expected(
-    sign_in: GitLabSignIn, query: Dict[str, List[str]]
+    is_valid_state: Callable[[str], bool], query: Dict[str, List[str]]
 ) -> bool:
     states = query.get("state", [])
-    return len(states) == 1 and sign_in.is_valid_state(states[0])
+    return len(states) == 1 and is_valid_state(states[0])
 
 
 def _find_project(
@@ -803,6 +918,7 @@ def _find_project(
     identifier: str,
     *,
     keeper: TokenKeeper,
+    keycloak: TokenKeeper,
     principals: ProjectPrincipals,
     manager: ProjectServerManager,
     cache: CatalogCache,
@@ -819,6 +935,7 @@ def _find_project(
     reading = read_catalog(
         settings,
         keeper=keeper,
+        keycloak=keycloak,
         cache=cache,
         identity=_get_identity(keeper),
         is_cache_used=False,
@@ -827,7 +944,7 @@ def _find_project(
         return _render_page(
             "message.jinja.html",
             notice=gettext("Sign in to see your projects.")
-            if is_sign_in_configured(settings)
+            if _is_sign_in_complete(settings)
             else gettext(
                 "The sign-in settings are incomplete: the address of the "
                 "server and the OAuth application are needed."
@@ -935,3 +1052,29 @@ def _sort_folder(folder: CatalogFolder) -> None:
     folder.projects.sort(key=lambda project_: project_.title.casefold())
     for sub_folder_ in folder.folders:
         _sort_folder(sub_folder_)
+
+
+def _is_sign_in_complete(settings: DesktopSettings) -> bool:
+    """
+    True when the settings allow the whole sign-in: GitLab, and Keycloak too
+    for the GitLab catalog.
+    """
+    return is_sign_in_configured(settings) and (
+        settings.catalog_provider != GITLAB_PROVIDER_NAME
+        or is_keycloak_configured(settings)
+    )
+
+
+def _is_keycloak_sign_in_next(
+    settings: DesktopSettings, token_keeper: TokenKeeper
+) -> bool:
+    """
+    True when the user is signed in to the GitLab of the settings: the sign-in
+    then asks Keycloak only.
+    """
+    return (
+        is_keycloak_used(settings)
+        and token_keeper.session is not None
+        and is_same_gitlab(token_keeper.gitlab_url, settings.gitlab_url)
+        and token_keeper.status is SignInStatus.SIGNED_IN
+    )

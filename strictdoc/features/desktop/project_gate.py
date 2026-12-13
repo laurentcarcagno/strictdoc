@@ -68,7 +68,8 @@ from strictdoc.features.git_config.committer import GitCommitter
 from strictdoc.features.git_config.git_service import GitServiceError
 from strictdoc.features.i18n.i18n import gettext
 from strictdoc.features.roles.principal import Principal
-from strictdoc.features.roles.roles import ROLE_AUTHOR, role_allows
+from strictdoc.features.roles.role_service import ACTION_EDIT, get_action_role
+from strictdoc.features.roles.roles import role_allows
 from strictdoc.features.roles.route_roles import ROUTE_ROLES, match_route_key
 
 logger = logging.getLogger(__name__)
@@ -407,7 +408,9 @@ class ProjectGateMiddleware:
 
     def _may_commit(self, scope: Scope) -> bool:
         required = self._get_required_role(scope["method"], scope["path"])
-        if required is None or not role_allows(required, ROLE_AUTHOR):
+        if required is None or not role_allows(
+            required, get_action_role(ACTION_EDIT)
+        ):
             return False
         principal = scope.get("state", {}).get("principal")
         role = principal.role if isinstance(principal, Principal) else None

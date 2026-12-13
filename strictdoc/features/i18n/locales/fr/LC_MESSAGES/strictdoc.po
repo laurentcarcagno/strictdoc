@@ -1984,6 +1984,10 @@ msgstr "archivé"
 msgid "author"
 msgstr "auteur"
 
+#: strictdoc/features/roles/assets/roles/role_gating.js
+msgid "publisher"
+msgstr "publieur"
+
 #: strictdoc/export/html/_static/move_node_tree.js:85
 msgid "before"
 msgstr "avant"
@@ -2401,6 +2405,10 @@ msgstr "Rôle relecteur requis"
 #: strictdoc/features/roles/assets/roles/role_gating.js
 msgid "Needs the author role"
 msgstr "Rôle auteur requis"
+
+#: strictdoc/features/roles/assets/roles/role_gating.js
+msgid "Needs the publisher role"
+msgstr "Rôle publieur requis"
 
 #: strictdoc/features/roles/assets/roles/role_gating.js
 msgid "Needs the administrator role"
@@ -3413,6 +3421,20 @@ msgstr ""
 msgid "The server did not tell who the user is."
 msgstr "Le serveur n'a pas dit qui est l'utilisateur."
 
+#: strictdoc/features/desktop/oidc_keycloak.py:371
+msgid "The sign-in server gave a token for another application."
+msgstr ""
+"Le serveur de connexion a donné un jeton destiné à une autre application."
+
+#: strictdoc/features/desktop/oidc_keycloak.py:382
+#, python-format
+msgid ""
+"The account of this sign-in (%(keycloak)s) is not the one of your projects "
+"(%(gitlab)s). Sign out, then sign in again."
+msgstr ""
+"Le compte de cette connexion (%(keycloak)s) n'est pas celui de vos projets "
+"(%(gitlab)s). Déconnectez-vous, puis reconnectez-vous."
+
 #: strictdoc/features/desktop/oauth_gitlab.py
 msgid "The server did not give an access token."
 msgstr "Le serveur n'a pas donné de jeton d'accès."
@@ -3793,3 +3815,124 @@ msgstr "lien"
 #: strictdoc/features/diff_and_changelog/templates/features/diff_and_changelog/fields/requirement_fields.jinja
 msgid "child-relation"
 msgstr "lien enfant"
+
+#: strictdoc/features/roles/comment_guard.py:246
+#, python-format
+msgid ""
+"Your last change was not saved: your role lets you change only "
+"your own comments. %(reason)s"
+msgstr ""
+"Votre dernière modification n'a pas été enregistrée : votre rôle ne "
+"permet de modifier que vos propres commentaires. %(reason)s"
+
+#: strictdoc/features/roles/comment_guard.py:284
+#, python-format
+msgid "The file %(file)s is moved to %(new_file)s."
+msgstr "Le fichier %(file)s est déplacé vers %(new_file)s."
+
+#: strictdoc/features/roles/comment_guard.py:289
+#, python-format
+msgid "The file %(file)s is new."
+msgstr "Le fichier %(file)s est nouveau."
+
+#: strictdoc/features/roles/comment_guard.py:291
+#, python-format
+msgid "The file %(file)s is deleted."
+msgstr "Le fichier %(file)s est supprimé."
+
+#: strictdoc/features/roles/comment_guard.py:293
+#, python-format
+msgid "The file %(file)s is not a document."
+msgstr "Le fichier %(file)s n'est pas un document."
+
+#: strictdoc/features/roles/comment_guard.py:297
+#, python-format
+msgid "The file %(file)s is not a text file."
+msgstr "Le fichier %(file)s n'est pas un fichier texte."
+
+#: strictdoc/features/roles/comment_guard.py:299
+#, python-format
+msgid "The previous version of %(file)s cannot be read."
+msgstr "L'ancienne version de %(file)s ne peut pas être lue."
+
+#: strictdoc/features/roles/comment_guard.py:344
+#, python-format
+msgid "A comment in %(file)s does not end."
+msgstr "Un commentaire de %(file)s n'a pas de fin."
+
+#: strictdoc/features/roles/comment_guard.py:331
+#, python-format
+msgid "The change touches a comment by another user in %(file)s."
+msgstr ""
+"La modification touche le commentaire d'un autre utilisateur dans "
+"%(file)s."
+
+#: strictdoc/features/roles/comment_guard.py:348
+#, python-format
+msgid "The change touches text outside the comments in %(file)s."
+msgstr ""
+"La modification touche du texte hors des commentaires dans %(file)s."
+
+#: strictdoc/features/roles/comment_guard.py:336
+#, python-format
+msgid ""
+"Your comment in %(file)s has a header field that is not allowed: %(key)s."
+msgstr ""
+"Votre commentaire dans %(file)s a un champ d'en-tête non autorisé : "
+"%(key)s."
+
+#: strictdoc/features/projects/templates/members.jinja.html:34
+msgid ""
+"The groups of the login server give the roles of this project. They are "
+"managed in the login server."
+msgstr ""
+"Les groupes du serveur de connexion donnent les rôles de ce projet. Ils se "
+"gèrent dans le serveur de connexion."
+
+#: strictdoc/features/projects/templates/members.jinja.html:40
+msgid "Group"
+msgstr "Groupe"
+
+#: strictdoc/features/projects/templates/members.jinja.html:39
+msgid "Platform administrators"
+msgstr "Administrateurs de la plateforme"
+
+#: strictdoc/features/projects/templates/members.jinja.html:48
+msgid "This group does not exist in the login server."
+msgstr "Ce groupe n'existe pas dans le serveur de connexion."
+
+#: strictdoc/features/projects/members_router.py:43
+msgid "The login server does not answer: the members cannot be shown."
+msgstr ""
+"Le serveur de connexion ne répond pas : les membres ne peuvent pas être "
+"affichés."
+
+#: strictdoc/features/projects/members_router.py:35
+msgid "The list of the members is not available on this server."
+msgstr "La liste des membres n'est pas disponible sur ce serveur."
+
+#: strictdoc/features/projects/templates/members.jinja.html:52
+msgid "E-mail"
+msgstr "E-mail"
+
+#: strictdoc/features/project_catalog/gitlab_catalog.py
+msgid ""
+"The server refuses to list the projects of the group %(group)s: %(error)s"
+msgstr ""
+"Le serveur refuse de lister les projets du groupe %(group)s : %(error)s"
+
+#: strictdoc/features/project_catalog/gitlab_catalog.py
+msgid ""
+"The server cannot be reached to list the projects of the group %(group)s: "
+"%(error)s"
+msgstr ""
+"Le serveur est injoignable pour lister les projets du groupe %(group)s : "
+"%(error)s"
+
+#: strictdoc/features/projects/manager.py
+msgid ""
+"The project '%(name)s' already uses the group path '%(path)s': a new project "
+"would share its groups."
+msgstr ""
+"Le projet '%(name)s' utilise déjà le chemin de groupes '%(path)s' : un "
+"nouveau projet partagerait ses groupes."

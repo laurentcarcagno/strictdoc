@@ -51,6 +51,7 @@ from typing import (
     Iterator,
     List,
     Optional,
+    Sequence,
     Tuple,
 )
 from urllib.parse import urlsplit
@@ -77,7 +78,14 @@ from strictdoc.features.git_config.git_service import (  # noqa: E402
     TagInfo,
 )
 from strictdoc.features.i18n.i18n import gettext  # noqa: E402
-from strictdoc.helpers.file_system import file_open_read_utf8  # noqa: E402
+from strictdoc.features.roles.comment_guard import (  # noqa: E402
+    CommitGuard,
+    FileChange,
+)
+from strictdoc.helpers.file_system import (  # noqa: E402
+    file_open_read_bytes,
+    file_open_read_utf8,
+)
 
 if TYPE_CHECKING:
     from git import Repo
@@ -192,6 +200,13 @@ class UnsafeRepositoryError(GitServiceError):
     The repository holds an address with credentials or a header of
     authentication, which the application does not use. The message holds no
     secret.
+    """
+
+
+class CommentOnlyChangeError(GitServiceError):
+    """
+    The change goes beyond what the role of the user allows. The text of the
+    error is the text for the user.
     """
 
 
@@ -456,12 +471,99 @@ class DesktopGitService(GitService):
     token of the project configuration (GitConfig) and the CA bundle of that
     configuration are not used. The commands that reach a remote check the
     repository first and are the only ones that have the token.
+
+    The commit guard, when there is one, looks at the changes of each commit
+    before anything is added: a change that the guard refuses is not
+    committed, stays in the working copy and is kept in last_refusal.
     """
 
-    def __init__(self, project_root: str, git_access: GitAccess) -> None:
+    def __init__(
+        self,
+        project_root: str,
+        git_access: GitAccess,
+        commit_guard: Optional[CommitGuard] = None,
+    ) -> None:
         super().__init__(project_root)
         self._git_access: GitAccess = git_access
         self._state: threading.local = threading.local()
+        self.commit_guard: Optional[CommitGuard] = commit_guard
+        # The text of the last refusal of the guard, "" after a commit that
+        # the guard accepted.
+        self.last_refusal: str = ""
+
+    # ---- The commit
+
+    def commit_paths(
+        self, paths: Sequence[str], message: str, author: Author
+    ) -> bool:
+        """
+        Commit the paths, unless the commit guard refuses the changes: then
+        CommentOnlyChangeError is raised before anything is added.
+        """
+        if self.commit_guard is not None:
+            self.last_refusal = ""
+            refusal = self.commit_guard(self.read_file_changes(paths))
+            if refusal is not None:
+                self.last_refusal = refusal
+                raise CommentOnlyChangeError(refusal)
+        return super().commit_paths(paths, message, author)
+
+    def read_file_changes(self, paths: Sequence[str]) -> List[FileChange]:
+        """
+        The files that a commit of the paths would change, a folder being
+        read file by file: the content of the last commit and the one on the
+        disk. A submodule (an entry that the last commit or the index holds
+        as one) is not in the list: its pointer follows the commit that is
+        accepted. Another repository inside the paths is a new entry.
+        """
+        by_repository: Dict[str, List[str]] = {}
+        for path_ in paths:
+            by_repository.setdefault(self.repository_root(path_), []).append(
+                os.path.realpath(path_)
+            )
+        project_root = os.path.realpath(self.project_root)
+        changes: List[FileChange] = []
+        for root_, repository_paths_ in by_repository.items():
+            repo = self._repo(root_)
+            relatives = [
+                os.path.relpath(path_, root_) for path_ in repository_paths_
+            ]
+            try:
+                listing = str(
+                    repo.git.status(
+                        "--porcelain=v1",
+                        "-z",
+                        "--untracked-files=all",
+                        "--no-renames",
+                        "--",
+                        *relatives,
+                    )
+                )
+            except GitCommandError as error:
+                raise GitServiceError(f"status failed: {error}") from error
+            for entry_ in listing.split("\0"):
+                if len(entry_) < 4:
+                    continue
+                relative = entry_[3:].rstrip("/")
+                absolute = os.path.join(root_, relative)
+                old_content = self._read_committed_content(repo, relative)
+                new_content = self._read_disk_content(absolute)
+                if os.path.exists(os.path.join(absolute, ".git")):
+                    if self._is_submodule(repo, relative):
+                        continue
+                    # A repository inside the project that is not a
+                    # submodule is a new entry, a link that a commit adds.
+                    old_content, new_content = None, b""
+                changes.append(
+                    FileChange(
+                        os.path.relpath(absolute, project_root).replace(
+                            os.sep, "/"
+                        ),
+                        old_content,
+                        new_content,
+                    )
+                )
+        return changes
 
     # ---- What the sending of the changes reads
 
@@ -899,6 +1001,42 @@ class DesktopGitService(GitService):
         except (GitCommandError, OSError) as error:
             raise GitServiceError(f"bytecode failed: {error}") from error
         return relatives
+
+    @staticmethod
+    def _is_submodule(repo: "Repo", relative: str) -> bool:
+        """True when the last commit or the index has a submodule there."""
+        for command_ in (
+            ("ls_tree", "HEAD", "--", relative),
+            ("ls_files", "--stage", "--", relative),
+        ):
+            try:
+                listing = str(getattr(repo.git, command_[0])(*command_[1:]))
+            except GitCommandError:
+                continue
+            if listing.startswith("160000"):
+                return True
+        return False
+
+    @staticmethod
+    def _read_committed_content(repo: "Repo", relative: str) -> Optional[bytes]:
+        """The content of the file in the last commit, None when it has none."""
+        try:
+            content: bytes = repo.git.show(
+                f"HEAD:{relative}",
+                stdout_as_string=False,
+                strip_newline_in_stdout=False,
+            )
+        except GitCommandError:
+            return None
+        return content
+
+    @staticmethod
+    def _read_disk_content(absolute: str) -> Optional[bytes]:
+        """The content of the file on the disk, None when it is not there."""
+        if not os.path.isfile(absolute):
+            return None
+        with file_open_read_bytes(absolute) as file_:
+            return file_.read()
 
     @staticmethod
     def _read_stage(repo: "Repo", stage: int, relative: str) -> Optional[bytes]:

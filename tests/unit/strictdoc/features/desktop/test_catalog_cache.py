@@ -74,7 +74,7 @@ def test_001_the_cache_keeps_the_projects_the_user_and_the_date(
 
     assert cache.load() == entry
     content = _read_content(cache.path)
-    assert content["version"] == 1
+    assert content["version"] == 2
     assert {
         key_: content[key_]
         for key_ in (
@@ -114,7 +114,7 @@ def test_002_a_damaged_or_foreign_file_is_no_cache(tmp_path: Path) -> None:
     unknown_role["projects"][0]["role"] = "emperor"
     missing_field = json.loads(json.dumps(valid))
     del missing_field["username"]
-    other_version = dict(valid, version=2)
+    other_version = dict(valid, version=3)
 
     for text_ in (
         "{not json",

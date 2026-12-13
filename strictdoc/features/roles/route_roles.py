@@ -17,6 +17,7 @@ from starlette.routing import compile_path
 from strictdoc.features.roles.roles import (
     ROLE_ADMINISTRATOR,
     ROLE_AUTHOR,
+    ROLE_PUBLISHER,
     ROLE_READER,
 )
 
@@ -130,15 +131,21 @@ ROUTE_ROLES: Dict[RouteKey, str] = {
         "POST /actions/project_index/import_docx_preview",
         "POST /actions/project_index/import_docx",
     ),
+    # Publishing a version needs the publisher role. This table checks the
+    # role on the project only. It does not read the OWNERS list of a document,
+    # so an author named there does not publish through these routes.
+    **_routes(
+        ROLE_PUBLISHER,
+        "POST /actions/git/tag",
+        "GET /actions/git/version_document",
+        "POST /actions/git/version_document",
+    ),
     **_routes(
         ROLE_ADMINISTRATOR,
-        "POST /actions/git/tag",
         "POST /actions/git/sync",
         "POST /actions/git/sync/resolve",
         "POST /actions/git/sync/abort",
         "GET /actions/git/sync_conflicts",
-        "GET /actions/git/version_document",
-        "POST /actions/git/version_document",
         "POST /actions/git/push",
         "POST /actions/git/create_repository",
         "POST /actions/git/submodule_add",
@@ -160,8 +167,6 @@ ROUTE_ROLES: Dict[RouteKey, str] = {
         "GET /actions/table/get_document_custom_meta_new_inline",
         "GET /audit",
         "GET /members",
-        "POST /actions/members/set",
-        "POST /actions/members/remove",
         "POST /actions/suspect/baseline",
         "POST /actions/hierarchy/resolve_references",
         # FastAPI's own documentation of the routes (disabled behind a login

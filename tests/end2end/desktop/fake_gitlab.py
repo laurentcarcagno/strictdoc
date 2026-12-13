@@ -3,6 +3,13 @@ A small HTTP server that answers like the parts of GitLab that the sign-in of
 the desktop application uses: the authorization page, the token endpoint, the
 revocation endpoint and the user of the API.
 
+It answers like a Keycloak realm too, under "/realms/test" (one server, so
+that the tests that sign in to GitLab pass with no change): the authorization
+point with "prompt=none", a sign-in page, the token point with tokens that are
+JWTs whose "groups" claim lists the groups of the user, and the revocation
+point. The groups come from the test or, by default, from the access levels of
+the projects.
+
 It follows what the test GitLab does (see D2-0): a registered application, a
 loopback callback address with any port, and, once the user is signed in to
 GitLab, an authorization page that answers 200 with a page whose script sets
@@ -11,11 +18,15 @@ window.location to the callback address. It is not a 302 redirect.
 
 import base64
 import hashlib
+import html
+import http.client
 import json
+import re
 import secrets
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any, Dict, List, Optional, Set
+from typing import Any, Dict, List, Optional, Set, Tuple
 from urllib.parse import parse_qs, unquote, urlencode, urlparse
 
 CLIENT_ID = "fake-desktop-application"
@@ -27,6 +38,14 @@ CALLBACK_PATH = "/__desktop/oauth/callback"
 # The group of the catalog and its identifier.
 GROUP_PATH = "demo"
 GROUP_ID = 7
+
+# The Keycloak realm of the fake, and its public client.
+KEYCLOAK_REALM_PATH = "/realms/test"
+KEYCLOAK_CLIENT_ID = "strictdoc-desktop"
+KEYCLOAK_CALLBACK_PATH = "/__desktop/oidc/callback"
+# The groups of the real token of the test Keycloak that name no project.
+OTHER_GROUPS = ("/infra-admins", "/kb-isis")
+KEYCLOAK_TOKEN_SECONDS = 300
 
 # GitLab access levels.
 GUEST = 10
@@ -57,6 +76,12 @@ CATALOG_FORBIDDEN = "forbidden"
 REVOKE_GRANT = "grant"
 # GitLab does not answer well: 503.
 REVOKE_FAIL = "fail"
+
+
+_KEYCLOAK_AUTH_PATH = KEYCLOAK_REALM_PATH + "/protocol/openid-connect/auth"
+_KEYCLOAK_TOKEN_PATH = KEYCLOAK_REALM_PATH + "/protocol/openid-connect/token"
+_KEYCLOAK_REVOKE_PATH = KEYCLOAK_REALM_PATH + "/protocol/openid-connect/revoke"
+_KEYCLOAK_LOGIN_PATH = KEYCLOAK_REALM_PATH + "/login"
 
 
 class FakeGitLab:
@@ -96,6 +121,28 @@ class FakeGitLab:
         # The life of the access tokens that the server gives, in seconds.
         self.expires_in: int = 7200
         self.refresh_mode: str = REFRESH_GRANT
+        # The Keycloak side. The groups of the token: the ones that the test
+        # gives, else computed when the token is issued from access_levels.
+        self.keycloak_groups: Optional[List[str]] = None
+        # Whether the user has a session at the realm: None follows GitLab (a
+        # session once an authorization of GitLab was granted).
+        self.keycloak_has_session: Optional[bool] = None
+        self.keycloak_username: str = USERNAME
+        # Whether the token says that Keycloak verified the address.
+        self.keycloak_email_verified: bool = True
+        # The authorization requests that were accepted (their query).
+        self.keycloak_authorization_requests: List[Dict[str, str]] = []
+        self.keycloak_login_page_count: int = 0
+        self.keycloak_refresh_mode: str = REFRESH_GRANT
+        # With CATALOG_UNAVAILABLE, the token point answers 503.
+        self.keycloak_mode: str = CATALOG_GRANT
+        self.keycloak_revoked_tokens: List[str] = []
+        self.keycloak_expires_in: int = KEYCLOAK_TOKEN_SECONDS
+        self._is_keycloak_logged_in: bool = False
+        self._is_gitlab_granted: bool = False
+        self._keycloak_codes: Dict[str, Dict[str, str]] = {}
+        self._keycloak_refresh_tokens: Set[str] = set()
+        self._keycloak_given: Set[str] = set()
         self._refresh_tokens: Set[str] = set()
         # code -> the authorization request that issued it.
         self._codes: Dict[str, Dict[str, str]] = {}
@@ -116,6 +163,8 @@ class FakeGitLab:
                 }
                 if url.path == "/oauth/authorize":
                     outer.handle_authorize(self, query)
+                elif url.path == _KEYCLOAK_AUTH_PATH:
+                    outer.handle_keycloak_authorize(self, query)
                 elif url.path == "/api/v4/user":
                     outer.handle_user(self)
                 elif unquote(url.path).startswith("/api/v4/groups/"):
@@ -132,7 +181,13 @@ class FakeGitLab:
                         self.rfile.read(length).decode("utf-8")
                     ).items()
                 }
-                if url.path == "/oauth/token":
+                if url.path == _KEYCLOAK_TOKEN_PATH:
+                    outer.handle_keycloak_token(self, form)
+                elif url.path == _KEYCLOAK_REVOKE_PATH:
+                    outer.handle_keycloak_revoke(self, form)
+                elif url.path == _KEYCLOAK_LOGIN_PATH:
+                    outer.handle_keycloak_login(self, form)
+                elif url.path == "/oauth/token":
                     outer.handle_token(self, form)
                 elif url.path == "/oauth/revoke":
                     outer.handle_revoke(self, form)
@@ -159,6 +214,11 @@ class FakeGitLab:
         SameSite=Strict cookie of the home server.
         """
         return f"http://localhost:{self.port}"
+
+    @property
+    def keycloak_url(self) -> str:
+        """The address of the realm of the fake Keycloak."""
+        return self.url + KEYCLOAK_REALM_PATH
 
     def start(self) -> None:
         self._thread.start()
@@ -204,6 +264,9 @@ class FakeGitLab:
             )
             return
         self.authorization_requests.append(dict(query))
+        if self.mode != MODE_DENY:
+            # The sign-in opened the session of the realm in the browser.
+            self._is_gitlab_granted = True
         if self.mode == MODE_DENY:
             parameters = {"error": "access_denied", "state": query["state"]}
         else:
@@ -290,9 +353,187 @@ class FakeGitLab:
         self._refresh_tokens.discard(token)
         self.send_json(handler, 200, {})
 
+    def handle_keycloak_authorize(
+        self, handler: BaseHTTPRequestHandler, query: Dict[str, str]
+    ) -> None:
+        redirect_uri = query.get("redirect_uri", "")
+        parts = urlparse(redirect_uri)
+        if (
+            query.get("client_id") != KEYCLOAK_CLIENT_ID
+            or parts.scheme != "http"
+            or parts.hostname != "127.0.0.1"
+            or parts.path != KEYCLOAK_CALLBACK_PATH
+            or query.get("response_type") != "code"
+            or query.get("code_challenge_method") != "S256"
+            or len(query.get("code_challenge", "")) == 0
+            or len(query.get("state", "")) == 0
+            or "openid" not in query.get("scope", "").split()
+        ):
+            self.send_text(handler, 400, "Invalid parameter: redirect_uri")
+            return
+        self.keycloak_authorization_requests.append(dict(query))
+        if self._has_keycloak_session():
+            self._redirect_to_callback(handler, query)
+        elif query.get("prompt") == "none":
+            self._redirect(
+                handler,
+                f"{redirect_uri}?"
+                + urlencode(
+                    {"error": "login_required", "state": query["state"]}
+                ),
+            )
+        else:
+            self.keycloak_login_page_count += 1
+            fields = "".join(
+                f'<input type="hidden" name="{html.escape(name_)}" '
+                f'value="{html.escape(value_)}"/>'
+                for name_, value_ in query.items()
+            )
+            self.send_text(
+                handler,
+                200,
+                "<!DOCTYPE html><html><body><h1>Sign in</h1>"
+                f'<form method="post" action="{self.keycloak_url}/login">'
+                f"{fields}"
+                '<button type="submit" data-testid="fake-keycloak-sign-in">'
+                "Sign in</button></form></body></html>",
+                content_type="text/html",
+            )
+
+    def handle_keycloak_login(
+        self, handler: BaseHTTPRequestHandler, form: Dict[str, str]
+    ) -> None:
+        self._is_keycloak_logged_in = True
+        self._redirect_to_callback(handler, form)
+
+    def handle_keycloak_token(
+        self, handler: BaseHTTPRequestHandler, form: Dict[str, str]
+    ) -> None:
+        if self.keycloak_mode == CATALOG_UNAVAILABLE:
+            self.send_json(handler, 503, {"error": "unavailable"})
+            return
+        if form.get("grant_type") == "refresh_token":
+            refresh_token = form.get("refresh_token", "")
+            # A refresh token works once, the answer gives the next.
+            if (
+                self.keycloak_refresh_mode == REFRESH_INVALID_GRANT
+                or form.get("client_id") != KEYCLOAK_CLIENT_ID
+                or refresh_token not in self._keycloak_refresh_tokens
+            ):
+                self.send_json(
+                    handler,
+                    400,
+                    {
+                        "error": "invalid_grant",
+                        "error_description": "Session not active",
+                    },
+                )
+                return
+            self._keycloak_refresh_tokens.discard(refresh_token)
+            self.send_json(handler, 200, self._create_keycloak_tokens())
+            return
+        # A code works once.
+        request = self._keycloak_codes.pop(form.get("code", ""), None)
+        if (
+            request is None
+            or form.get("grant_type") != "authorization_code"
+            or form.get("client_id") != KEYCLOAK_CLIENT_ID
+            or form.get("redirect_uri") != request["redirect_uri"]
+            or self._create_challenge(form.get("code_verifier", ""))
+            != request["code_challenge"]
+        ):
+            self.send_json(handler, 400, {"error": "invalid_grant"})
+            return
+        self.send_json(handler, 200, self._create_keycloak_tokens())
+
+    def handle_keycloak_revoke(
+        self, handler: BaseHTTPRequestHandler, form: Dict[str, str]
+    ) -> None:
+        token = form.get("token", "")
+        self.keycloak_revoked_tokens.append(token)
+        self._keycloak_refresh_tokens.discard(token)
+        self.send_json(handler, 200, {})
+
+    def get_keycloak_issued_tokens(self) -> Set[str]:
+        """Every access token and refresh token that Keycloak gave."""
+        return set(self._keycloak_given)
+
     def get_issued_tokens(self) -> Set[str]:
         """Every access token and refresh token that this server gave."""
         return set(self._access_tokens) | self._refresh_tokens | self._given
+
+    def _has_keycloak_session(self) -> bool:
+        if self._is_keycloak_logged_in:
+            return True
+        if self.keycloak_has_session is not None:
+            return self.keycloak_has_session
+        return self._is_gitlab_granted
+
+    def _redirect_to_callback(
+        self, handler: BaseHTTPRequestHandler, request: Dict[str, str]
+    ) -> None:
+        code = secrets.token_urlsafe(24)
+        self._keycloak_codes[code] = dict(request)
+        self._redirect(
+            handler,
+            f"{request['redirect_uri']}?"
+            + urlencode({"code": code, "state": request["state"]}),
+        )
+
+    def _get_keycloak_groups(self) -> List[str]:
+        if self.keycloak_groups is not None:
+            return list(self.keycloak_groups)
+        groups: List[str] = []
+        for id_, project_ in sorted(self.projects.items()):
+            level = self.access_levels.get(id_, 0)
+            suffix = (
+                "admins"
+                if level >= MAINTAINER
+                else "authors"
+                if level >= DEVELOPER
+                else "readers"
+                if level >= REPORTER
+                else None
+            )
+            if suffix is None:
+                continue
+            path = project_["path_with_namespace"][len(GROUP_PATH) + 1 :]
+            groups.append(f"/strictdoc/{path}/{suffix}")
+        return groups + list(OTHER_GROUPS)
+
+    def _create_keycloak_tokens(self) -> Dict[str, Any]:
+        now = int(time.time())
+        claims = {
+            "iss": self.keycloak_url,
+            "azp": KEYCLOAK_CLIENT_ID,
+            "aud": "account",
+            "sub": "00000000-0000-0000-0000-000000004242",
+            "iat": now,
+            "exp": now + self.keycloak_expires_in,
+            "preferred_username": self.keycloak_username,
+            "name": DISPLAY_NAME,
+            "email": EMAIL,
+            "email_verified": self.keycloak_email_verified,
+            "groups": self._get_keycloak_groups(),
+        }
+        access_token = create_jwt(claims)
+        refresh_token = secrets.token_urlsafe(24)
+        self._keycloak_refresh_tokens.add(refresh_token)
+        self._keycloak_given.update((access_token, refresh_token))
+        return {
+            "access_token": access_token,
+            "token_type": "Bearer",
+            "expires_in": self.keycloak_expires_in,
+            "refresh_token": refresh_token,
+            "scope": "openid offline_access profile email",
+        }
+
+    @staticmethod
+    def _redirect(handler: BaseHTTPRequestHandler, location: str) -> None:
+        handler.send_response(302)
+        handler.send_header("Location", location)
+        handler.send_header("Content-Length", "0")
+        handler.end_headers()
 
     def _create_tokens(self, scope: str) -> Dict[str, Any]:
         access_token = secrets.token_urlsafe(24)
@@ -434,3 +675,84 @@ class FakeGitLab:
     def _create_challenge(code_verifier: str) -> str:
         digest = hashlib.sha256(code_verifier.encode("ascii")).digest()
         return base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")
+
+
+def create_jwt(claims: Dict[str, Any]) -> str:
+    """A token of the shape of a JWT, with a random signature."""
+    header = {"alg": "RS256", "typ": "JWT"}
+    return ".".join(
+        _encode_base64url(part_)
+        for part_ in (
+            json.dumps(header).encode("utf-8"),
+            json.dumps(claims).encode("utf-8"),
+            secrets.token_bytes(32),
+        )
+    )
+
+
+def follow_keycloak_authorization(url: str) -> Dict[str, str]:
+    """
+    Ask the authorization page of the fake Keycloak, without following the
+    redirect, and return the parameters of the address it gives (the code and
+    the state, or the error). A page that answers 200 is an assertion error.
+    """
+    status, headers, _ = _get(url)
+    assert status == 302, f"The authorization answered {status}."
+    return _get_query(headers["Location"])
+
+
+def sign_in_on_keycloak_page(url: str) -> Dict[str, str]:
+    """
+    Ask the authorization page of the fake Keycloak, which shows its sign-in
+    page, and send the form. It returns the parameters of the callback.
+    """
+    status, _, body = _get(url)
+    assert status == 200, f"The authorization answered {status}."
+    action = re.search(r'action="([^"]+)"', body)
+    assert action is not None
+    fields = {
+        html.unescape(name_): html.unescape(value_)
+        for name_, value_ in re.findall(
+            r'<input type="hidden" name="([^"]*)" value="([^"]*)"', body
+        )
+    }
+    parts = urlparse(html.unescape(action.group(1)))
+    assert parts.hostname is not None
+    connection = http.client.HTTPConnection(parts.hostname, parts.port)
+    try:
+        connection.request(
+            "POST",
+            parts.path,
+            body=urlencode(fields),
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+        )
+        response = connection.getresponse()
+        response.read()
+        assert response.status == 302, f"The login answered {response.status}."
+        return _get_query(response.getheader("Location", ""))
+    finally:
+        connection.close()
+
+
+def _get(url: str) -> Tuple[int, Dict[str, str], str]:
+    parts = urlparse(url)
+    assert parts.hostname is not None
+    connection = http.client.HTTPConnection(parts.hostname, parts.port)
+    try:
+        connection.request("GET", f"{parts.path}?{parts.query}")
+        response = connection.getresponse()
+        body = response.read().decode("utf-8")
+        return response.status, dict(response.getheaders()), body
+    finally:
+        connection.close()
+
+
+def _get_query(location: str) -> Dict[str, str]:
+    return {
+        name_: values_[0]
+        for name_, values_ in parse_qs(urlparse(location).query).items()
+    }
+
+
+def _encode_base64url(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).decode("ascii").rstrip("=")

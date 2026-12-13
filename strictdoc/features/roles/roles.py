@@ -1,7 +1,8 @@
 """
-The four roles and the mapping from groups to roles.
+The five roles and the mapping from groups to roles.
 
-A role includes the ones below it: reader, reviewer, author, administrator.
+A role includes the ones below it: reader, reviewer, author, publisher,
+administrator.
 """
 
 from typing import Dict, List, Mapping, Optional, Sequence
@@ -9,10 +10,17 @@ from typing import Dict, List, Mapping, Optional, Sequence
 ROLE_READER = "reader"
 ROLE_REVIEWER = "reviewer"
 ROLE_AUTHOR = "author"
+ROLE_PUBLISHER = "publisher"
 ROLE_ADMINISTRATOR = "administrator"
 
 # From the lowest to the highest.
-ROLES = (ROLE_READER, ROLE_REVIEWER, ROLE_AUTHOR, ROLE_ADMINISTRATOR)
+ROLES = (
+    ROLE_READER,
+    ROLE_REVIEWER,
+    ROLE_AUTHOR,
+    ROLE_PUBLISHER,
+    ROLE_ADMINISTRATOR,
+)
 
 
 def role_rank(role: str) -> int:

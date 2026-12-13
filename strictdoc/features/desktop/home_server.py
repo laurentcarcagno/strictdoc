@@ -9,6 +9,7 @@ from fastapi import FastAPI
 from strictdoc.features.desktop import window
 from strictdoc.features.desktop.home_app import create_home_app
 from strictdoc.features.desktop.local_server import LocalServer
+from strictdoc.features.desktop.oidc_keycloak import create_keycloak_keeper
 from strictdoc.features.desktop.secret_store import KeyringSecretStore
 from strictdoc.features.desktop.token_store import TokenKeeper
 
@@ -31,7 +32,9 @@ def create_home_application() -> FastAPI:
     """
     secret_store = KeyringSecretStore()
     return create_home_app(
-        keeper=TokenKeeper(secret_store), secret_store=secret_store
+        keeper=TokenKeeper(secret_store),
+        keycloak_keeper=create_keycloak_keeper(secret_store),
+        secret_store=secret_store,
     )
 
 

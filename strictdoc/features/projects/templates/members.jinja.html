@@ -1,10 +1,10 @@
 {% extends "shell.jinja.html" %}
-{#- The names of the roles, as the interface shows them; the forms post the
-    English value. -#}
+{#- The names of the roles, as the interface shows them. -#}
 {%- set role_labels = {
   "reader": _("reader"),
   "reviewer": _("reviewer"),
   "author": _("author"),
+  "publisher": _("publisher"),
   "administrator": _("administrator"),
 } -%}
 
@@ -31,70 +31,38 @@
 {% block heading %}{{ _("Members") }}{% endblock %}
 
 {% block content %}
-  {%- if error %}<p class="hem-error hem-error--banner" data-testid="members-error">{{ error }}</p>{% endif %}
+  <p class="hem-note" data-testid="members-help">{{ _("The groups of the login server give the roles of this project. They are managed in the login server.") }}</p>
 
-  <section class="hem-card">
+  {%- for group_ in groups %}
+  <section class="hem-card" data-testid="members-group">
     <div class="hem-card__header">
-      <span class="hem-label">{{ _("Members of the project") }}</span>
-      <span class="hem-mono hem-card__meta">{{ rows|length }}</span>
+      <span class="hem-label">{% if group_.platform %}{{ _("Platform administrators") }}{% else %}{{ role_labels[group_.role] }}{% endif %}</span>
+      <span class="hem-mono hem-card__meta">{{ _("Group") }} <span data-testid="group-path">{{ group_.path }}</span></span>
     </div>
-    {%- if rows %}
+    {%- if directory_note %}
+    <div class="hem-card__footer">
+      <p class="hem-note" data-testid="directory-note">{{ directory_note }}</p>
+    </div>
+    {%- elif group_.members is none %}
+    <div class="hem-card__footer">
+      <p class="hem-note" data-testid="directory-note">{{ _("This group does not exist in the login server.") }}</p>
+    </div>
+    {%- elif group_.members %}
     <table class="hem-table" data-testid="members-table">
-      <tr><th>{{ _("User") }}</th><th>{{ _("Role") }}</th><th></th></tr>
-      {%- for user_, role_ in rows %}
+      <tr><th>{{ _("User") }}</th><th>{{ _("Name") }}</th><th>{{ _("E-mail") }}</th></tr>
+      {%- for user_ in group_.members %}
       <tr data-testid="member-row">
-        <td class="hem-mono">{{ user_ }}</td>
-        <td>
-          <form class="hem-inline-form" method="post" action="/actions/members/set">
-            <input type="hidden" name="user" value="{{ user_ }}"/>
-            <select class="hem-select" name="role" aria-label="{{ _("Role of %(user)s", user=user_) }}">
-              {%- for r_ in roles %}<option value="{{ r_ }}"{% if r_ == role_ %} selected{% endif %}>{{ role_labels[r_] }}</option>{% endfor -%}
-            </select>
-            <button class="hem-btn hem-btn--ghost hem-btn--sm">{{ _("Change") }}</button>
-          </form>
-        </td>
-        <td class="hem-table__actions">
-          <form method="post" action="/actions/members/remove">
-            <input type="hidden" name="user" value="{{ user_ }}"/>
-            <button class="hem-btn hem-btn--danger hem-btn--sm">{{ _("Remove") }}</button>
-          </form>
-        </td>
+        <td class="hem-mono">{{ user_.username }}</td>
+        <td>{{ user_.name }}</td>
+        <td>{{ user_.email }}</td>
       </tr>
       {%- endfor %}
     </table>
     {%- else %}
-    <table class="hem-table" data-testid="members-table"><tr><th>{{ _("User") }}</th><th>{{ _("Role") }}</th><th></th></tr></table>
     <div class="hem-empty hem-empty--inline">
       <span class="hem-eyebrow">{{ _("No member") }}</span>
-      <p class="hem-note">{{ _("Only the groups of the login server give access to this project.") }}</p>
     </div>
     {%- endif %}
   </section>
-
-  <section class="hem-card">
-    <div class="hem-card__header"><span class="hem-label">{{ _("Add a member") }}</span></div>
-    <form class="hem-form hem-form--row" method="post" action="/actions/members/set" data-testid="members-add">
-      <label class="hem-field hem-field--grow">
-        <span class="hem-field__label">{{ _("User name") }}</span>
-        <input class="hem-input hem-mono" name="user" required list="directory-users" autocomplete="off"/>
-      </label>
-      <datalist id="directory-users">
-        {%- for user_ in suggestions %}<option value='{{ user_.username }}'>{{ user_.label() }}</option>{% endfor -%}
-      </datalist>
-      <label class="hem-field">
-        <span class="hem-field__label">{{ _("Role") }}</span>
-        <select class="hem-select" name="role">
-          {%- for r_ in roles %}<option value="{{ r_ }}">{{ role_labels[r_] }}</option>{% endfor -%}
-        </select>
-      </label>
-      <div class="hem-form__actions">
-        <button class="hem-btn" type="submit">{{ _("Add") }}</button>
-      </div>
-    </form>
-    <div class="hem-card__footer">
-      <p class="hem-note" data-testid="directory-note">{{ directory_note }}</p>
-      <p class="hem-note">{% trans whoami='<a href="/whoami">/whoami</a>'|safe %}The user name is the one shown after the login (see {{ whoami }}). Every member reads all the documents. The author of a document names its reviewers.{% endtrans %}</p>
-      <p class="hem-note"><span class="hem-label">{{ _("Roles") }}</span> {{ _("reader reads; reviewer also comments on every document; author also writes and names reviewers; administrator also manages the members.") }}</p>
-    </div>
-  </section>
+  {%- endfor %}
 {% endblock %}

@@ -1,11 +1,12 @@
 import copy
 import json
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Iterator, List, Optional
 
 import pytest
 from gitlab.exceptions import GitlabGetError
 
+from strictdoc.features.i18n import i18n
 from strictdoc.features.project_catalog.catalog import (
     CatalogError,
     CatalogProject,
@@ -81,7 +82,8 @@ class FakeGroups:
     def get(self, path: str) -> FakeObject:
         if self.error is not None:
             raise self.error
-        if path != ROOT_GROUP_PATH:
+        # GitLab finds a group without the case.
+        if path.casefold() != ROOT_GROUP_PATH.casefold():
             raise GitlabGetError("404 Group Not Found", 404)
         return self.group
 
@@ -232,3 +234,55 @@ def test_011_a_server_error_is_unreachable_and_a_refusal_is_not() -> None:
     with pytest.raises(CatalogError) as caught:
         catalog.list_projects(IDENTITY)
     assert not isinstance(caught.value, CatalogUnreachableError)
+
+
+def test_012_the_root_group_is_compared_without_case() -> None:
+    records = _read_records()
+    expected = {
+        project_.display_path for project_ in _list_projects(records).values()
+    }
+    catalog = GitLabCatalog(FakeClient(records), ROOT_GROUP_PATH.lower())
+
+    paths = {
+        project_.display_path for project_ in catalog.list_projects(IDENTITY)
+    }
+
+    assert ROOT_GROUP_PATH.lower() != ROOT_GROUP_PATH
+    assert paths == expected
+
+
+@pytest.fixture(name="english")
+def fixture_english() -> Iterator[None]:
+    i18n.set_language("en")
+    yield
+    i18n.set_language(i18n.DEFAULT_LANGUAGE)
+
+
+def test_013_the_messages_for_the_user_do_not_name_gitlab(
+    english: None,
+) -> None:
+    del english
+    client = FakeClient(_read_records())
+    catalog = GitLabCatalog(client, ROOT_GROUP_PATH)
+    expected = {
+        "en": {
+            403: "The server refuses to list the projects of the group "
+            f"{ROOT_GROUP_PATH}: 403: Refused",
+            503: "The server cannot be reached to list the projects of the "
+            f"group {ROOT_GROUP_PATH}: 503: Refused",
+        },
+        "fr": {
+            403: "Le serveur refuse de lister les projets du groupe "
+            f"{ROOT_GROUP_PATH} : 403: Refused",
+            503: "Le serveur est injoignable pour lister les projets du "
+            f"groupe {ROOT_GROUP_PATH} : 503: Refused",
+        },
+    }
+    for language_, messages_ in expected.items():
+        i18n.set_language(language_)
+        for code_, message_ in messages_.items():
+            client.groups.error = GitlabGetError("Refused", code_)
+            with pytest.raises(CatalogError) as caught:
+                catalog.list_projects(IDENTITY)
+            assert str(caught.value) == message_
+            assert "gitlab" not in str(caught.value).casefold()

@@ -5,10 +5,12 @@ from tests.support.projects_fixture import (
     ROOT,
     as_user,
     client_for,
+    group,
     make_dispatcher,
 )
 
-ALPHA_ADMIN = as_user("alpha-admins", user="ann")
+ALPHA_ADMIN = as_user(group("alpha", "admins"), user="ann")
+ALPHA_PUBLISHER = as_user(group("alpha", "publishers"), user="pat")
 
 
 @pytest.fixture(name="french")
@@ -40,18 +42,22 @@ def test_001_the_portal_and_the_project_speak_french(tmp_path, monkeypatch):
 
 
 @pytest.mark.usefixtures("french")
-def test_002_the_role_names_are_french_and_the_form_posts_english(
+def test_002_the_role_names_are_french_on_the_members_page_and_the_portal(
     tmp_path, monkeypatch
 ):
     dispatcher = make_dispatcher(tmp_path, monkeypatch)
     alpha = client_for(dispatcher, f"alpha.{ROOT}")
     page = alpha.get("/members", headers=ALPHA_ADMIN).text
-    assert '<option value="reviewer">relecteur</option>' in page
-    response = alpha.post(
-        "/actions/members/set",
-        data={"user": "carol", "role": "reviewer"},
-        headers=ALPHA_ADMIN,
-        follow_redirects=False,
+    assert "administrateur" in page
+    assert "publieur" in page
+    assert "Administrateurs de la plateforme" in page
+    assert "Groupe" in page
+    assert "<form" not in page
+    assert (
+        "Les groupes du serveur de connexion donnent les rôles de ce projet."
+        in page
     )
-    assert response.status_code == 303
-    assert "carol" in alpha.get("/members", headers=ALPHA_ADMIN).text
+    assert "La liste des membres n&#39;est pas disponible" in page
+    portal = client_for(dispatcher, ROOT)
+    listing = portal.get("/_projects", headers=ALPHA_PUBLISHER).text
+    assert "<td>publieur</td>" in listing

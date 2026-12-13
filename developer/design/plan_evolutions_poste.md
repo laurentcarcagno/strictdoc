@@ -160,7 +160,7 @@ Ordre : E0, E1, E2, E9, E3, E4, E5, E6, E7, E8, E10. Les suppressions (E2) passe
 | E3-2 | Poste : connexion OIDC Keycloak (E-06), en reprenant `oauth_gitlab.py` (PKCE, `state`, rappel) et `token_store.py` ; rôles par `role_service` ; catalogue filtré (E-05) ; `permissions.py` délègue. | unitaires ; end2end avec un fournisseur OIDC simulé | aucun écran Keycloak de plus ; un lecteur voit les actions grisées |
 | E3-3 | Garde de commit du relecteur (E-05). | unitaires : un diff hors commentaires est refusé | |
 | E3-4 | Web : `role_service` derrière `PrincipalMiddleware` ; retrait des membres (E-07) ; page des membres en lecture seule depuis `directory.py`. | unit_server existants adaptés | un projet du registre donne les mêmes rôles qu'avant avec les nouveaux groupes |
-| E3-5 | Exigences SDOC-SRS-1260 et suivantes ; guide de déploiement (groupes, niveau Developer pour tous, client Keycloak). | | relu |
+| E3-5 | Exigences SDOC-SRS-1261 et suivantes (1260 est pris par E9-1) ; guide de déploiement (groupes, niveau Developer pour tous, client Keycloak). | | relu |
 
 ### E4 Commentaires partagés
 
@@ -226,6 +226,8 @@ Ordre : E0, E1, E2, E9, E3, E4, E5, E6, E7, E8, E10. Les suppressions (E2) passe
 | `strictdoc/features/kb/*`, `features/llm/config.py` | E8 |
 | Les 54 fichiers partagés et les 9 documents d'architecture du tableau 13 de l'inventaire E2-1 (`.claude/evolutions/fiches/E2-1.md`), approuvés par l'utilisateur le 2026-12-12 | E2 |
 | `architecture/02-modele-sdoc-et-grammaire.md` et `tests/integration/self_testing/commands/passthrough/01_hello_world`, approuvés par l'utilisateur le 2026-12-12 (`.claude/evolutions/fiches/E2-6-decisions.md`) | E2-6 |
+| `strictdoc/features/i18n/locales/fr/LC_MESSAGES/strictdoc.po` : chaque tâche y ajoute à la main ses propres entrées, sans `update_catalogs.py` (approuvé par l'utilisateur le 2026-12-12) | E3 à E10 |
+| `strictdoc/server/app.py` (l. 169, 250-263) et `strictdoc/core/project_config.py` (`member_role` → `group_role`, l. 521-524), approuvés par l'utilisateur le 2026-12-13 | E3-4 |
 
 ## 6. Vérification
 

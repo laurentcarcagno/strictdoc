@@ -625,6 +625,197 @@ schemes and styles when it renders the raw HTML of a Markdown field.
 **Rationale**: A requirements document is shared and rendered by the web server. Raw HTML
 must not run scripts or load active content.
 
+## Roles
+
+**Type**: SECTION \
+**MID**: 82e080990a474baab1d8859b3d2108d7 \
+**UID**: SECTION-SRS-Roles
+
+### Five ordered roles
+
+**MID**: 571dd72a3e984c7299486163c3e6e19f \
+**UID**: SDOC-SRS-1261 \
+**Status**: Active
+
+**Statement**: StrictDoc shall order the roles reader, reviewer, author, publisher and
+administrator from the lowest to the highest, and shall let each role do what
+the roles below it do.
+
+**Rationale**: A team gives each person the role that fits the work. Ordered roles let one
+rule name the lowest role that an action needs.
+
+### Role on a project from the Keycloak groups
+
+**MID**: 4964f025961f44bd84332627a497e8e0 \
+**UID**: SDOC-SRS-1262 \
+**Status**: Active
+
+**Statement**: StrictDoc shall give a user, on a project, the highest role among the groups
+`/strictdoc/<project path>/readers`, `reviewers`, `authors`, `publishers` and
+`admins` that the user belongs to, and shall ignore every other group except
+the one of SDOC-SRS-1263. The project path is compared without regard to case
+and to the slashes at its ends.
+
+**Rationale**: One directory of groups gives the roles of the web server and of the desktop
+application. A group of another form gives nothing, so a stray group grants no
+access.
+
+### Platform administrator
+
+**MID**: 8d2c1a62c46944cf90e8df32976c2aa9 \
+**UID**: SDOC-SRS-1263 \
+**Status**: Active
+
+**Statement**: StrictDoc shall give the administrator role on every project to a user who
+belongs to the group `/strictdoc/_platform/admins`.
+
+**Rationale**: The administrators of the platform run all the projects. They do not need to
+join the groups of each one.
+
+### Projects of a user
+
+**MID**: 0946051cd0e249c282dde63c3145a268 \
+**UID**: SDOC-SRS-1264 \
+**Status**: Active
+
+**Statement**: StrictDoc shall list for a user only the projects on which the groups of
+that user give a role.
+
+**Rationale**: The list of the projects of a user follows the groups and nothing else, so
+that Keycloak is the one place where access is decided.
+
+### Comments on a document
+
+**MID**: 88d313f44af64cf6b43923c3cf4130a6 \
+**UID**: SDOC-SRS-1265 \
+**Status**: Active
+
+**Statement**: StrictDoc shall let a user named in the REVIEWERS metadata of a document
+comment on that document, even when the role of the user on the project is
+reader.
+
+**Rationale**: A person may comment on one document without holding the reviewer role on
+the whole project. A name in a document gives no access to the project.
+
+### Publication needs the publisher role
+
+**MID**: d312dc09955e4596ace20375e96e944a \
+**UID**: SDOC-SRS-1266 \
+**Status**: Active
+
+**Statement**: StrictDoc's web server shall refuse the publication of a version to a user
+whose role on the project is below publisher.
+
+**Rationale**: A published version fixes a state of the documents for everybody. It has a
+role of its own between author and administrator.
+
+### Roles of the projects of a registry
+
+**MID**: b7edf3ef768e44a9bb297efa96c014a5 \
+**UID**: SDOC-SRS-1267 \
+**Status**: Active
+
+**Statement**: StrictDoc's web server with several projects shall give a user, on each
+project of the registry, the role that the groups in the header
+`X-Forwarded-Groups` give for the path of that project, and shall refuse a
+registry in which two projects have the same group path. The path of a project
+is its `project_path`, or its slug.
+
+**Rationale**: Two projects that share a group path would share their roles. The refusal
+stops a registry that would give a user access to the wrong project.
+
+### Platform administrator of the web server
+
+**MID**: bd77d013d87e462bb78791c1b81598f6 \
+**UID**: SDOC-SRS-1268 \
+**Status**: Active
+
+**Statement**: StrictDoc's web server with several projects shall let the members of the
+group `/strictdoc/_platform/admins` create projects and administer each
+project.
+
+**Rationale**: The creation of a project and the administration of all of them are one
+duty. The platform group holds it.
+
+### Members of the project store give no role
+
+**MID**: 4645b92d37ce4366bf09a0033ef681ab \
+**UID**: SDOC-SRS-1269 \
+**Status**: Active
+
+**Statement**: StrictDoc's web server with several projects shall give no role to the
+members that an older `projects.json` holds, shall leave them in the file, and
+shall offer no way to write members.
+
+**Rationale**: The groups of Keycloak are the only source of roles. A second list of members
+would disagree with them.
+
+### Read-only list of the members
+
+**MID**: c1807af86aa14cda8ceba949d567d5d8 \
+**UID**: SDOC-SRS-1270 \
+**Status**: Active
+
+**Statement**: StrictDoc's web server with several projects shall show the administrator of
+a project a read-only page with the members of each role group of the project
+and of the platform administrators, read from Keycloak. The page shall say when
+a group does not exist, when Keycloak does not answer and when the server has
+no access to Keycloak.
+
+**Rationale**: The administrator sees who holds each role without a second place to edit.
+The groups are managed in Keycloak.
+
+### Reviewers of a document are members
+
+**MID**: 840873235c7a45deb2eb934d452618d1 \
+**UID**: SDOC-SRS-1271 \
+**Status**: Active
+
+**Statement**: While Keycloak answers, StrictDoc's web server with several projects shall
+refuse a name in the REVIEWERS metadata of a document when that user belongs to
+no role group of the project and is not a platform administrator.
+
+**Rationale**: A name that no group knows could never comment. The refusal shows the
+mistake when the name is typed.
+
+### Archived project
+
+**MID**: 28665bdd2b004fd28cbf3e5c1f36ea79 \
+**UID**: SDOC-SRS-1272 \
+**Status**: Active
+
+**Statement**: StrictDoc's web server with several projects shall give every user who has a
+role on an archived project the reader role there, platform administrators
+included.
+
+**Rationale**: An archived project is closed. Nobody changes it, whatever their role.
+
+### Roles option of a registry project
+
+**MID**: 52f6b96b16784973b0e130646d7bd95b \
+**UID**: SDOC-SRS-1273 \
+**Status**: Active
+
+**Statement**: StrictDoc's web server with several projects shall ignore the option `roles`
+of a project of the registry and shall print a warning that names the
+option.
+
+**Rationale**: The roles of a project come from its groups. The warning tells the
+administrator that the option has no effect.
+
+### Roles option of a server with one project
+
+**MID**: cf6b10258e5747ab8e1644aed303caf1 \
+**UID**: SDOC-SRS-1274 \
+**Status**: Active
+
+**Statement**: StrictDoc's web server with one project shall give a user the highest role
+of its option `roles` that one of the groups of the user gives, comparing the
+names of the groups exactly.
+
+**Rationale**: A server with one project has no project path. It keeps the flat group names
+of its own configuration.
+
 ## Desktop application
 
 **Type**: SECTION \
@@ -742,19 +933,20 @@ Reporter access level or a higher one.
 **Rationale**: The projects of a team are spread over sub-groups. A user sees the projects
 that GitLab lets them read, and no others.
 
-### Role from the GitLab access level
+### Role from the Keycloak groups
 
 **MID**: 6bb2cedfae694f3298aa860f8834a55a \
 **UID**: SDOC-SRS-1228 \
 **Status**: Active
 
-**Statement**: StrictDoc shall give the user, on a project of the GitLab catalog, the
-reader role for the Reporter access level, the author role for the Developer
-access level, and the administrator role for the Maintainer and Owner access
-levels, and shall not list a project on which the user is a Guest.
+**Statement**: StrictDoc shall give the user, on a project of the GitLab catalog, the role
+of the Keycloak groups `/strictdoc/<project path>/readers`, `reviewers`,
+`authors`, `publishers` and `admins`. The project path is the GitLab path of
+the project under `gitlab_projects_root`. The access level of the user in
+GitLab gives no role.
 
-**Rationale**: The rights of a user on a document follow the rights that GitLab gives on
-the project, so that the two never disagree.
+**Rationale**: The web server and the desktop application read their roles from one
+directory of groups. GitLab only decides which projects the user can read.
 
 ### Empty start screen with the project catalog
 
@@ -870,18 +1062,20 @@ application.
 **Rationale**: The server of a project knows who edits without a second account or a second
 password.
 
-### Role per project from the GitLab access level
+### Role read again at each opening
 
 **MID**: f1bf392233ca4740ab49c65b520f99bd \
 **UID**: SDOC-SRS-1237 \
 **Status**: Active
 
-**Statement**: StrictDoc shall compute the role of the user on a project from the GitLab access
-level of the user on that project, and shall compute it again each time the
-user opens the project.
+**Statement**: StrictDoc shall read the role of the user on a project again each time the
+user opens the project. When GitLab or Keycloak cannot be reached, StrictDoc
+shall open a project that is already on the computer with the role of the last
+catalog read for the same user.
 
-**Rationale**: An access level can change on GitLab while the application runs. Computing the
-role at each opening keeps the rights of the user in line with GitLab.
+**Rationale**: A group can change while the application runs. Reading the role at each
+opening keeps the rights of the user in line with Keycloak, and a project on
+the computer stays usable offline.
 
 ### Author of the commits
 
@@ -1039,10 +1233,10 @@ that they published, not between Git revisions.
 
 **Statement**: StrictDoc shall provide a "Publish a version" action that creates the next
 version tag of the project and sends it to the remote, and shall reserve that
-action to the administrator of the project.
+action to the publisher role and the roles above it (see SDOC-SRS-1266).
 
-**Rationale**: A published version marks a state of the documents that the team agrees on. Only
-the administrator decides it.
+**Rationale**: A published version marks a state of the documents that the team agrees on. The
+publisher and the administrator decide it.
 
 ### Rights on the merge in the desktop application
 
@@ -1050,12 +1244,13 @@ the administrator decides it.
 **UID**: SDOC-SRS-1250 \
 **Status**: Active
 
-**Statement**: StrictDoc shall let, in the desktop application, an author and an administrator
-update, resolve and abandon a merge, shall let a reader receive the updates
-without sending anything, and shall keep the rules of the web server unchanged.
+**Statement**: StrictDoc shall let, in the desktop application, a user with the author role
+or a higher one update, resolve and abandon a merge, shall let a reader receive
+the updates without sending anything, and shall keep the rules of the web
+server unchanged.
 
-**Rationale**: An author must not stay blocked by a conflict on a document that the author
-edits. A reader only follows the work of the others.
+**Rationale**: A user who edits a document must not stay blocked by a conflict on it. A
+reader only follows the work of the others.
 
 ### Comparison of the published versions
 
@@ -1178,6 +1373,165 @@ application, and shall not check for updates over the network.
 
 **Rationale**: The user and the support know which version runs. The deployment tools of the
 company deliver the updates, so the application makes no request for them.
+
+### Sign-in to Keycloak
+
+**MID**: 905ad69679074beeb7b1555917cfca39 \
+**UID**: SDOC-SRS-1275 \
+**Status**: Active
+
+**Statement**: When the user signs in to GitLab, the desktop application shall go on to sign
+the user in to Keycloak, as a public client with the authorization code flow,
+PKCE S256 and a `state` value, and a callback on a free port of `127.0.0.1`.
+The application shall show no page of Keycloak when a Keycloak session exists,
+shall show the sign-in page once when it does not, and shall refuse a token
+that another realm or another application issued.
+
+**Rationale**: The roles of the user come from Keycloak. The realm and the client come from
+the settings file, and the application says when they are missing.
+
+### Keycloak tokens
+
+**MID**: 25dd2c2469074ca1909819f144eccd09 \
+**UID**: SDOC-SRS-1276 \
+**Status**: Active
+
+**Statement**: The desktop application shall keep the Keycloak tokens in the keyring of the
+system under the entry `keycloak/<host>`, shall renew them before they end,
+and shall revoke and delete them at sign-out. It shall write no token in the
+settings file or in the catalog cache.
+
+**Rationale**: A token is a secret. The keyring is the one place where the application
+keeps one.
+
+### Catalog filtered by the groups
+
+**MID**: 16d77e864c074592bb9ef0930c84e483 \
+**UID**: SDOC-SRS-1277 \
+**Status**: Active
+
+**Statement**: The desktop application shall list a project in the catalog only when GitLab
+lists it for the user and the groups of the user give a role on it
+(SDOC-SRS-1262, SDOC-SRS-1263). The path of the project is its GitLab path
+under the root group, compared without regard to case.
+
+**Rationale**: GitLab says which projects the user can read. Keycloak says which ones the
+user works in.
+
+### Same account in GitLab and Keycloak
+
+**MID**: 99a1ebd79364421e93407866dd1cefd5 \
+**UID**: SDOC-SRS-1278 \
+**Status**: Active
+
+**Statement**: The desktop application shall list no project, and shall revoke the Keycloak
+tokens it received, when the Keycloak account is not the one of the GitLab
+session. The accounts are the same when the user names are the same, or when
+the addresses are the same and Keycloak verified the one of its account.
+
+**Rationale**: The roles belong to a person. A Keycloak account of another person would give
+the roles of that person on the projects of this one.
+
+### Keycloak out of reach
+
+**MID**: fca7a2ea48ff460d88f3e94e564c3406 \
+**UID**: SDOC-SRS-1279 \
+**Status**: Active
+
+**Statement**: While the Keycloak token must be renewed and Keycloak cannot be reached, the desktop application shall use the last
+catalog read for the same user, with its roles. When Keycloak refuses the
+session, the application shall ask the user to sign in again, to Keycloak only
+when GitLab is still signed in. The application shall not read a catalog cache
+whose roles came from the access level of GitLab.
+
+**Rationale**: A project that is on the computer must open without the network. An old cache
+holds roles of another origin and cannot be trusted.
+
+### Rules of the sharing actions
+
+**MID**: c9ff632f4d7e41d9a3159d50f9918425 \
+**UID**: SDOC-SRS-1280 \
+**Status**: Active
+
+**Statement**: The desktop application shall take the rules of its sharing actions from the
+role service of StrictDoc: the update for every role, the commit, the sending
+and the resolution of a merge for the author role and above, and the
+publication of a version for the publisher role and above.
+
+**Rationale**: One table gives the lowest role of each action, so the web server and the
+desktop application cannot disagree.
+
+### Commits of a user who only comments
+
+**MID**: f0ade6ce261f4d47b2b5370048c376a1 \
+**UID**: SDOC-SRS-1281 \
+**Status**: Active
+
+**Statement**: Before each commit of the desktop application for a user whose role is below
+author, StrictDoc shall accept only a change that adds, changes or removes
+comments of that user in a `.sdoc` or Markdown document. StrictDoc shall refuse
+a change to text outside the comments, a comment of another user, a new,
+deleted or moved file, a file that is not a text document, a comment that does
+not end, and a MID that changes or repeats.
+
+**Rationale**: A reviewer may comment and nothing else. The check reads the structure of the
+document before and after, not the lines.
+
+### Refused change stays on the disk
+
+**MID**: 682c1398bcc54c459a7bd124a5d0103e \
+**UID**: SDOC-SRS-1282 \
+**Status**: Active
+
+**Statement**: When it refuses a change, the desktop application shall commit nothing, shall
+keep the file on the disk, and shall say in the status box of the project why
+it refused, with the name of the file, in the language of the application and
+without a word of Git. The reason shall go away when a later change is
+accepted.
+
+**Rationale**: The user must know what to do next. Losing the work would be worse than a
+refusal.
+
+### Threshold of the guard
+
+**MID**: 3e3586420f1a49c28577050c7705660c \
+**UID**: SDOC-SRS-1283 \
+**Status**: Active
+
+**Statement**: The desktop application shall apply the comment-only rule to the roles below
+the one that the edit action of the role service requires, which is author,
+and shall not limit author, publisher and administrator. The routes whose
+changes the application commits shall need that same role.
+
+**Rationale**: The limit of a commenting user is the limit of editing. One threshold avoids
+a role that edits in the page and cannot commit.
+
+### Folder given to a commit
+
+**MID**: ed527612bcc14538ad9c509641f47939 \
+**UID**: SDOC-SRS-1284 \
+**Status**: Active
+
+**Statement**: When a commit names a folder, the desktop application shall check each file
+in it, and shall count a repository inside the folder that is not a registered
+submodule as a new file.
+
+**Rationale**: A folder must not hide a file that the rule would refuse. A repository inside
+a project is not a document.
+
+### Header of a comment of a person
+
+**MID**: eb802adb5091437bb853f899983fe55d \
+**UID**: SDOC-SRS-1285 \
+**Status**: Active
+
+**Statement**: The desktop application shall accept in a comment of a user whose role is
+below author only the header fields that it writes for the comment of a
+person, and shall refuse a field of an AI draft that the user adds or
+changes.
+
+**Rationale**: A person must not give a comment the mark of an AI draft. The mark changes
+how the comment is treated.
 
 ## Graph database
 

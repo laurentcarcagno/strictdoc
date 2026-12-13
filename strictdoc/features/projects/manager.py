@@ -6,17 +6,19 @@ A project that an administrator creates is a folder under the data root with
 a small strictdoc.toml; its application is built at once, added to the
 dispatcher and its lifespan started, so no restart is needed.
 
-Who is administrator of the whole server: the platform administrator groups
-(STRICTDOC_PLATFORM_ADMINS; default: the groups that are administrators of
-every project of the registry). They may create projects and are
-administrator in each one. Anybody else has the
-role that the member list of a project gives them, or that the groups of the
-project give them (registry projects).
+The role of a user comes from the Keycloak groups of the header, decided by
+role_service: /strictdoc/<project path>/{readers,...,admins} for a project,
+and /strictdoc/_platform/admins for the platform administrators. They may
+create projects and are administrator in each one. The members page shows the
+members of these groups, read from Keycloak, and writes nothing.
 """
 
 import datetime as dt
+import functools
 import os
-from typing import Any, Callable, Dict, List, Optional, Sequence
+import sys
+from dataclasses import dataclass
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from fastapi import FastAPI
 from starlette.concurrency import run_in_threadpool
@@ -24,7 +26,11 @@ from starlette.concurrency import run_in_threadpool
 from strictdoc.features.git_config.config import GitConfig
 from strictdoc.features.git_config.setup import provision_repository
 from strictdoc.features.i18n.i18n import gettext
-from strictdoc.features.projects.directory import KeycloakDirectory
+from strictdoc.features.projects.directory import (
+    DirectoryError,
+    DirectoryUser,
+    KeycloakDirectory,
+)
 from strictdoc.features.projects.dispatcher import (
     PROJECT_SLUG_GLOBAL,
     ProjectDispatcher,
@@ -33,14 +39,18 @@ from strictdoc.features.projects.registry import (
     SLUG_PATTERN,
     ProjectSpec,
     build_project_config,
+    find_group_path_owner,
 )
 from strictdoc.features.projects.store import ProjectStore
 from strictdoc.features.roles.principal import Principal
+from strictdoc.features.roles.role_service import (
+    get_platform_admins_group,
+    get_platform_role,
+    get_project_groups,
+    get_registry_project_role,
+)
 from strictdoc.features.roles.roles import (
     ROLE_ADMINISTRATOR,
-    ROLE_READER,
-    ROLES,
-    resolve_role,
     role_rank,
 )
 from strictdoc.helpers.exception import StrictDocException
@@ -54,39 +64,101 @@ DEFAULT_FEATURES = (
     "GIT",
 )
 
-# A group that nobody has: a project with no groups of its own still needs one
-# role entry behind a login proxy.
-NO_GROUP = "__members_only__"
+
+@dataclass(frozen=True)
+class GroupMembers:
+    """One group of a project and its members, as the members page shows."""
+
+    role: str
+    path: str
+    # None: the group does not exist in the login server.
+    members: Optional[List[DirectoryUser]]
+    # The group of the platform administrators, not of the project.
+    platform: bool = False
 
 
 class ProjectMembers:
-    """The member list of one project, as the project application sees it."""
+    """
+    The groups of one project and their members, read-only. The project
+    application and its members page see this object as `members_admin`.
+    """
 
     def __init__(
         self,
-        store: ProjectStore,
-        slug: str,
+        project_path: str,
         directory: Optional[KeycloakDirectory] = None,
     ) -> None:
-        self._store = store
-        self.slug = slug
+        self.project_path = project_path
         # The users of the login server, when the deployment gives access.
         self.directory = directory
 
-    def role_of(self, user: str) -> Optional[str]:
-        return self._store.role_of(self.slug, user)
+    def group_paths(self) -> List[Tuple[str, str]]:
+        """
+        (role, group) of the groups of the project, from the highest role to
+        the lowest, then the group of the platform administrators.
+        """
+        groups = get_project_groups(self.project_path)
+        paths = [
+            (role_, groups[role_])
+            for role_ in sorted(groups, key=role_rank, reverse=True)
+        ]
+        paths.append((ROLE_ADMINISTRATOR, get_platform_admins_group()))
+        return paths
 
-    def is_member(self, user: str) -> bool:
-        return self.role_of(user) is not None
+    def groups(self) -> List[GroupMembers]:
+        """
+        The groups with their members. Raises DirectoryError when there is no
+        directory or it does not answer.
+        """
+        if self.directory is None:
+            raise DirectoryError("No directory is configured.")
+        paths = self.group_paths()
+        found: List[GroupMembers] = []
+        for index_, (role_, path_) in enumerate(paths):
+            found.append(
+                GroupMembers(
+                    role=role_,
+                    path=path_,
+                    members=self.directory.group_members(path_),
+                    platform=index_ == len(paths) - 1,
+                )
+            )
+        return found
 
     def listing(self) -> Dict[str, str]:
-        return dict(sorted(self._store.members(self.slug).items()))
+        """
+        Each member of a group of the project or of the platform
+        administrators, with the highest role.
+        """
+        try:
+            return self._roles_of_members(self.groups())
+        except DirectoryError:
+            return {}
 
-    def set(self, user: str, role: str) -> None:
-        self._store.set_member(self.slug, user, role)
+    def is_member(self, user: str) -> bool:
+        """
+        True when the user is in a group of the project or in the group of the
+        platform administrators. Without a directory, or when it does not
+        answer, the name cannot be checked: True.
+        """
+        try:
+            groups = self.groups()
+        except DirectoryError:
+            return True
+        return user.strip().lower() in self._roles_of_members(groups)
 
-    def remove(self, user: str) -> bool:
-        return self._store.remove_member(self.slug, user)
+    @staticmethod
+    def _roles_of_members(groups: Sequence[GroupMembers]) -> Dict[str, str]:
+        best: Dict[str, str] = {}
+        for group_ in groups:
+            if group_.members is None:
+                continue
+            for user_ in group_.members:
+                if user_.username not in best or role_rank(
+                    group_.role
+                ) > role_rank(best[user_.username]):
+                    best[user_.username] = group_.role
+        return dict(sorted(best.items()))
 
 
 class ProjectManager:
@@ -101,7 +173,6 @@ class ProjectManager:
         data_root: Optional[str],
         proxy: bool,
         features: Sequence[str] = DEFAULT_FEATURES,
-        platform_admin_groups: Optional[Sequence[str]] = None,
         directory: Optional[KeycloakDirectory] = None,
     ) -> None:
         self._create_app = create_app
@@ -117,67 +188,48 @@ class ProjectManager:
         self.apps: Dict[str, FastAPI] = {}
         self.contexts: Dict[str, Any] = {}
         self.dispatcher: Optional[ProjectDispatcher] = None
-        # Default: the groups that are administrators of every project of
-        # the registry (one group per project does not make a platform
-        # administrator).
-        if platform_admin_groups is None:
-            common = [
-                set(spec_.roles.get(ROLE_ADMINISTRATOR, [])) for spec_ in specs
-            ]
-            platform_admin_groups = (
-                sorted(set.intersection(*common)) if common else []
-            )
-        self.admin_groups: List[str] = list(platform_admin_groups)
 
     # -- roles --------------------------------------------------------------
 
     def is_platform_admin(self, principal: Principal) -> bool:
         if not self.proxy:
             return True
-        return any(group_ in self.admin_groups for group_ in principal.groups)
+        return get_platform_role(principal.groups) == ROLE_ADMINISTRATOR
 
     def role_in(self, slug: str, principal: Principal) -> Optional[str]:
         """The role of a user in a project. None: it is not for them."""
         if not self.proxy:
             return ROLE_ADMINISTRATOR
         spec = self.specs[slug]
-        best = resolve_role(principal.groups, spec.roles)
-        member = self.store.role_of(slug, principal.user)
-        if member is not None and (
-            best is None or role_rank(member) > role_rank(best)
-        ):
-            best = member
-        if self.is_platform_admin(principal):
-            best = ROLE_ADMINISTRATOR
-        return best
+        return get_registry_project_role(
+            principal.groups, spec.group_path(), spec.archived
+        )
 
     # -- projects -----------------------------------------------------------
 
     def spec_for_dynamic(self, slug: str, title: str) -> ProjectSpec:
         assert self.data_root is not None
-        roles = (
-            {ROLE_ADMINISTRATOR: list(self.admin_groups)}
-            if len(self.admin_groups) > 0
-            else {ROLE_READER: [NO_GROUP]}
-        )
         return ProjectSpec(
             slug=slug,
             title=title,
             path=os.path.join(self.data_root, slug),
-            roles=roles,
+            roles={},
+            project_path=slug,
         )
 
     def build(self, spec: ProjectSpec) -> FastAPI:
-        """The application of a project, with its member list."""
+        """The application of a project, with the roles of its groups."""
         config = build_project_config(
             spec,
             output_root=self.output_root,
             audit_root=self.audit_root,
-            proxy=self.proxy,
         )
-        members = ProjectMembers(self.store, spec.slug, self.directory)
-        config.member_role = members.role_of
-        config.members_admin = members
+        config.group_role = functools.partial(
+            get_registry_project_role,
+            project_path=spec.group_path(),
+            archived=spec.archived,
+        )
+        config.members_admin = ProjectMembers(spec.group_path(), self.directory)
         app = self._create_app(project_config=config)
         # The pages name their project (meta tag of base.jinja.html), so the
         # dispatcher can refuse a write from the page of another project.
@@ -191,13 +243,32 @@ class ProjectManager:
         return app
 
     def load_stored_projects(self) -> None:
-        """Builds the projects that administrators created earlier."""
+        """
+        Builds the projects that administrators created earlier. One whose
+        group path is already the one of a project of the registry is not
+        loaded, and a warning names the two projects.
+        """
         for slug_, info_ in sorted(self.store.projects().items()):
             if slug_ in self.specs:
                 continue
             spec = self.spec_for_dynamic(slug_, info_.get("title", slug_))
-            if os.path.isdir(spec.path):
-                self.build(spec)
+            if not os.path.isdir(spec.path):
+                continue
+            # The same check as validate_new: a project that shares the group
+            # path of another one would share its groups and its roles.
+            owner = find_group_path_owner(
+                self.specs.values(), spec.group_path()
+            )
+            if owner is not None:
+                print(  # noqa: T201
+                    f"project {slug_} is not loaded: it has the group path "
+                    f"'{spec.group_path()}' of the project {owner.slug}, and "
+                    "the two would share their groups.",
+                    file=sys.stderr,
+                    flush=True,
+                )
+                continue
+            self.build(spec)
 
     def validate_new(self, slug: str, title: str) -> str:
         """The clean title of a new project. Raises StrictDocException."""
@@ -223,6 +294,15 @@ class ProjectManager:
                 gettext("The project '%(name)s' already exists.")
                 % {"name": slug}
             )
+        owner = find_group_path_owner(self.specs.values(), slug)
+        if owner is not None:
+            raise StrictDocException(
+                gettext(
+                    "The project '%(name)s' already uses the group path "
+                    "'%(path)s': a new project would share its groups."
+                )
+                % {"name": owner.slug, "path": slug}
+            )
         clean_title = " ".join(title.split())
         if len(clean_title) == 0 or len(clean_title) > 120:
             raise StrictDocException(
@@ -238,8 +318,8 @@ class ProjectManager:
         self, slug: str, title: str, creator: str
     ) -> ProjectSpec:
         """
-        Creates the folder, the application and the first member (the
-        creator, as administrator) of a project and starts it.
+        Creates the folder and the application of a project and starts it.
+        The creator is a platform administrator, so no member is written.
         """
         clean_title = self.validate_new(slug, title)
         assert self.data_root is not None
@@ -270,13 +350,7 @@ class ProjectManager:
             creator,
             dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
         )
-        if creator and creator != "anonymous":
-            self.store.set_member(slug, creator, ROLE_ADMINISTRATOR)
         app = await run_in_threadpool(self.build, spec)
         if self.dispatcher is not None:
             await self.dispatcher.add_project(slug, app)
         return spec
-
-
-def role_names() -> Sequence[str]:
-    return ROLES

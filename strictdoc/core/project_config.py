@@ -15,6 +15,7 @@ from typing import (
     Dict,
     List,
     Optional,
+    Sequence,
     Tuple,
     Union,
 )
@@ -519,9 +520,12 @@ class ProjectConfig:
             }
         )
         # Set by a server with several projects (features/projects): the role
-        # that the member list gives to a user name, and the object that
-        # changes the member list. Not options of the project file.
-        self.member_role: Optional[Callable[[str], Optional[str]]] = None
+        # that the Keycloak groups of the user give in this project
+        # (role_service), and the object that shows the members of the groups.
+        # Not options of the project file.
+        self.group_role: Optional[Callable[[Sequence[str]], Optional[str]]] = (
+            None
+        )
         # Set by the desktop application with enable_desktop_mode(): who is
         # acting, when the application knows the signed-in user.
         self.principal_provider: Optional[PrincipalProvider] = None

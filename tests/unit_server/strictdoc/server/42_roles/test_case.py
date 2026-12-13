@@ -28,6 +28,7 @@ PATH_TO_THIS_TEST_FOLDER = Path(__file__).parent
 PROXY = ("10.89.2.7", 40000)
 ROLE_GROUPS = {
     "administrator": ["t-admins"],
+    "publisher": ["t-publishers"],
     "author": ["t-authors"],
     "reviewer": ["t-reviewers"],
     "reader": ["t-readers"],
@@ -82,7 +83,13 @@ def _all_routes() -> List[Tuple[str, str, str]]:
 
 
 def test_001_role_helpers():
-    assert ROLES == ("reader", "reviewer", "author", "administrator")
+    assert ROLES == (
+        "reader",
+        "reviewer",
+        "author",
+        "publisher",
+        "administrator",
+    )
     assert role_rank("reader") < role_rank("administrator")
     assert role_allows("author", "reviewer")
     assert role_allows("author", "author")
@@ -141,6 +148,7 @@ def test_005_an_allowed_role_gets_through(tmp_path):
         ("GET", "/search", "reader"),
         ("POST", "/actions/document/update_requirement", "author"),
         ("DELETE", "/actions/table/delete_node", "author"),
+        ("POST", "/actions/git/tag", "publisher"),
         ("POST", "/actions/project_index/save_project_title", "administrator"),
     ]
     for role in ROLES:
@@ -233,3 +241,25 @@ def test_012_the_table_finds_each_route_of_the_application(tmp_path):
         "GET",
         "/{full_path:path}",
     )
+
+
+def test_013_publishing_needs_the_publisher_role(tmp_path):
+    for key_ in (
+        ("POST", "/actions/git/tag"),
+        ("GET", "/actions/git/version_document"),
+        ("POST", "/actions/git/version_document"),
+    ):
+        assert ROUTE_ROLES[key_] == "publisher", key_
+    client = TestClient(
+        _app(tmp_path), client=PROXY, raise_server_exceptions=False
+    )
+    path = "/actions/git/version_document"
+    response = client.post(path, headers=_headers("t-authors"))
+    assert response.status_code == 403
+    assert "publisher" in response.json()["detail"]
+    administrator_status = client.post(
+        path, headers=_headers("t-admins")
+    ).status_code
+    assert administrator_status != 403
+    response = client.post(path, headers=_headers("t-publishers"))
+    assert response.status_code == administrator_status

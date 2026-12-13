@@ -31,6 +31,10 @@ from strictdoc.features.desktop.oauth_gitlab import (
     GitLabTokens,
     GitLabUser,
 )
+from strictdoc.features.desktop.oidc_keycloak import (
+    KeycloakSignIn,
+    create_keycloak_keeper,
+)
 from strictdoc.features.desktop.project_opener import ProjectOpener
 from strictdoc.features.desktop.project_principals import ProjectPrincipals
 from strictdoc.features.desktop.project_servers import (
@@ -53,10 +57,11 @@ from tests.end2end.desktop.fake_gitlab import (
     CLIENT_ID,
     DEVELOPER,
     GUEST,
-    MAINTAINER,
+    KEYCLOAK_CLIENT_ID,
     REPORTER,
     USERNAME,
     FakeGitLab,
+    follow_keycloak_authorization,
 )
 
 PORT = 18083
@@ -118,6 +123,8 @@ class Environment:
                 catalog_provider="gitlab",
                 gitlab_url=fake_gitlab.url,
                 oauth_client_id=CLIENT_ID,
+                keycloak_url=fake_gitlab.keycloak_url,
+                keycloak_client_id=KEYCLOAK_CLIENT_ID,
                 gitlab_projects_root="demo",
             ),
             self.settings_path,
@@ -125,6 +132,10 @@ class Environment:
         self.servers: List[FakeProjectServer] = []
         self.keeper: TokenKeeper = TokenKeeper(
             MemorySecretStore(), use_timer=False, clock=clock
+        )
+        self.keycloak_store: MemorySecretStore = MemorySecretStore()
+        self.keycloak_keeper: TokenKeeper = create_keycloak_keeper(
+            self.keycloak_store, use_timer=False, clock=clock
         )
         self.principals: ProjectPrincipals = ProjectPrincipals(self.keeper)
         self.manager: ProjectServerManager = ProjectServerManager(
@@ -144,11 +155,35 @@ class Environment:
             settings_path=self.settings_path,
             opener=self.opener,
             keeper=self.keeper,
+            keycloak_keeper=self.keycloak_keeper,
             principals=self.principals,
             catalog_cache=self.catalog_cache,
         )
 
     def sign_in(self) -> None:
+        """Sign in to GitLab, then to Keycloak, as the home screen does."""
+        self.sign_in_to_gitlab()
+        self.sign_in_to_keycloak()
+
+    def sign_in_to_keycloak(self) -> None:
+        """Sign in to the fake Keycloak, for the user of GitLab."""
+        sign_in = KeycloakSignIn(
+            session_listener=self.keycloak_keeper.adopt_sign_in,
+            clock=self.clock,
+        )
+        authorization_url = sign_in.start(
+            settings=load_settings(self.settings_path),
+            port=PORT,
+            is_silent=True,
+        )
+        query = follow_keycloak_authorization(authorization_url)
+        session = self.keeper.session
+        user = session.user if session is not None else None
+        sign_in.complete(
+            state=query["state"], code=query["code"], gitlab_user=user
+        )
+
+    def sign_in_to_gitlab(self) -> None:
         """Sign in through the authorization page of the fake GitLab."""
         sign_in = GitLabSignIn(
             session_listener=self.keeper.adopt_sign_in, clock=self.clock
@@ -229,6 +264,7 @@ def fixture_environment(
     environment = Environment(tmp_path, fake_gitlab)
     yield environment
     environment.keeper.close()
+    environment.keycloak_keeper.close()
 
 
 def _create_client(environment: Environment) -> TestClient:
@@ -300,18 +336,23 @@ def test_002_the_catalog_of_gitlab_is_used_once_the_user_is_signed_in(
     assert 'data-role="reader"' in page
 
 
-def test_003_the_role_follows_the_access_level_of_gitlab(
+def test_003_the_role_follows_the_groups_of_keycloak(
     environment: Environment,
 ) -> None:
     fake_gitlab = environment.fake_gitlab
-    environment.sign_in()
+    # The access level of GitLab is not the role: it only lists the project.
+    fake_gitlab.access_levels[1] = DEVELOPER
+    environment.sign_in_to_gitlab()
     client = _create_client(environment)
-    for level_, role_ in (
-        (REPORTER, "reader"),
-        (DEVELOPER, "author"),
-        (MAINTAINER, "administrator"),
+    for suffix_, role_ in (
+        ("readers", "reader"),
+        ("reviewers", "reviewer"),
+        ("authors", "author"),
+        ("publishers", "publisher"),
+        ("admins", "administrator"),
     ):
-        fake_gitlab.access_levels[1] = level_
+        fake_gitlab.keycloak_groups = [f"/strictdoc/satellites/isis/{suffix_}"]
+        environment.sign_in_to_keycloak()
         # The home screen keeps the catalog for five minutes (E-09): the
         # button "Refresh" makes the next reading ask the server.
         client.post("/catalog/refresh")
@@ -354,8 +395,11 @@ def test_006_the_role_is_read_again_at_each_opening_of_the_project(
     assert principal is not None
     assert (principal.user, principal.role) == (USERNAME, "reader")
 
-    # GitLab gives more rights; the project is opened again.
-    environment.fake_gitlab.access_levels[1] = DEVELOPER
+    # Keycloak gives more rights; the project is opened again.
+    environment.fake_gitlab.keycloak_groups = [
+        "/strictdoc/satellites/isis/authors"
+    ]
+    environment.sign_in_to_keycloak()
     response = client.post("/projects/open", data={"identifier": IDENTIFIER})
     assert response.status_code == 303
     assert len(environment.servers) == 1

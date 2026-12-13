@@ -17,13 +17,12 @@ ROOT = "strictdoc.test"
 PROXY = ("10.89.2.7", 40000)
 
 
-def roles(prefix: str) -> Dict[str, List[str]]:
-    return {
-        "administrator": [f"{prefix}-admins"],
-        "author": [f"{prefix}-authors"],
-        "reviewer": [f"{prefix}-reviewers"],
-        "reader": [f"{prefix}-readers"],
-    }
+PLATFORM_ADMINS = "/strictdoc/_platform/admins"
+
+
+def group(project: str, suffix: str) -> str:
+    """A Keycloak group of a project, as the proxy sends it."""
+    return f"/strictdoc/{project}/{suffix}"
 
 
 def as_user(*groups: str, user: str = "u") -> Dict[str, str]:
@@ -68,13 +67,11 @@ def make_specs(root: Path) -> List[ProjectSpec]:
             slug="alpha",
             title="Alpha program",
             path=str(alpha),
-            roles=roles("alpha"),
         ),
         ProjectSpec(
             slug="beta",
             title="Beta program",
             path=str(beta),
-            roles=roles("beta"),
         ),
     ]
 
@@ -83,9 +80,9 @@ def make_dispatcher(
     root: Path,
     monkeypatch=None,
     proxy: bool = True,
-    platform_admins=None,
     comments: bool = False,
     features=None,
+    directory=None,
 ) -> ProjectDispatcher:
     if monkeypatch is not None:
         if proxy:
@@ -104,7 +101,7 @@ def make_dispatcher(
             )
     return create_projects_app(
         create_app=create_app,
-        platform_admin_groups=platform_admins,
+        directory=directory,
         specs=specs,
         root_host=ROOT,
         output_root=str(root / "output"),

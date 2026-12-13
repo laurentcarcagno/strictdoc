@@ -1,15 +1,17 @@
 """
-The list of the users of the login server (Keycloak), for the members page of
-a project: the administrator picks real accounts instead of typing names.
+The members of the Keycloak groups of a project, for the members page: it
+shows them read-only. The groups are managed in Keycloak.
 
-The server asks the administration API of Keycloak with a service account of its
-own (the client ``strictdoc-directory``, which has the role ``view-users`` of the
-realm and nothing else). The secret of that client comes from the environment
-(``STRICTDOC_KEYCLOAK_CLIENT_SECRET``, a Podman secret in a deployment), never from
-a file. Only the user name, the display name and the e-mail are read.
+The server asks the administration API of Keycloak with a service account of
+its own (the client ``strictdoc-directory``). That account reads the groups and
+their members, so it needs the role ``view-users`` of the realm. Whether that
+role is enough to read the groups is not checked yet. The secret of that
+client comes from the environment (``STRICTDOC_KEYCLOAK_CLIENT_SECRET``, a
+Podman secret in a deployment), never from a file. Only the user name, the
+display name and the e-mail are read.
 
-Only administrators of a project see the list (the members page is theirs).
-When Keycloak does not answer, the page still works: the name is typed by hand.
+Only administrators of a project see the page (the members page is theirs).
+When Keycloak does not answer, the page names the groups without their members.
 """
 
 import json
@@ -21,11 +23,13 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 PAGE_SIZE = 200
 # More than this is not a team tool: stop reading.
 MAX_USERS = 5000
+# After a failure, Keycloak is not asked again for this many seconds.
+RETRY_AFTER = 30.0
 
 
 class DirectoryError(Exception):
@@ -67,8 +71,37 @@ class KeycloakDirectory:
         self._lock = threading.Lock()
         self._token: Optional[str] = None
         self._token_expires = 0.0
-        self._users: List[DirectoryUser] = []
-        self._users_expire = 0.0
+        self._groups: Dict[
+            str, Tuple[float, Optional[List[DirectoryUser]]]
+        ] = {}
+        self._failed_until = 0.0
+        self._failure = ""
+
+    # -- groups -------------------------------------------------------------
+
+    def group_members(self, path: str) -> Optional[List[DirectoryUser]]:
+        """
+        The enabled members of the group at this path, sorted by user name and
+        cached, or None when the group does not exist. Raises DirectoryError,
+        and keeps raising it without asking Keycloak for RETRY_AFTER seconds.
+        """
+        with self._lock:
+            now = time.monotonic()
+            if now < self._failed_until:
+                raise DirectoryError(self._failure)
+            cached = self._groups.get(path)
+            if cached is not None and now < cached[0]:
+                return None if cached[1] is None else list(cached[1])
+            try:
+                members = self._read_group_members(path)
+            except DirectoryError as exception_:
+                # A stale token may be the cause: ask for a new one next time.
+                self._token = None
+                self._failure = str(exception_)
+                self._failed_until = time.monotonic() + RETRY_AFTER
+                raise
+            self._groups[path] = (time.monotonic() + self._ttl, members)
+            return None if members is None else list(members)
 
     # -- HTTP ---------------------------------------------------------------
 
@@ -77,13 +110,19 @@ class KeycloakDirectory:
         url: str,
         data: Optional[bytes] = None,
         headers: Optional[Dict[str, str]] = None,
+        missing_ok: bool = False,
     ) -> Any:
+        """The JSON answer. With missing_ok, a 404 answers None."""
         request = urllib.request.Request(url, data=data, headers=headers or {})
         try:
             with urllib.request.urlopen(  # noqa: S310 (url from the deployment)
                 request, timeout=self._timeout, context=self._context
             ) as response:
                 return json.loads(response.read().decode("utf8"))
+        except urllib.error.HTTPError as exception_:
+            if missing_ok and exception_.code == 404:
+                return None
+            raise DirectoryError(f"Keycloak: {exception_}") from exception_
         except (urllib.error.URLError, OSError, ValueError) as exception_:
             raise DirectoryError(f"Keycloak: {exception_}") from exception_
 
@@ -111,15 +150,25 @@ class KeycloakDirectory:
         )
         return token
 
-    # -- users --------------------------------------------------------------
-
-    def _read_users(self) -> List[DirectoryUser]:
+    def _read_group_members(self, path: str) -> Optional[List[DirectoryUser]]:
         headers = {"Authorization": f"Bearer {self._bearer()}"}
+        base = f"{self._base_url}/admin/realms/{self._realm}"
+        group = self._request(
+            f"{base}/group-by-path/"
+            + urllib.parse.quote(path.strip("/"), safe="/"),
+            headers=headers,
+            missing_ok=True,
+        )
+        if group is None:
+            return None
+        if not isinstance(group, dict) or "id" not in group:
+            raise DirectoryError("Keycloak gave no group.")
+        identifier = urllib.parse.quote(str(group["id"]), safe="")
         users: List[DirectoryUser] = []
         first = 0
         while first < MAX_USERS:
             page = self._request(
-                f"{self._base_url}/admin/realms/{self._realm}/users"
+                f"{base}/groups/{identifier}/members"
                 f"?first={first}&max={PAGE_SIZE}&briefRepresentation=true",
                 headers=headers,
             )
@@ -144,23 +193,6 @@ class KeycloakDirectory:
                 break
             first += PAGE_SIZE
         return sorted(users, key=lambda user_: user_.username)
-
-    def users(self) -> List[DirectoryUser]:
-        """The enabled users, cached. Raises DirectoryError."""
-        with self._lock:
-            if time.monotonic() >= self._users_expire:
-                try:
-                    self._users = self._read_users()
-                except DirectoryError:
-                    # A stale token may be the cause: ask for a new one next time.
-                    self._token = None
-                    raise
-                self._users_expire = time.monotonic() + self._ttl
-            return list(self._users)
-
-    def has(self, username: str) -> bool:
-        name = username.strip().lower()
-        return any(user_.username == name for user_ in self.users())
 
 
 def directory_from_environment() -> Optional[KeycloakDirectory]:

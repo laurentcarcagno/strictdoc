@@ -2,29 +2,24 @@ import subprocess
 
 from strictdoc.server.routers import main_router
 from tests.support.projects_fixture import (
+    PLATFORM_ADMINS,
     ROOT,
     as_user,
     client_for,
+    group,
     make_dispatcher,
 )
 
-ANN = as_user("alpha-admins", user="ann")
-EVE = as_user(user="eve")
-PLATFORM = as_user("platform-admins", user="root")
+ANN = as_user(group("alpha", "admins"), user="ann")
+BEN = as_user(group("alpha", "authors"), user="ben")
+EVE = as_user(group("alpha", "readers"), user="eve")
+PLATFORM = as_user(PLATFORM_ADMINS, user="root")
 
 
 def _alpha(tmp_path, monkeypatch):
-    dispatcher = make_dispatcher(
-        tmp_path, monkeypatch, platform_admins=["platform-admins"]
-    )
+    dispatcher = make_dispatcher(tmp_path, monkeypatch)
     client = client_for(dispatcher, ROOT)
     client.cookies.set("sdoc_project", "alpha")
-    for user, role in (("eve", "reader"), ("ben", "author")):
-        client.post(
-            "/actions/members/set",
-            data={"user": user, "role": role},
-            headers=ANN,
-        )
     return client
 
 
@@ -32,7 +27,7 @@ def test_001_an_author_creates_nested_folders_that_the_tree_shows(
     tmp_path, monkeypatch
 ):
     client = _alpha(tmp_path, monkeypatch)
-    ben = as_user(user="ben")
+    ben = BEN
     form = client.get("/actions/project_index/new_folder", headers=ben)
     assert form.status_code == 200 and "folder_path" in form.text
 
@@ -65,7 +60,7 @@ def test_003_a_bad_name_or_an_existing_folder_is_reported(
     tmp_path, monkeypatch
 ):
     client = _alpha(tmp_path, monkeypatch)
-    ben = as_user(user="ben")
+    ben = BEN
     for bad in ("../x", "a b", "_assets", ""):
         response = client.post(
             "/actions/project_index/create_folder",
@@ -95,7 +90,7 @@ def test_003_a_bad_name_or_an_existing_folder_is_reported(
 
 def test_004_a_new_document_goes_in_the_folder(tmp_path, monkeypatch):
     client = _alpha(tmp_path, monkeypatch)
-    ben = as_user(user="ben")
+    ben = BEN
     client.post(
         "/actions/project_index/create_folder",
         data={"folder_path": "docs"},
@@ -126,7 +121,7 @@ def _with_docs_folder(client, ben):
 
 def test_010_an_author_renames_a_folder(tmp_path, monkeypatch):
     client = _alpha(tmp_path, monkeypatch)
-    ben = as_user(user="ben")
+    ben = BEN
     _with_docs_folder(client, ben)
     data = tmp_path / "data" / "alpha"
 
@@ -163,7 +158,7 @@ def test_010_an_author_renames_a_folder(tmp_path, monkeypatch):
 
 def test_011_the_tree_gives_what_a_move_needs(tmp_path, monkeypatch):
     client = _alpha(tmp_path, monkeypatch)
-    ben = as_user(user="ben")
+    ben = BEN
     _with_docs_folder(client, ben)
     page = client.get("/fragments/project_tree", headers=ben).text
     assert 'data-rel-path="docs/t.sdoc"' in page
@@ -173,7 +168,7 @@ def test_011_the_tree_gives_what_a_move_needs(tmp_path, monkeypatch):
 
 def test_012_documents_and_folders_move(tmp_path, monkeypatch):
     client = _alpha(tmp_path, monkeypatch)
-    ben = as_user(user="ben")
+    ben = BEN
     _with_docs_folder(client, ben)
     client.post(
         "/actions/project_index/create_folder",
@@ -209,7 +204,7 @@ def test_012_documents_and_folders_move(tmp_path, monkeypatch):
 
 def test_013_a_move_that_cannot_be_done_says_why(tmp_path, monkeypatch):
     client = _alpha(tmp_path, monkeypatch)
-    ben = as_user(user="ben")
+    ben = BEN
     _with_docs_folder(client, ben)
     data = tmp_path / "data" / "alpha"
     response = client.post(
@@ -232,7 +227,7 @@ def test_016_a_move_rewrites_the_includes_that_point_to_the_moved_folder(
     tmp_path, monkeypatch
 ):
     client = _alpha(tmp_path, monkeypatch)
-    ben = as_user(user="ben")
+    ben = BEN
     _with_docs_folder(client, ben)
     client.post(
         "/actions/project_index/create_folder",
@@ -257,7 +252,7 @@ def test_017_an_author_renames_a_document_and_a_reader_cannot(
     tmp_path, monkeypatch
 ):
     client = _alpha(tmp_path, monkeypatch)
-    ben = as_user(user="ben")
+    ben = BEN
     data = tmp_path / "data" / "alpha"
     form = client.get(
         "/actions/project_index/rename_document",
@@ -301,7 +296,7 @@ def test_014_only_an_administrator_deletes_an_empty_folder(
     tmp_path, monkeypatch
 ):
     client = _alpha(tmp_path, monkeypatch)
-    ben = as_user(user="ben")
+    ben = BEN
     client.post(
         "/actions/project_index/create_folder",
         data={"folder_path": "empty"},
@@ -343,7 +338,7 @@ def test_014_only_an_administrator_deletes_an_empty_folder(
 
 def test_015_a_reader_cannot_rename_move_or_delete(tmp_path, monkeypatch):
     client = _alpha(tmp_path, monkeypatch)
-    ben = as_user(user="ben")
+    ben = BEN
     _with_docs_folder(client, ben)
     data = tmp_path / "data" / "alpha"
     for method, path, payload in (
@@ -379,16 +374,10 @@ def test_018_the_document_menu_exports_to_pdf_and_reqif(tmp_path, monkeypatch):
     dispatcher = make_dispatcher(
         tmp_path,
         monkeypatch,
-        platform_admins=["platform-admins"],
         features=["REQIF", "HTML2PDF"],
     )
     client = client_for(dispatcher, ROOT)
     client.cookies.set("sdoc_project", "alpha")
-    client.post(
-        "/actions/members/set",
-        data={"user": "eve", "role": "reader"},
-        headers=ANN,
-    )
     page = client.get("/fragments/project_tree", headers=EVE).text
     assert "tree-export-pdf-document-action" in page
     assert "/export_html2pdf/{mid}" in page
@@ -405,8 +394,9 @@ def test_018_the_document_menu_exports_to_pdf_and_reqif(tmp_path, monkeypatch):
 def test_019_the_pdf_export_works_when_the_project_has_members(
     tmp_path, monkeypatch
 ):
-    # The project config of a multi-project server holds the member lookup,
-    # which cannot be deep-copied: the export used to fail with a 500.
+    # The project config of a multi-project server holds the group function
+    # and the members view, which cannot be deep-copied: the export used to
+    # fail with a 500.
     def fake_print(*args):
         paths = args[2]
         with open(paths[0][1], "wb") as file_:
@@ -418,16 +408,10 @@ def test_019_the_pdf_export_works_when_the_project_has_members(
     dispatcher = make_dispatcher(
         tmp_path,
         monkeypatch,
-        platform_admins=["platform-admins"],
         features=["HTML2PDF"],
     )
     client = client_for(dispatcher, ROOT)
     client.cookies.set("sdoc_project", "alpha")
-    client.post(
-        "/actions/members/set",
-        data={"user": "eve", "role": "reader"},
-        headers=ANN,
-    )
     page = client.get("/fragments/project_tree", headers=EVE).text
     mid = page.split('data-document-mid="')[1].split('"')[0]
     response = client.get(f"/export_html2pdf/{mid}", headers=EVE)
@@ -450,7 +434,6 @@ def _pdf_html_with(tmp_path, monkeypatch, query: str) -> str:
     dispatcher = make_dispatcher(
         tmp_path,
         monkeypatch,
-        platform_admins=["platform-admins"],
         features=["HTML2PDF", "GIT"],
     )
     client = client_for(dispatcher, ROOT)

@@ -57,8 +57,9 @@ class ProjectPrincipals:
     def get_role(self, identifier: str) -> Optional[str]:
         """
         The role of the signed-in user in the project, as a name ("reader",
-        "author", "administrator"), or None when nobody is signed in or the
-        role is not known: the project was not opened in this session.
+        "reviewer", "author", "publisher", "administrator"), or None when
+        nobody is signed in or the role is not known: the project was not
+        opened in this session.
         """
         session = self._keeper.session
         if session is None:

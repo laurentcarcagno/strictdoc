@@ -13,7 +13,9 @@ from typing import List, Protocol
 
 class CatalogRole(str, Enum):
     READER = "reader"
+    REVIEWER = "reviewer"
     AUTHOR = "author"
+    PUBLISHER = "publisher"
     ADMINISTRATOR = "administrator"
 
 

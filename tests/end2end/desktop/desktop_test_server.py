@@ -19,6 +19,10 @@ from urllib.parse import urlsplit
 from strictdoc.features.desktop.project_runtime import LEASE_SECONDS_VARIABLE
 from strictdoc.features.desktop.settings import DesktopSettings, save_settings
 from tests.end2end.conftest import test_environment
+from tests.end2end.desktop.fake_gitlab import (
+    KEYCLOAK_CLIENT_ID,
+    KEYCLOAK_REALM_PATH,
+)
 from tests.end2end.server import ReadTimeout, SDocTestServer
 
 # The keyring of the system is not used by the tests: the application finds a
@@ -44,6 +48,8 @@ class DesktopTestServer(SDocTestServer):
         kept_servers: Optional[int] = None,
         gitlab_url: Optional[str] = None,
         oauth_client_id: Optional[str] = None,
+        keycloak_url: Optional[str] = None,
+        keycloak_client_id: Optional[str] = None,
         gitlab_projects_root: Optional[str] = None,
         port: Optional[int] = None,
         lease_seconds: Optional[float] = None,
@@ -65,6 +71,13 @@ class DesktopTestServer(SDocTestServer):
         # application: the settings that make the sign-in available.
         self.gitlab_url: Optional[str] = gitlab_url
         self.oauth_client_id: Optional[str] = oauth_client_id
+        # The realm of Keycloak and its client. With a GitLab address and no
+        # realm, the fake GitLab answers as the realm too (see FakeGitLab).
+        if gitlab_url is not None and keycloak_url is None:
+            keycloak_url = gitlab_url.rstrip("/") + KEYCLOAK_REALM_PATH
+            keycloak_client_id = KEYCLOAK_CLIENT_ID
+        self.keycloak_url: Optional[str] = keycloak_url
+        self.keycloak_client_id: Optional[str] = keycloak_client_id
         # The group of the GitLab catalog. Given without a catalog file, it
         # makes the catalog the one of GitLab: the projects of the signed-in
         # user.
@@ -105,6 +118,12 @@ class DesktopTestServer(SDocTestServer):
                     oauth_client_id=self.oauth_client_id
                     if self.oauth_client_id is not None
                     else defaults.oauth_client_id,
+                    keycloak_url=self.keycloak_url
+                    if self.keycloak_url is not None
+                    else defaults.keycloak_url,
+                    keycloak_client_id=self.keycloak_client_id
+                    if self.keycloak_client_id is not None
+                    else defaults.keycloak_client_id,
                 ),
                 # The path that platformdirs gives under XDG_CONFIG_HOME.
                 path=Path(self.get_settings_path()),

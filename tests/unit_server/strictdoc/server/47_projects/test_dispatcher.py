@@ -12,13 +12,14 @@ from tests.support.projects_fixture import (
     as_user,
     client_for,
     clients,
+    group,
     make_dispatcher,
 )
 
-ALPHA_ADMIN = as_user("alpha-admins", user="ann")
-BETA_ADMIN = as_user("beta-admins", user="ben")
-BOTH = as_user("alpha-authors", "beta-readers", user="bob")
-NOBODY = as_user("other-group", user="nick")
+ALPHA_ADMIN = as_user(group("alpha", "admins"), user="ann")
+BETA_ADMIN = as_user(group("beta", "admins"), user="ben")
+BOTH = as_user(group("alpha", "authors"), group("beta", "readers"), user="bob")
+NOBODY = as_user("/other-group", user="nick")
 
 
 def test_001_each_host_serves_its_own_project(tmp_path, monkeypatch):
@@ -39,7 +40,9 @@ def test_002_a_path_of_one_project_is_not_found_on_the_other(
 ):
     dispatcher = make_dispatcher(tmp_path, monkeypatch)
     _, alpha, beta = clients(dispatcher)
-    both = as_user("alpha-admins", "beta-admins", user="root")
+    both = as_user(
+        group("alpha", "admins"), group("beta", "admins"), user="root"
+    )
     assert alpha.get("/beta/beta_doc.html", headers=both).status_code == 404
     assert beta.get("/alpha/alpha_doc.html", headers=both).status_code == 404
     assert alpha.get("/UID/BETA-1", headers=both).status_code == 404
@@ -222,7 +225,7 @@ def test_011b_the_avatar_shows_one_initial_per_part_of_the_name(
 
     def avatar(user):
         page = portal.get(
-            "/_projects", headers=as_user("alpha-admins", user=user)
+            "/_projects", headers=as_user(group("alpha", "admins"), user=user)
         ).text
         return re.search(
             r'<span class="nav__avatar" aria-hidden="true">([^<]*)</span>',

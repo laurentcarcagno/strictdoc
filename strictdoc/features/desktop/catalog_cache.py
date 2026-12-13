@@ -10,9 +10,17 @@ When the server cannot be reached (the network is down, the access token has
 ended and the renewal fails for lack of network, an HTTP 5xx), the last known
 list is used, with the role that it gave: a project that is already on the
 computer opens. A renewal that the server refuses ends the session instead.
+No list is served, fresh or last known, without a Keycloak session of the same
+user in the keyring: if Keycloak refuses the session, the sign-in is asked.
 
 The file holds the projects, the role of each, the name and the commit address
 of the user, and the date. It holds no token and no other secret.
+
+The role of each project comes from the Keycloak groups of the user, and a
+project that no group names is not in the list (apply_group_roles). A file of
+version 1 holds the roles that came from the access level of GitLab: it is
+ignored, so it is not served offline either. The next reading online writes a
+file of version 2.
 """
 
 import json
@@ -21,14 +29,21 @@ import os
 import tempfile
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from strictdoc.features.desktop.commit_author import get_commit_email
 from strictdoc.features.desktop.gitlab_client import (
     create_catalog_client,
     is_same_gitlab,
+)
+from strictdoc.features.desktop.oauth_gitlab import GitLabUser
+from strictdoc.features.desktop.oidc_keycloak import (
+    get_token_groups,
+    is_keycloak_configured,
+    is_same_keycloak,
+    is_same_user,
 )
 from strictdoc.features.desktop.paths import get_cache_dir
 from strictdoc.features.desktop.settings import DesktopSettings
@@ -45,6 +60,10 @@ from strictdoc.features.project_catalog.registry import (
     GITLAB_PROVIDER_NAME,
     create_catalog,
 )
+from strictdoc.features.roles.role_service import (
+    GroupRoleService,
+    RoleService,
+)
 from strictdoc.helpers.file_system import file_open_read_utf8
 
 logger = logging.getLogger(__name__)
@@ -52,7 +71,7 @@ logger = logging.getLogger(__name__)
 CATALOG_CACHE_FILE_NAME = "catalog.json"
 CATALOG_CACHE_SECONDS = 300.0
 
-_CACHE_VERSION = 1
+_CACHE_VERSION = 2
 
 
 @dataclass(frozen=True)
@@ -225,17 +244,23 @@ def read_catalog(
     settings: DesktopSettings,
     *,
     keeper: TokenKeeper,
+    keycloak: TokenKeeper,
     cache: CatalogCache,
     identity: DesktopIdentity,
     is_cache_used: bool,
 ) -> CatalogReading:
     """
     Read the catalog of the settings. With the GitLab catalog, a cache that is
-    fresh and belongs to the signed-in user answers when is_cache_used is True.
+    fresh and belongs to the signed-in user answers when is_cache_used is True,
+    if the Keycloak session of the same user is there.
     Otherwise the server is asked, and a success replaces the cache. A server
     that cannot be reached gives the last known list of the same user. A
     refusal of the server gives the error, never the old list. The same goes
     for a renewal of the token that the server refuses: the session is over.
+
+    The projects are the ones that GitLab lists and that a Keycloak group of
+    the user names; the role is the one of the groups. It takes the sign-in to
+    GitLab and the sign-in to Keycloak, of the same user.
     """
     if settings.catalog_provider != GITLAB_PROVIDER_NAME:
         return list_catalog(settings, None, identity)
@@ -243,6 +268,8 @@ def read_catalog(
     if session is None or not is_same_gitlab(
         keeper.gitlab_url, settings.gitlab_url
     ):
+        return CatalogReading([], is_sign_in_required=True)
+    if not _is_keycloak_session_kept(settings, session.user, keycloak):
         return CatalogReading([], is_sign_in_required=True)
     generation = cache.generation
     entry = cache.load()
@@ -257,7 +284,12 @@ def read_catalog(
         if keeper.status is not SignInStatus.OFFLINE:
             # The server refused the renewal: the session has ended.
             return CatalogReading([], is_sign_in_required=True)
-        # The access token has ended and the renewal found no network.
+        # The access token has ended and the renewal found no network. The
+        # last list serves only while Keycloak keeps the session: if it
+        # refuses the renewal, the sign-in is asked.
+        keycloak.get_access_token()
+        if not _is_keycloak_session_kept(settings, session.user, keycloak):
+            return CatalogReading([], is_sign_in_required=True)
         return _read_last_known(
             entry,
             gettext(
@@ -265,16 +297,19 @@ def read_catalog(
                 "read on this computer."
             ),
         )
+    keycloak_token = keycloak.get_access_token()
+    if keycloak_token is None:
+        if keycloak.status is not SignInStatus.OFFLINE:
+            # Keycloak refused the renewal: the session has ended.
+            return CatalogReading([], is_sign_in_required=True)
+        return _read_last_known(entry, _get_never_read_text())
     try:
-        projects = create_catalog(settings, client).list_projects(identity)
-    except CatalogUnreachableError:
-        return _read_last_known(
-            entry,
-            gettext(
-                "The server cannot be reached and the list of your projects "
-                "was never read on this computer."
-            ),
+        projects = apply_group_roles(
+            create_catalog(settings, client).list_projects(identity),
+            get_token_groups(keycloak_token),
         )
+    except CatalogUnreachableError:
+        return _read_last_known(entry, _get_never_read_text())
     except CatalogError as exception_:
         return CatalogReading([], error=str(exception_))
     cache.save(
@@ -290,6 +325,51 @@ def read_catalog(
         generation=generation,
     )
     return CatalogReading(projects)
+
+
+def apply_group_roles(
+    projects: Sequence[CatalogProject],
+    groups: Sequence[str],
+    role_service: Optional[RoleService] = None,
+) -> List[CatalogProject]:
+    """
+    Give each project the role that the groups of the user give on it, and
+    drop the projects that no group names. The order is kept. The case of the
+    path is not compared.
+    """
+    service: RoleService = (
+        role_service if role_service is not None else GroupRoleService()
+    )
+    listed_projects: List[CatalogProject] = []
+    for project_ in projects:
+        role = service.get_project_role(groups, project_.display_path)
+        if role is not None:
+            listed_projects.append(replace(project_, role=CatalogRole(role)))
+    return listed_projects
+
+
+def _is_keycloak_session_kept(
+    settings: DesktopSettings, gitlab_user: GitLabUser, keycloak: TokenKeeper
+) -> bool:
+    """
+    True when Keycloak is configured and holds a session of the user of
+    GitLab. No list is served without it, fresh or last known.
+    """
+    if not is_keycloak_configured(settings):
+        return False
+    keycloak_session = keycloak.session
+    return (
+        keycloak_session is not None
+        and is_same_keycloak(keycloak.gitlab_url, settings.keycloak_url)
+        and is_same_user(gitlab_user, keycloak_session.user)
+    )
+
+
+def _get_never_read_text() -> str:
+    return gettext(
+        "The server cannot be reached and the list of your projects "
+        "was never read on this computer."
+    )
 
 
 def _is_entry_of_session(

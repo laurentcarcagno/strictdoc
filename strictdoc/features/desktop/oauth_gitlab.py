@@ -96,6 +96,7 @@ class PendingSignIn:
     state: str
     code_verifier: str
     redirect_uri: str
+    # The address of the server of the sign-in: GitLab or the Keycloak realm.
     gitlab_url: str
     client_id: str
     created_at: float
@@ -160,7 +161,7 @@ def exchange_code(
     Give the code and the code verifier to GitLab, and get the tokens.
     Raise OAuthError.
     """
-    answer = _request_json(
+    answer = request_json(
         f"{_normalize_gitlab_url(pending.gitlab_url)}/oauth/token",
         data=urllib.parse.urlencode(
             {
@@ -172,9 +173,9 @@ def exchange_code(
             }
         ).encode("ascii"),
         access_token=None,
-        gitlab_url=pending.gitlab_url,
+        server_url=pending.gitlab_url,
     )
-    return _parse_tokens(answer, clock)
+    return parse_tokens(answer, clock)
 
 
 def refresh_tokens(
@@ -190,7 +191,7 @@ def refresh_tokens(
     OAuthRejectedError when GitLab refuses the refresh token, and OAuthError
     for any other failure, the network included.
     """
-    answer = _request_json(
+    answer = request_json(
         f"{_normalize_gitlab_url(gitlab_url)}/oauth/token",
         data=urllib.parse.urlencode(
             {
@@ -200,9 +201,9 @@ def refresh_tokens(
             }
         ).encode("ascii"),
         access_token=None,
-        gitlab_url=gitlab_url,
+        server_url=gitlab_url,
     )
-    return _parse_tokens(answer, clock)
+    return parse_tokens(answer, clock)
 
 
 def revoke_token(*, gitlab_url: str, client_id: str, token: str) -> bool:
@@ -212,8 +213,20 @@ def revoke_token(*, gitlab_url: str, client_id: str, token: str) -> bool:
     never raises: a revocation that fails leaves the sign-out as it is, and
     the token ends by itself. Nothing of the token goes to a message.
     """
-    request = urllib.request.Request(
+    return revoke_token_at(
         f"{_normalize_gitlab_url(gitlab_url)}/oauth/revoke",
+        client_id=client_id,
+        token=token,
+    )
+
+
+def revoke_token_at(url: str, *, client_id: str, token: str) -> bool:
+    """
+    Post the revocation of the token (RFC 7009) to the address of the
+    revocation point. The rules of revoke_token apply.
+    """
+    request = urllib.request.Request(
+        url,
         data=urllib.parse.urlencode(
             {"client_id": client_id, "token": token}
         ).encode("ascii"),
@@ -230,11 +243,11 @@ def revoke_token(*, gitlab_url: str, client_id: str, token: str) -> bool:
 
 def fetch_user(gitlab_url: str, access_token: str) -> GitLabUser:
     """Read the user that the token belongs to. Raise OAuthError."""
-    answer = _request_json(
+    answer = request_json(
         f"{_normalize_gitlab_url(gitlab_url)}/api/v4/user",
         data=None,
         access_token=access_token,
-        gitlab_url=gitlab_url,
+        server_url=gitlab_url,
     )
     username = answer.get("username")
     if not isinstance(username, str) or len(username) == 0:
@@ -429,14 +442,13 @@ def parse_callback_query(query: Dict[str, List[str]]) -> Dict[str, str]:
     }
 
 
-def _get_text(answer: Dict[str, Any], name: str) -> str:
-    value = answer.get(name)
-    return value if isinstance(value, str) else ""
-
-
-def _parse_tokens(
+def parse_tokens(
     answer: Dict[str, Any], clock: Callable[[], float]
 ) -> GitLabTokens:
+    """
+    The tokens of the answer of a token point. Raise OAuthError when the answer
+    gives no access token.
+    """
     access_token = answer.get("access_token")
     refresh_token = answer.get("refresh_token")
     expires_in = answer.get("expires_in")
@@ -455,17 +467,18 @@ def _parse_tokens(
     )
 
 
-def _normalize_gitlab_url(gitlab_url: str) -> str:
-    return gitlab_url.strip().rstrip("/")
-
-
-def _request_json(
+def request_json(
     url: str,
     *,
     data: Optional[bytes],
     access_token: Optional[str],
-    gitlab_url: str,
+    server_url: str,
 ) -> Dict[str, Any]:
+    """
+    Call the address and return the JSON object of the answer. The server
+    address only serves the message of an error. Raise OAuthRejectedError for
+    an "invalid_grant" and OAuthError for any other failure.
+    """
     headers = {"Accept": "application/json"}
     if access_token is not None:
         headers["Authorization"] = f"Bearer {access_token}"
@@ -487,7 +500,7 @@ def _request_json(
         # of the exception can name the address: it holds no token.
         raise OAuthError(
             gettext("The server cannot be reached at %(url)s.")
-            % {"url": _normalize_gitlab_url(gitlab_url)}
+            % {"url": _normalize_gitlab_url(server_url)}
         ) from exception_
     except ValueError:
         raise OAuthError(
@@ -498,6 +511,15 @@ def _request_json(
             gettext("The server sent an answer that cannot be read.")
         )
     return content
+
+
+def _get_text(answer: Dict[str, Any], name: str) -> str:
+    value = answer.get(name)
+    return value if isinstance(value, str) else ""
+
+
+def _normalize_gitlab_url(gitlab_url: str) -> str:
+    return gitlab_url.strip().rstrip("/")
 
 
 def _read_error_reason(exception: urllib.error.HTTPError) -> str:

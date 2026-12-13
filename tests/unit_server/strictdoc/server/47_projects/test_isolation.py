@@ -17,11 +17,12 @@ from tests.support.projects_fixture import (
     as_user,
     client_for,
     clients,
+    group,
     make_dispatcher,
 )
 
-ALPHA_ADMIN = as_user("alpha-admins", user="ann")
-BETA_ADMIN = as_user("beta-admins", user="ben")
+ALPHA_ADMIN = as_user(group("alpha", "admins"), user="ann")
+BETA_ADMIN = as_user(group("beta", "admins"), user="ben")
 
 
 def _snapshot(folder: Path) -> Dict[str, str]:
@@ -118,7 +119,9 @@ def test_004_a_node_of_beta_cannot_be_edited_through_alpha(
 ):
     dispatcher = make_dispatcher(tmp_path, monkeypatch)
     _, alpha, _ = clients(dispatcher)
-    both_admin = as_user("alpha-admins", "beta-admins", user="root")
+    both_admin = as_user(
+        group("alpha", "admins"), group("beta", "admins"), user="root"
+    )
     beta_file = tmp_path / "data/beta/beta_doc.sdoc"
     before = beta_file.read_bytes()
     response = alpha.get(

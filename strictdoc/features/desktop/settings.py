@@ -34,6 +34,10 @@ TEST_GITLAB_URL = "https://gitlab.karka.lan"
 TEST_OAUTH_CLIENT_ID = (
     "7504d842ee0753347afde76f167a6c3cbf81fc6434f758dd920691aad0b32787"
 )
+# The realm of the test Keycloak and its client "strictdoc-desktop": a public
+# client, with no secret.
+TEST_KEYCLOAK_URL = "https://keycloak.karka.lan/realms/infra"
+DEFAULT_KEYCLOAK_CLIENT_ID = "strictdoc-desktop"
 
 _INVALID_FILE_SUFFIX = ".invalid"
 _AI_SECRET_PREFIX = "ai/"
@@ -73,6 +77,10 @@ class DesktopSettings:
     # The identifier of the OAuth application of the sign-in to GitLab. The
     # loader gives the application of the test GitLab to the test GitLab only.
     oauth_client_id: str = ""
+    # The address of the Keycloak realm that gives the groups of the user. The
+    # deployment writes it, as it writes gitlab_url.
+    keycloak_url: str = ""
+    keycloak_client_id: str = DEFAULT_KEYCLOAK_CLIENT_ID
     # The GitLab group whose projects, sub-groups included, form the catalog.
     gitlab_projects_root: str = DEFAULT_GITLAB_PROJECTS_ROOT
     # The JSON file of the "fake" catalog provider. Empty: none.
@@ -97,6 +105,13 @@ def get_default_oauth_client_id(gitlab_url: str) -> str:
     """The application of the test GitLab for the test GitLab, else none."""
     if gitlab_url.strip().rstrip("/") == TEST_GITLAB_URL:
         return TEST_OAUTH_CLIENT_ID
+    return ""
+
+
+def get_default_keycloak_url(gitlab_url: str) -> str:
+    """The realm of the test Keycloak for the test GitLab, else none."""
+    if gitlab_url.strip().rstrip("/") == TEST_GITLAB_URL:
+        return TEST_KEYCLOAK_URL
     return ""
 
 
@@ -244,6 +259,8 @@ def _settings_to_dict(settings: DesktopSettings) -> Dict[str, Any]:
         "catalog_provider": settings.catalog_provider,
         "gitlab_url": settings.gitlab_url,
         "oauth_client_id": settings.oauth_client_id,
+        "keycloak_url": settings.keycloak_url,
+        "keycloak_client_id": settings.keycloak_client_id,
         "gitlab_projects_root": settings.gitlab_projects_root,
         "fake_catalog_path": settings.fake_catalog_path,
         "kept_servers": settings.kept_servers,
@@ -278,6 +295,12 @@ def _settings_from_dict(content: Dict[str, Any]) -> DesktopSettings:
         gitlab_url=gitlab_url,
         oauth_client_id=_get_str(
             content, "oauth_client_id", get_default_oauth_client_id(gitlab_url)
+        ),
+        keycloak_url=_get_str(
+            content, "keycloak_url", get_default_keycloak_url(gitlab_url)
+        ),
+        keycloak_client_id=_get_str(
+            content, "keycloak_client_id", defaults.keycloak_client_id
         ),
         gitlab_projects_root=_get_str(
             content, "gitlab_projects_root", defaults.gitlab_projects_root

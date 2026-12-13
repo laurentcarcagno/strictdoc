@@ -149,6 +149,13 @@ def test_008_the_middleware_refuses_a_bad_configuration():
         PrincipalMiddleware(
             app, auth_mode="proxy", trusted_proxies=[PROXY_NETWORK]
         )
+    # A function that gives the role of the groups replaces the option roles.
+    PrincipalMiddleware(
+        app,
+        auth_mode="proxy",
+        trusted_proxies=[PROXY_NETWORK],
+        group_role=lambda _groups: None,
+    )
     with pytest.raises(ValueError):
         PrincipalMiddleware(
             app, auth_mode="proxy", trusted_proxies=["nope"], roles=ROLES
@@ -217,3 +224,36 @@ def test_011_the_environment_wins_over_the_project_file(monkeypatch):
     config = ProjectConfig(auth_mode="proxy", trusted_proxies=["1.2.3.4/32"])
     assert config.auth_mode == "proxy"
     assert config.trusted_proxies == ["1.2.3.4/32"]
+
+
+def test_012_the_group_function_gives_the_role():
+    seen: List[Principal] = []
+    received: List[Tuple[str, ...]] = []
+
+    async def app(scope: Dict[str, Any], _receive: Any, _send: Any) -> None:
+        seen.append(scope["state"]["principal"])
+
+    def group_role(groups: Any) -> str:
+        received.append(tuple(groups))
+        return "publisher"
+
+    middleware = PrincipalMiddleware(
+        app,
+        auth_mode="proxy",
+        trusted_proxies=[PROXY_NETWORK],
+        roles={"reader": ["g1"]},
+        group_role=group_role,
+    )
+    scope = {
+        "type": "http",
+        "client": PROXY_ADDRESS,
+        "headers": [
+            (b"x-forwarded-preferred-username", b"anna"),
+            (b"x-forwarded-groups", b"g1,/strictdoc/x/authors,role:r"),
+        ],
+    }
+    asyncio.run(middleware(scope, None, None))  # type: ignore[arg-type]
+    # The function gets the groups without the realm roles, and wins over the
+    # option roles that would have given reader.
+    assert received == [("g1", "/strictdoc/x/authors")]
+    assert seen[0].role == "publisher"

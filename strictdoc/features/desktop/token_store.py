@@ -5,7 +5,9 @@ renewed.
 The access token, the refresh token, the end of the access token and the
 minimal identity of the user (name, user name, email) are one record in the
 SecretStore, under the name "gitlab/<host of GitLab>". The settings file holds
-none of it. The identity lets the home screen name the user without a network
+none of it. The same class keeps the session of Keycloak too, under
+"keycloak/<host>": its parameters named gitlab_url then hold the address of the
+realm. The identity lets the home screen name the user without a network
 call.
 
 GitLab gives a new refresh token at each renewal. The two tokens are replaced
@@ -65,9 +67,14 @@ class SignInStatus(Enum):
     OFFLINE = "offline"
 
 
-def get_token_secret_name(gitlab_url: str) -> str:
-    """The name of the record of a GitLab in the SecretStore."""
-    return f"{_SECRET_NAME_PREFIX}{urlsplit(gitlab_url.strip()).netloc.lower()}"
+def get_token_secret_name(
+    gitlab_url: str, prefix: str = _SECRET_NAME_PREFIX
+) -> str:
+    """
+    The name of the record of a server in the SecretStore: the prefix and the
+    host of the address.
+    """
+    return f"{prefix}{urlsplit(gitlab_url.strip()).netloc.lower()}"
 
 
 def serialize_session(session: GitLabSession) -> str:
@@ -138,7 +145,10 @@ def parse_session(content: str) -> Optional[GitLabSession]:
 class TokenKeeper:
     """
     The session of the signed-in user, its record in the SecretStore and its
-    renewal. The home server owns one.
+    renewal. The home server owns one for GitLab and one for Keycloak, which
+    differ by their renewal functions and the prefix of the record name. For
+    the Keycloak one, the parameters named gitlab_url hold the address of the
+    realm.
     """
 
     def __init__(
@@ -151,8 +161,10 @@ class TokenKeeper:
         margin_seconds: float = RENEWAL_MARGIN_SECONDS,
         retry_seconds: float = RETRY_SECONDS,
         use_timer: bool = True,
+        secret_name_prefix: str = _SECRET_NAME_PREFIX,
     ) -> None:
         self._secret_store: SecretStore = secret_store
+        self._secret_name_prefix: str = secret_name_prefix
         self._clock: Callable[[], float] = clock
         self._refresh: Callable[..., GitLabTokens] = refresh
         self._revoke: Callable[..., bool] = revoke
@@ -473,7 +485,9 @@ class TokenKeeper:
     def _read_record(self, gitlab_url: str) -> Optional[str]:
         with self._io_lock:
             try:
-                return self._secret_store.get(get_token_secret_name(gitlab_url))
+                return self._secret_store.get(
+                    get_token_secret_name(gitlab_url, self._secret_name_prefix)
+                )
             except (SecretStoreError, ImportError):
                 return None
 
@@ -491,7 +505,7 @@ class TokenKeeper:
             error: Optional[str] = None
             try:
                 self._secret_store.set(
-                    get_token_secret_name(gitlab_url),
+                    get_token_secret_name(gitlab_url, self._secret_name_prefix),
                     serialize_session(session),
                 )
             except (SecretStoreError, ImportError):
@@ -509,7 +523,9 @@ class TokenKeeper:
             if not self._is_last_change(generation):
                 return
             try:
-                self._secret_store.delete(get_token_secret_name(gitlab_url))
+                self._secret_store.delete(
+                    get_token_secret_name(gitlab_url, self._secret_name_prefix)
+                )
             except (SecretStoreError, ImportError):
                 with self._state_lock:
                     if generation == self._generation:

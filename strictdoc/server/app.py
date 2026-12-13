@@ -166,7 +166,7 @@ def create_app(*, project_config: ProjectConfig) -> FastAPI:
         auth_mode=project_config.auth_mode,
         trusted_proxies=project_config.trusted_proxies,
         roles=project_config.roles,
-        member_role=project_config.member_role,
+        group_role=project_config.group_role,
     )
 
     # Outermost: every SVG file the application serves gets the safe headers.
@@ -248,16 +248,11 @@ def strictdoc_projects_app() -> Any:
         output_root=os.environ[SDocServerEnvVariable.OUTPUT_ROOT],
         audit_root=os.environ.get("STRICTDOC_AUDIT_DIR"),
         data_root=data_root,
-        # The projects and members that administrators set, next to the registry.
+        # The projects that administrators create, next to the registry.
         store=ProjectStore(
             os.path.join(
                 os.path.dirname(os.path.abspath(projects_file)), "projects.json"
             )
         ),
         directory=directory_from_environment(),
-        platform_admin_groups=(
-            [g_ for g_ in platform.split(",") if g_.strip()]
-            if (platform := os.environ.get("STRICTDOC_PLATFORM_ADMINS"))
-            else None
-        ),
     )

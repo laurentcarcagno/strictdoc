@@ -5,7 +5,8 @@ in front of them.
 """
 
 import os
-from typing import Callable, List, Optional, Sequence
+import sys
+from typing import Callable, List, Optional
 
 from fastapi import FastAPI
 
@@ -19,6 +20,7 @@ from strictdoc.features.projects.registry import (
 )
 from strictdoc.features.projects.store import ProjectStore
 from strictdoc.features.roles.middleware import PrincipalMiddleware
+from strictdoc.features.roles.role_service import get_platform_role
 from strictdoc.helpers.exception import StrictDocException
 
 
@@ -31,7 +33,6 @@ def create_projects_app(
     audit_root: Optional[str] = None,
     data_root: Optional[str] = None,
     store: Optional[ProjectStore] = None,
-    platform_admin_groups: Optional[Sequence[str]] = None,
     directory: Optional[KeycloakDirectory] = None,
 ) -> ProjectDispatcher:
     validate_specs(specs, data_root)
@@ -43,7 +44,6 @@ def create_projects_app(
         audit_root=audit_root,
         data_root=data_root,
         proxy=_proxy(),
-        platform_admin_groups=platform_admin_groups,
         directory=directory,
     )
     for spec_ in specs:
@@ -63,34 +63,29 @@ def create_projects_app(
     first_config = configs[0]
     manager.load_stored_projects()
 
-    # The portal needs to know who the user is, not what they may do in a
-    # project: every group of the registry stands for "reader" here.
-    every_group = sorted(
-        {g for spec_ in specs for gs in spec_.roles.values() for g in gs}
-        - set(manager.admin_groups)
-    )
-    portal_roles = {}
-    if every_group:
-        portal_roles["reader"] = every_group
-    if manager.admin_groups:
-        portal_roles["administrator"] = list(manager.admin_groups)
+    stored_members = manager.store.stored_member_count()
+    if stored_members > 0:
+        print(  # noqa: T201
+            f"projects.json holds {stored_members} members of projects: they "
+            "give no role; put these users in the Keycloak groups of their "
+            "projects.",
+            file=sys.stderr,
+            flush=True,
+        )
+    # The portal needs to know who the user is: a user without a group opens
+    # it and sees an empty list. Only a platform administrator has a role.
     portal = PrincipalMiddleware(
         create_portal(manager=manager, root_host=root_host),
         auth_mode=auth_mode,
         trusted_proxies=first_config.trusted_proxies,
-        roles=portal_roles if proxy else {},
-        # Members that no group names open the portal too.
-        member_role=_reader if proxy else None,
+        roles={},
+        group_role=get_platform_role if proxy else None,
     )
     dispatcher = ProjectDispatcher(
         root_host=root_host, portal=portal, projects=manager.apps
     )
     manager.dispatcher = dispatcher
     return dispatcher
-
-
-def _reader(_user: str) -> str:
-    return "reader"
 
 
 def _proxy() -> bool:

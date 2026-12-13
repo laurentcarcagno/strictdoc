@@ -10,13 +10,17 @@ from bs4 import BeautifulSoup
 
 from strictdoc.features.i18n.languages import set_language
 from tests.support.projects_fixture import (
+    PLATFORM_ADMINS,
     ROOT,
     as_user,
     client_for,
+    group,
     make_dispatcher,
 )
 
-ROOT_BOTH = as_user("alpha-admins", "beta-admins", user="root")
+ROOT_BOTH = as_user(
+    group("alpha", "admins"), group("beta", "admins"), user="root"
+)
 FORM = {"document_title": "Mixed", "document_path": "mixed.sdoc"}
 CREATE_DOCUMENT = "/actions/project_index/create_document"
 MESSAGE = "This page belongs to another project; reload it."
@@ -128,14 +132,15 @@ def test_006_each_page_names_its_project(tmp_path, monkeypatch):
 
 
 def test_007_the_portal_is_not_checked(tmp_path, monkeypatch):
-    dispatcher = make_dispatcher(
-        tmp_path, monkeypatch, platform_admins=["alpha-admins"]
-    )
+    dispatcher = make_dispatcher(tmp_path, monkeypatch)
     beta = client_for(dispatcher, f"beta.{ROOT}")
     response = beta.post(
         "/_projects/create",
         data={"slug": "gamma", "title": "Gamma program"},
-        headers={**ROOT_BOTH, "X-Sdoc-Project": "alpha"},
+        headers={
+            **as_user(PLATFORM_ADMINS, user="root"),
+            "X-Sdoc-Project": "alpha",
+        },
         follow_redirects=False,
     )
     assert response.status_code != 409

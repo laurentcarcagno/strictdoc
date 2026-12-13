@@ -1,7 +1,7 @@
-import pytest
+import json
 
 from strictdoc.backend.sdoc.models.document import SDocDocument
-from strictdoc.features.projects.store import ProjectStore, clean_user
+from strictdoc.features.projects.store import ProjectStore
 from strictdoc.features.reviewers.reviewers import (
     can_comment,
     document_reviewers,
@@ -10,33 +10,33 @@ from strictdoc.features.reviewers.reviewers import (
     set_metadata,
     unknown_reviewers,
 )
-from strictdoc.helpers.exception import StrictDocException
 
 
-def test_001_the_store_keeps_projects_and_members(tmp_path):
-    path = str(tmp_path / "state" / "projects.json")
-    store = ProjectStore(path)
-    assert store.projects() == {} and store.members("x") == {}
+def test_001_the_store_keeps_the_projects_and_leaves_old_members_alone(
+    tmp_path,
+):
+    path = tmp_path / "state" / "projects.json"
+    store = ProjectStore(str(path))
+    assert store.projects() == {} and store.stored_member_count() == 0
+    assert not hasattr(store, "set_member")
+    assert not hasattr(store, "role_of")
 
     store.add_project("x", "The X", "ann", "2026-01-01T00:00:00+00:00")
-    store.set_member("x", " Bob ", "author")
-    store.set_member("x", "ann", "administrator")
-    again = ProjectStore(path)
-    assert again.projects()["x"]["title"] == "The X"
-    assert again.role_of("x", "BOB") == "author"
-    assert again.slugs_of("ann") == ["x"]
-    assert again.remove_member("x", "bob") is True
-    assert again.remove_member("x", "bob") is False
-    assert again.role_of("x", "bob") is None
+    assert ProjectStore(str(path)).projects()["x"]["title"] == "The X"
+    assert "members" not in json.loads(path.read_text(encoding="utf8"))
 
-
-def test_002_the_store_refuses_a_bad_user_or_role(tmp_path):
-    store = ProjectStore(str(tmp_path / "projects.json"))
-    with pytest.raises(StrictDocException):
-        store.set_member("x", "bob", "owner")
-    for name in ("", "a b", "../x", "<script>"):
-        with pytest.raises(StrictDocException):
-            clean_user(name)
+    # A file of an older version: the members stay as they were.
+    old = {
+        "members": {"x": {"ann": "administrator", "bob": "author"}, "y": {}},
+        "projects": {},
+    }
+    path.write_text(json.dumps(old), encoding="utf8")
+    store = ProjectStore(str(path))
+    assert store.stored_member_count() == 2
+    store.add_project("y", "The Y", "ann", "2026-01-02T00:00:00+00:00")
+    saved = json.loads(path.read_text(encoding="utf8"))
+    assert saved["members"] == old["members"]
+    assert sorted(saved["projects"]) == ["y"]
 
 
 def test_003_reviewers_are_parsed_and_checked():

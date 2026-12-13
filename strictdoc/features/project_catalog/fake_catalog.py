@@ -2,7 +2,7 @@
 A catalog read from a JSON file, for the tests and the demonstration.
 
 The file holds a list of objects with the fields of CatalogProject. The role
-is one of "reader", "author" and "administrator".
+is one of "reader", "reviewer", "author", "publisher" and "administrator".
 """
 
 import json

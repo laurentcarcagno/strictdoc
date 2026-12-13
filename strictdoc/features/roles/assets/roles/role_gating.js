@@ -20,10 +20,17 @@
   // which role they need (role_gating.css dims them). A click on them does
   // nothing. The server refuses them whatever the page shows.
   const sdocT = window.sdocT || ((text) => text);
-  const RANK = { reader: 0, reviewer: 1, author: 2, administrator: 3 };
+  const RANK = {
+    reader: 0,
+    reviewer: 1,
+    author: 2,
+    publisher: 3,
+    administrator: 4,
+  };
   const REASONS = {
     reviewer: sdocT('Needs the reviewer role'),
     author: sdocT('Needs the author role'),
+    publisher: sdocT('Needs the publisher role'),
     administrator: sdocT('Needs the administrator role'),
   };
   const GATED = [
@@ -152,6 +159,7 @@
       reader: sdocT('reader'),
       reviewer: sdocT('reviewer'),
       author: sdocT('author'),
+      publisher: sdocT('publisher'),
       administrator: sdocT('administrator'),
     };
     const roleName = ROLES[who.role] || sdocT('no role');

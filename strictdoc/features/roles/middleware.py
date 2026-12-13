@@ -9,7 +9,10 @@ Three modes (project option ``auth_mode``):
 - ``proxy``: the server runs behind oauth2-proxy. A request is served only if
   it comes from a trusted proxy network and carries the identity headers;
   anything else is refused with 401, including static files and the page
-  routes.
+  routes. The role comes from the groups of the user, decided by
+  role_service: by a function that the server gives (group_role, the
+  projects of a registry), or by the option ``roles`` (a server with one
+  project).
 - ``desktop``: the server belongs to the desktop application, which knows who
   is signed in. It gives a function that returns the principal (or None when
   nobody is signed in: the request is refused like in the proxy mode). The mode
@@ -38,11 +41,8 @@ from strictdoc.features.roles.principal import (
     PrincipalProvider,
     principal_from_headers,
 )
-from strictdoc.features.roles.roles import (
-    resolve_role,
-    role_rank,
-    validate_roles,
-)
+from strictdoc.features.roles.role_service import get_configured_role
+from strictdoc.features.roles.roles import validate_roles
 
 AUTH_MODE_NONE = "none"
 AUTH_MODE_PROXY = "proxy"
@@ -70,7 +70,7 @@ class PrincipalMiddleware:
         auth_mode: str = AUTH_MODE_NONE,
         trusted_proxies: Sequence[str] = (),
         roles: Optional[Mapping[str, Sequence[str]]] = None,
-        member_role: Optional[Callable[[str], Optional[str]]] = None,
+        group_role: Optional[Callable[[Sequence[str]], Optional[str]]] = None,
         principal_provider: Optional[PrincipalProvider] = None,
     ) -> None:
         if auth_mode not in AUTH_MODES:
@@ -92,16 +92,17 @@ class PrincipalMiddleware:
         if (
             auth_mode == AUTH_MODE_PROXY
             and len(self._roles) == 0
-            and member_role is None
+            and group_role is None
         ):
             raise ValueError(
-                "auth_mode 'proxy' needs roles: the groups of each role."
+                "auth_mode 'proxy' needs roles (the groups of each role) or "
+                "a function that gives the role of the groups."
             )
         self.app = app
         self.auth_mode = auth_mode
         self._networks = networks
-        # The role that the member list of the project gives to a user name.
-        self._member_role = member_role
+        # The role that the groups of the user give in this project.
+        self._group_role = group_role
         self._principal_provider = principal_provider
 
     async def __call__(
@@ -139,13 +140,10 @@ class PrincipalMiddleware:
         principal = principal_from_headers(headers)
         if principal is None:
             return None
-        role = resolve_role(principal.groups, self._roles)
-        if self._member_role is not None:
-            member = self._member_role(principal.user.lower())
-            if member is not None and (
-                role is None or role_rank(member) > role_rank(role)
-            ):
-                role = member
+        if self._group_role is not None:
+            role = self._group_role(principal.groups)
+        else:
+            role = get_configured_role(principal.groups, self._roles)
         return replace(principal, role=role)
 
     def _is_trusted_peer(self, client: Optional[Any]) -> bool:

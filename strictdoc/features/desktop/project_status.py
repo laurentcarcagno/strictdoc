@@ -259,14 +259,16 @@ def get_project_status(
     is_index_outdated: bool = False,
     merge_key: str = "",
     notice: Optional[ProjectStatus] = None,
+    not_saved_text: str = "",
 ) -> ProjectStatus:
     """
     The status of a project: a change that was not saved comes first, the
-    user must see it. Then the files that cannot be read, which refuse every
-    save, and the merge that waits for the user (merge_key is its
-    identifier), which suspends the update and the sending. Then what the
-    sending says, then the notice of the last synchronization. Without a queue,
-    nothing is sent and nothing waits.
+    user must see it. not_saved_text says why when the role of the user
+    refused it (a message of Git is never shown). Then the files that cannot
+    be read, which refuse every save, and the merge that waits for the user
+    (merge_key is its identifier), which suspends the update and the sending.
+    Then what the sending says, then the notice of the last synchronization.
+    Without a queue, nothing is sent and nothing waits.
     """
     send_status = (
         send_status
@@ -274,7 +276,9 @@ def get_project_status(
         else ProjectStatus(SendState.IDLE)
     )
     if last_error != "":
-        return ProjectStatus(SendState.NOT_SAVED, send_status.count)
+        return ProjectStatus(
+            SendState.NOT_SAVED, send_status.count, message=not_saved_text
+        )
     if is_index_outdated:
         return ProjectStatus(SendState.UNREADABLE, send_status.count)
     if merge_key != "":

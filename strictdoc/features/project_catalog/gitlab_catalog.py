@@ -5,6 +5,10 @@ The catalog receives a python-gitlab client that is already authenticated, so
 the GitLab queries run with the rights of the user. It lists the projects of
 the root group and of its sub-groups.
 
+The role that this class computes from the access level of GitLab is not the
+role of the user in the desktop application: the application replaces it with
+the role of the Keycloak groups (catalog_cache.apply_group_roles).
+
 A server that does not answer (a network error, a timeout, an HTTP 5xx) raises
 CatalogUnreachableError, so that the caller can use the last known list. A
 refusal of the server (401, 403, 404) raises the plain CatalogError.
@@ -14,6 +18,7 @@ from typing import Any, Dict, List, Tuple
 
 from gitlab.exceptions import GitlabError
 
+from strictdoc.features.i18n.i18n import gettext
 from strictdoc.features.project_catalog.catalog import (
     CatalogError,
     CatalogProject,
@@ -58,7 +63,7 @@ class GitLabCatalog:
         except OSError as exception_:
             # requests.ConnectionError and requests.Timeout are OSError.
             raise CatalogUnreachableError(
-                self._create_message(exception_)
+                self._create_unreachable_message(exception_)
             ) from exception_
         except GitlabError as exception_:
             if (
@@ -66,9 +71,11 @@ class GitLabCatalog:
                 or exception_.response_code >= 500
             ):
                 raise CatalogUnreachableError(
-                    self._create_message(exception_)
+                    self._create_unreachable_message(exception_)
                 ) from exception_
-            raise CatalogError(self._create_message(exception_)) from exception_
+            raise CatalogError(
+                self._create_refusal_message(exception_)
+            ) from exception_
         return sorted(
             (
                 self._project_to_catalog_project(project_, roles[id_])
@@ -77,11 +84,19 @@ class GitLabCatalog:
             key=lambda project_: project_.display_path,
         )
 
-    def _create_message(self, exception: Exception) -> str:
-        return (
-            "GitLab cannot list the projects of the group "
-            f"{self.root_group_path}: {exception}"
-        )
+    # The messages reach the user, who does not know that GitLab is behind
+    # the server: they do not name it.
+    def _create_refusal_message(self, exception: Exception) -> str:
+        return gettext(
+            "The server refuses to list the projects of the group "
+            "%(group)s: %(error)s"
+        ) % {"group": self.root_group_path, "error": exception}
+
+    def _create_unreachable_message(self, exception: Exception) -> str:
+        return gettext(
+            "The server cannot be reached to list the projects of the group "
+            "%(group)s: %(error)s"
+        ) % {"group": self.root_group_path, "error": exception}
 
     def _project_to_catalog_project(
         self, project: Any, role: CatalogRole
@@ -98,6 +113,8 @@ class GitLabCatalog:
     def _get_display_path(self, path_with_namespace: str) -> str:
         """The path of a project under the root group, without that group."""
         prefix = self.root_group_path + "/"
-        if path_with_namespace.startswith(prefix):
+        # GitLab finds a group without the case: the root of the settings can
+        # be written in another case than the path that GitLab gives.
+        if path_with_namespace.casefold().startswith(prefix.casefold()):
             return path_with_namespace[len(prefix) :]
         return path_with_namespace

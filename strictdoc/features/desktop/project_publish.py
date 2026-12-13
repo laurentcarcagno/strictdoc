@@ -22,7 +22,7 @@ if the server has a version of that name already (another administrator
 published at the same time), the version of the computer is removed and the
 user is told: no version stays on the computer without being on the server.
 
-Only an administrator publishes (permissions.can_publish).
+A publisher and an administrator publish (permissions.can_publish).
 """
 
 import logging

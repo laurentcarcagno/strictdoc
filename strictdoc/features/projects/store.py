@@ -1,43 +1,23 @@
 """
 What the administrators change while the server runs: the projects they have
-created and the members of every project. One JSON file, written atomically,
-next to the registry file (the registry file lists the projects that a
-deployment defines; this file lists the others and the members of all).
+created. One JSON file, written atomically, next to the registry file (the
+registry file lists the projects that a deployment defines; this file lists
+the others).
 
-    {"projects": {"revalto": {"title": "...", "created_by": "ann", "created": "..."}},
-     "members": {"revalto": {"ann": "administrator", "bob": "author"}}}
+    {"projects": {"revalto": {"title": "...", "created_by": "ann", "created": "..."}}}
 
-A member is a user name as the login proxy reports it (lower case), with a
-role of roles.py. The groups of the login server give roles too; the highest
-of the two applies.
+The members of a project come from the Keycloak groups, not from this file.
+An older file may hold a key "members": it is never read for a role, and the
+next write keeps it as it was. stored_member_count tells how many it holds.
 """
 
 import json
 import os
-import re
 import tempfile
 import threading
-from typing import Dict, List, Optional
+from typing import Dict
 
-from strictdoc.features.i18n.i18n import gettext
-from strictdoc.features.roles.roles import ROLES
 from strictdoc.helpers.exception import StrictDocException
-
-USER_PATTERN = re.compile(r"^[a-z0-9][a-z0-9._@+-]{0,62}$")
-
-
-def clean_user(name: str) -> str:
-    """The canonical form of a user name. Raises StrictDocException."""
-    user = name.strip().lower()
-    if USER_PATTERN.match(user) is None:
-        raise StrictDocException(
-            gettext(
-                "Invalid user name '%(name)s': use letters, digits and "
-                ". _ @ + -."
-            )
-            % {"name": name}
-        )
-    return user
 
 
 class ProjectStore:
@@ -58,30 +38,20 @@ class ProjectStore:
                 f"The project store {self.path} cannot be read: {exception_}."
             ) from exception_
         data.setdefault("projects", {})
-        data.setdefault("members", {})
         return data  # type: ignore[no-any-return]
 
     def projects(self) -> Dict[str, Dict[str, str]]:
         with self._lock:
             return dict(self._load()["projects"])  # type: ignore[arg-type]
 
-    def members(self, slug: str) -> Dict[str, str]:
+    def stored_member_count(self) -> int:
+        """
+        The members that an older file holds. They give no role: this is only
+        to warn about them.
+        """
         with self._lock:
-            found = self._load()["members"].get(slug, {})
-            return {user_: str(role_) for user_, role_ in found.items()}
-
-    def role_of(self, slug: str, user: str) -> Optional[str]:
-        return self.members(slug).get(user.strip().lower())
-
-    def slugs_of(self, user: str) -> List[str]:
-        """The projects in which the user is a member."""
-        name = user.strip().lower()
-        with self._lock:
-            return [
-                slug_
-                for slug_, members_ in self._load()["members"].items()
-                if name in members_
-            ]
+            members = self._load().get("members", {})
+            return sum(len(users_) for users_ in members.values())
 
     # -- writing ------------------------------------------------------------
 
@@ -109,25 +79,3 @@ class ProjectStore:
                 "created": created,
             }
             self._save(data)
-
-    def set_member(self, slug: str, user: str, role: str) -> None:
-        if role not in ROLES:
-            raise StrictDocException(
-                f"'{role}' is not a role. Use one of {', '.join(ROLES)}."
-            )
-        name = clean_user(user)
-        with self._lock:
-            data = self._load()
-            data["members"].setdefault(slug, {})[name] = role
-            self._save(data)
-
-    def remove_member(self, slug: str, user: str) -> bool:
-        name = user.strip().lower()
-        with self._lock:
-            data = self._load()
-            members = data["members"].get(slug, {})
-            if name not in members:
-                return False
-            del members[name]
-            self._save(data)
-            return True
