@@ -56,6 +56,7 @@ ROUTE_ROLES: Dict[RouteKey, str] = {
         "GET /diff",
         "GET /diff_result",
         "GET /comments",
+        "GET /comments/open_counts",
         "GET /suspect_links",
         "GET /hierarchy",
         "GET /llm/drafts",

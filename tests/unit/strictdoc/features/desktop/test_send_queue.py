@@ -426,23 +426,22 @@ def test_014_nobody_signed_in_sends_nothing_and_loses_nothing(
     assert setup.get_bare_head() == sha
 
 
-def test_015_a_reader_sends_nothing_and_an_unknown_role_tries(
+def test_015_a_reviewer_and_a_reader_send_and_an_unknown_role_tries(
     setup: Setup,
 ) -> None:
-    before = setup.get_bare_head()
-    sha = setup.commit()
-    setup.user["role"] = CatalogRole.READER.value
-
-    setup.queue.run_once()
-    assert setup.get_state() is SendState.READ_ONLY
-    assert setup.get_bare_head() == before
-
-    # The project was not opened in this session: the role is not known, and
-    # the server decides.
-    setup.user["role"] = None
-    setup.queue.wake()
-    setup.queue.run_once()
-    assert setup.get_bare_head() == sha
+    for role_, text_ in (
+        (CatalogRole.REVIEWER.value, "first"),
+        (CatalogRole.READER.value, "second"),
+        # The project was not opened in this session: the role is not known,
+        # and the server decides.
+        (None, "third"),
+    ):
+        setup.user["role"] = role_
+        sha = setup.commit(text=text_)
+        setup.queue.wake()
+        setup.queue.run_once()
+        assert setup.get_bare_head() == sha
+        assert setup.get_state() is not SendState.READ_ONLY
 
 
 def test_016_the_changes_go_to_the_server_of_the_session_only(

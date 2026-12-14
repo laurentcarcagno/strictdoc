@@ -1,9 +1,16 @@
 {#
   The comments of one node. Variables: node_mid, items (a list of
-  {comment, html}), interactive (forms are shown), error (optional).
+  {comment, html}), interactive (forms are shown), error (optional),
+  comment_reviewers (optional, the reviewers of the document joined by commas;
+  the page gets them from the view object).
   It is a turbo-frame, so that the routes of the feature can replace it.
+  The frame names the reviewers so that role_gating.js lets a reader named in
+  REVIEWERS use the forms.
 #}
-<turbo-frame id="comments-{{ node_mid }}" data-testid="comments-panel">
+{%- if comment_reviewers is not defined %}
+  {%- set comment_reviewers = view_object.node_reviewers(sdoc_entity) %}
+{%- endif %}
+<turbo-frame id="comments-{{ node_mid }}" data-testid="comments-panel" data-reviewers="{{ comment_reviewers }}">
   {%- if error is defined and error %}
   <sdoc-form-error data-testid="comments-error">{{ error }}</sdoc-form-error>
   {%- endif %}

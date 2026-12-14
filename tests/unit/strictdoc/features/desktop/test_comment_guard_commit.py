@@ -34,6 +34,8 @@ USER = "rita"
 ADD = "/actions/comments/add"
 EDIT = "/actions/comments/edit"
 DELETE = "/actions/comments/delete"
+SET_REVIEWERS = "/actions/reviewers/set"
+DOCUMENT_MID = "398e37d756ea406f87ca83ec8e29c178"
 FIRST = "a5c6b14d5ee443149687fb9be69a7ede"
 SECOND = "b6d7c25e6ff5541a9798c8af7bf8afef"
 SDOC_DOCUMENT = (
@@ -536,3 +538,57 @@ def test_011_the_reason_of_a_refusal_does_not_stay_for_another_error(
     assert answer["state"] == "not_saved"
     assert "your role" not in answer["message"]
     assert setup.service.last_refusal == ""
+
+
+def _name_the_reader_as_reviewer(setup: Setup) -> None:
+    """An author names the user in REVIEWERS; the user is a reader again."""
+    setup.provider.role = "author"
+    answer = setup.client.post(
+        SET_REVIEWERS,
+        data={"document_mid": DOCUMENT_MID, "reviewers": USER},
+        follow_redirects=False,
+    )
+    assert answer.status_code == 303
+    setup.provider.role = "reader"
+
+
+def test_012_a_reader_comments_only_on_a_document_that_names_him(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    setup = _create_sdoc_setup(tmp_path, monkeypatch, "reader")
+    head = setup.get_head()
+
+    assert setup.add_comment(FIRST, "Not allowed.") == 403
+    assert setup.get_head() == head
+
+    _name_the_reader_as_reviewer(setup)
+    commits = setup.count_commits()
+
+    assert setup.add_comment(FIRST, "Allowed.") == 200
+    assert setup.count_commits() == commits + 1
+    assert setup.committer.last_error == ""
+    assert setup.service.last_refusal == ""
+
+
+def test_013_a_named_reader_is_held_by_the_guard_like_a_reviewer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    setup = _create_sdoc_setup(tmp_path, monkeypatch, "reader")
+    _name_the_reader_as_reviewer(setup)
+    head = setup.get_head()
+    setup.document_path.write_text(
+        setup.document_path.read_text(encoding="utf-8").replace(
+            "shall start", "shall begin"
+        ),
+        encoding="utf-8",
+    )
+
+    setup.committer.on_document_written(str(setup.document_path))
+
+    assert setup.get_head() == head
+    expected = (
+        "Your last change was not saved: your role lets you change only your "
+        "own comments. The change touches text outside the comments in "
+        "doc.sdoc."
+    )
+    assert setup.committer.last_error == expected

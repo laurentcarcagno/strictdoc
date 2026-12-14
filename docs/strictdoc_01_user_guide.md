@@ -3761,6 +3761,16 @@ the user, never by the browser. The page `/comments` lists the comments of
 the project and can show the open ones only. Without the feature, the
 addresses answer with HTTP status 412.
 
+**Open comments in the project tree.** In the project tree, a document that has
+open comments shows their number in a badge. An open comment is one with
+`status=open` or one without a header. A document without open comments has no
+badge, and an included document counts only its own items. The number comes
+from the documents in memory, without reading the files. It changes without
+reloading the page when a comment is added, resolved, reopened or deleted, and
+after an update it counts the comments received. Every role sees the same
+number. The tooltip and the accessible name of the badge are translated, with
+the plural. Without the `COMMENTS` feature there is no badge.
+
 **Storage.** There is no grammar change. The first line of the `COMMENT`
 value is a header that renders as nothing:
 
@@ -4583,7 +4593,8 @@ network comes back. The application retries after a wait that grows up to one
 minute, and at once when you save again. Closing the application loses nothing:
 at the next launch it reads the state of every project folder again and sends
 what is missing. While something waits, a box at the bottom right of the window
-says "Changes not sent" and tells why. A reader or a reviewer sends nothing.
+says "Changes not sent" and tells why. A reader or a reviewer sends only
+their comments, as described under *Roles*.
 
 **Update and merge.** The application looks for the changes of your colleagues
 every 5 minutes (see the settings) and when you choose *Update the project* in
@@ -4595,6 +4606,32 @@ submodules of the project, at every level, to the commits that the project
 names. For a file that is not a document, your version stays and the version
 of your colleague is saved next to it, on your computer only: no commit takes
 it.
+
+The merge keeps the review comments of both sides (see *Review comments*), in
+`.sdoc` and in Markdown documents. A comment that you or a colleague added,
+changed or resolved never makes a conflict with a change to the text of the
+same item or with the comments of the other side. A comment that one side
+changed or resolved and the other side deleted stays, with its change. If both
+sides changed the same comment, the merge takes it field by field and the
+server wins on a field that both changed.
+
+A reader or a reviewer never sees the merge window. Where both sides changed
+the text of an item, the merge takes the text of the colleague and keeps the
+comments of both sides, then the update goes on. Your own formatting of that
+text is lost in the file and stays in the Git history. When a comment would be
+lost, or when the result does not read back as a document, the update is
+blocked and the box at the bottom right says that an update is on hold. An
+author gets the merge window for a real conflict, where both sides changed the
+text of the same item.
+
+Three limits are decided. An item that a colleague only deleted stays deleted,
+and the comments that you added to it go with it; they stay in the Git
+history. If the colleague also added or renamed an item in the document, a
+person decides. An
+item with neither a MID nor a UID that was changed and moved to another
+document counts as a deletion for the same reason: the merge compares one file
+and cannot tell the move from a deletion. An item with a MID, a UID or the same
+text in the other document stays a conflict.
 
 **Publish a version.** An administrator can choose *Publish a version* in the
 menu of the project: a draft version (A1, A2, ...) or the next major version (A,
@@ -4618,9 +4655,13 @@ the groups (see the deployment section below). If you are in several groups of
 a project, you have the highest role. Each role includes the ones before it:
 
 - A reader reads the project, receives the updates and may choose *Update the
-  project*. A reader sends nothing.
-- A reviewer also comments. The comments of a reviewer are Git commits that stay
-  on the computer: the application never sends them.
+  project*. A reader comments only on a document that names them in
+  `REVIEWERS`, and then is limited like a reviewer. On the other documents a
+  reader does not comment, in the application as on the web (the server answers
+  403), and sends nothing.
+- A reviewer also comments. The application commits the comments of a reviewer
+  and sends them to the server at once, like the changes of an author. Your
+  colleagues receive them at their next update.
 - An author also edits documents, sends the changes and settles merges.
 - A publisher may publish versions: the server accepts the request. No screen
   offers it yet, because the menu *Publish a version* of the application shows

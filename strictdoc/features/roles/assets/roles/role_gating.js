@@ -95,6 +95,15 @@
     });
     document.querySelectorAll('[data-requires-role]').forEach((element) => {
       const required = element.dataset.requiresRole;
+      // A reader that the document names as a reviewer may comment: the panel
+      // of the node says who its reviewers are.
+      if (
+        required === 'reviewer' &&
+        root.dataset.role === 'reader' &&
+        element.closest('[data-reviewers][data-can-comment]') !== null
+      ) {
+        return;
+      }
       if (RANK[required] !== undefined && rank < RANK[required]) {
         wanted.set(element, [REASONS[required], required]);
       }

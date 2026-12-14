@@ -26,9 +26,10 @@ from strictdoc.features.roles.roles import ROLES
         ("administrator", True),
         ("publisher", True),
         ("author", True),
-        # The role of a reviewer is below the one of an author.
-        ("reviewer", False),
-        ("reader", False),
+        # A reviewer and a reader send their own comments: the guard of the
+        # commits (comment_guard.py) limits what they have to send.
+        ("reviewer", True),
+        ("reader", True),
         # A project that is not open in this session: the server decides.
         (None, True),
     ],
@@ -42,9 +43,10 @@ def test_001_who_sends(role: Optional[str], expected: bool) -> None:
     [
         ("administrator", True),
         ("author", True),
-        # A commit that its author cannot send nor move forward is not made.
-        ("reviewer", False),
-        ("reader", False),
+        # A reviewer and a reader commit their comments: the guard limits
+        # what goes in the commit.
+        ("reviewer", True),
+        ("reader", True),
         # The simulated catalog has no role: the commits are made.
         (None, True),
     ],

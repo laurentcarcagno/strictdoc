@@ -29,19 +29,32 @@ What it never does:
 - the bytecode of Python ("__pycache__") never stops an update: it is in no
   commit, and the local file gives way to the one of the repository, which
   Python writes again when it needs it;
-- a user who may not decide (a reader) never gets a window: when his own
-  comments overlap with a change of a colleague on the same node, the merge is
-  abandoned, the update waits for one of the two sides to move, and the user
-  is told. His comments stay as they were.
+- a user who may not decide (a reader, a reviewer) never gets a window: where
+  his side and a colleague changed the same node, he takes the text of the
+  colleague with the comments of both sides, and the merge goes on. The
+  update waits only when that text does not read back as a document: the
+  merge is then abandoned, the update waits for one of the two sides to move,
+  and the user is told. His comments stay as they were.
 
-The reader of a document may comment on it, and his comment is a commit that
-the application never sends. The update of such a reader is then a merge, not
-a fast-forward: the merge keeps the comment in the history that Git keeps for
-him, the fast-forward would stop for good as soon as the first comment is
-saved. Git does the preserving, and no file of the working copy waits in a
-state that only this application knows. The merge commit stays on his computer
-like the comment (the queue says that a reader sends nothing). The comments of
-a reader will be shared by the synchronization of the comments, later.
+The comments of both sides of a node are merged by their id (merge3.py), for
+every role: in most cases a comment makes no conflict with the change of the
+node. A user who may not decide has two reasons to wait. The text of the
+colleague cannot take all the comments (a comment would be lost, or the text
+does not read back as a document), or the guard of the project refuses the
+merge, or is not there to check it. That guard is the one of the commits of
+the project (the user, the configuration and the rewriter of the project):
+before the merge that the application resolved is committed, the files that
+differ from the server are checked with it, and they may differ only by the
+comments of the user. In both cases the merge is abandoned and the update
+waits.
+
+The reader or the reviewer of a document may comment on it, and his comment is
+a commit that the queue sends. As long as it is not on the server, the update
+of such a user is a merge, not a fast-forward: the merge keeps the comment in
+the history that Git keeps for him, the fast-forward would stop for good as
+soon as the first comment is saved. Git does the preserving, and no file of
+the working copy waits in a state that only this application knows. The merge
+commit goes to the server with the comment.
 """
 
 import json
@@ -81,13 +94,20 @@ from strictdoc.features.git_config.git_service import (
     Author,
     GitServiceError,
 )
-from strictdoc.features.git_sync.merge3 import assemble
+from strictdoc.features.git_sync.merge3 import (
+    assemble,
+    get_texts_for_commenter,
+)
 from strictdoc.features.git_sync.sync_service import (
     CONFLICTS,
     SyncResult,
     SyncService,
 )
 from strictdoc.features.i18n.i18n import gettext
+from strictdoc.features.roles.comment_guard import (
+    CommitGuard,
+    is_comment_only_role,
+)
 from strictdoc.features.roles.router import get_principal
 from strictdoc.helpers.exception import StrictDocException
 from strictdoc.server.project_context import ProjectContext
@@ -109,8 +129,10 @@ class SyncOutcome(Enum):
     UP_TO_DATE = "up_to_date"
     # The files changed: an update, a merge that is done, a merge that waits.
     UPDATED = "updated"
-    # A reader whose comments overlap with a change of a colleague: the
-    # update is on hold, and the files are as they were.
+    # A user who may not decide, when the text of the colleague cannot take
+    # the comments of both sides (a comment would be lost, or it does not
+    # read back as a document) or when the guard of the project refuses the
+    # merge or is missing: the files are as they were.
     BLOCKED = "blocked"
 
 
@@ -192,6 +214,31 @@ class DesktopSyncService(SyncService):
                 self._runtime.release_inhibition(inhibition)
             raise
 
+    def resolve_for_commenter(self, relatives: List[str]) -> bool:
+        """
+        Resolve the documents for a user who does not decide, with the text of
+        the colleague and the comments of both sides; False when a comment
+        would be lost or when a document does not read back.
+        """
+        for relative_ in relatives:
+            loaded = self.conflict_file(relative_)
+            texts = get_texts_for_commenter(
+                loaded.regions, loaded.markdown, loaded.other_identities
+            )
+            if texts is None:
+                logger.warning(
+                    "The merge of %s would lose a comment.", relative_
+                )
+                return False
+            try:
+                self.resolve(relative_, texts)
+            except StrictDocException as error:
+                logger.warning(
+                    "The merge of %s does not read back: %s", relative_, error
+                )
+                return False
+        return True
+
     def _push(self, result: SyncResult) -> None:
         # The queue sends it: the same way, the same checks, as every commit.
         del result
@@ -243,12 +290,14 @@ def synchronize_project(
     timeout_seconds: float = PULL_TIMEOUT_SECONDS,
     is_forced: bool = False,
     on_submodule_warning: Optional[Callable[[str], None]] = None,
+    commit_guard: Optional[CommitGuard] = None,
 ) -> SyncOutcome:
     """
     Synchronize the project in the folder. It returns UPDATED when the files
     of the working copy changed (an update, a merge that is done, a merge that
-    waits), BLOCKED when the update is on hold because of the comments of a
-    reader, and UP_TO_DATE when there was nothing to do.
+    waits), BLOCKED when the update is on hold because the text of the
+    colleague cannot take the comments of a reader or because the guard
+    refuses the merge, and UP_TO_DATE when there was nothing to do.
 
     It raises UpdateDeferredError when a page has an editor open and there is
     something to bring (the caller tries again when the editor is closed), and
@@ -270,6 +319,12 @@ def synchronize_project(
 
     send_queue: gives notify(folder) and is called after each commit that the
     synchronization made.
+
+    commit_guard: the guard of the commits of the project (the one of its
+    committer, which knows the user). A merge that the application resolved
+    for a user who may only comment is checked with it before it is committed.
+    None (the project is closed, or has no guard): such a merge is not
+    committed, the update is on hold.
     """
     service = DesktopGitService(folder, git_access)
     _forget_removed_copies(service, folder)
@@ -293,6 +348,7 @@ def synchronize_project(
                 role=role,
                 on_commit=on_commit,
                 is_forced=is_forced,
+                commit_guard=commit_guard,
             )
         except GitServiceError as error:
             raise WorkspaceError(str(error)) from error
@@ -406,6 +462,7 @@ def create_sync_routes(
                 send_queue=send_queue,
                 is_forced=True,
                 on_submodule_warning=warnings.append,
+                commit_guard=getattr(committer.service, "commit_guard", None),
             )
         except UpdateDeferredError:
             return _answer(
@@ -642,6 +699,7 @@ def _apply_synchronization(
     role: Optional[str],
     on_commit: Callable[[], None],
     is_forced: bool,
+    commit_guard: Optional[CommitGuard],
 ) -> SyncOutcome:
     """The part of the synchronization that changes the files. Hold the gate."""
     if service.is_operation_in_progress(folder):
@@ -690,6 +748,7 @@ def _apply_synchronization(
         role=role,
         on_commit=on_commit,
         heads=heads,
+        commit_guard=commit_guard,
     )
 
 
@@ -704,6 +763,7 @@ def _merge_and_apply(
     role: Optional[str],
     on_commit: Callable[[], None],
     heads: tuple[str, str],
+    commit_guard: Optional[CommitGuard],
 ) -> SyncOutcome:
     author = author_provider()
     sync = DesktopSyncService(
@@ -723,16 +783,27 @@ def _merge_and_apply(
         if not is_clean:
             remaining = sync.auto_resolve()
             if len(remaining) > 0:
-                if not can_resolve(role):
-                    # A reader never decides: his comments stay, the update
-                    # waits for one of the two sides to move.
-                    service.abort_merge(folder)
-                    runtime.blocked_heads = heads
-                    runtime.sync_notice_state = SendState.UPDATE_BLOCKED.value
-                    runtime.sync_notice_text = get_update_blocked_text()
-                    runtime.release_inhibition(sync.inhibition)
-                    return SyncOutcome.BLOCKED
-                is_waiting = True
+                if can_resolve(role):
+                    is_waiting = True
+                # A user who may not decide takes the text of the colleague
+                # with the comments of both sides; the merge waits only when
+                # that text does not read back as a document or would lose a
+                # comment.
+                elif not sync.resolve_for_commenter(remaining):
+                    return _hold_update(service, folder, runtime, sync, heads)
+            # The application wrote the files of this merge: for a user who
+            # may only comment, they differ from the server by comments only.
+            if not is_waiting and is_comment_only_role(role):
+                if commit_guard is None:
+                    # The guard is not there yet (the project was closed
+                    # during the update, its server is not started): nothing
+                    # is blocked, the next synchronization tries again.
+                    return _drop_update(service, folder, runtime, sync)
+                if (
+                    commit_guard(service.read_merge_changes(folder, branch))
+                    is not None
+                ):
+                    return _hold_update(service, folder, runtime, sync, heads)
         if not is_waiting:
             service.commit_merge(folder, f"Merge origin/{branch}", author)
             on_commit()
@@ -752,6 +823,34 @@ def _merge_and_apply(
         inhibition=sync.inhibition,
     )
     return SyncOutcome.UPDATED
+
+
+def _hold_update(
+    service: DesktopGitService,
+    folder: str,
+    runtime: ProjectRuntime,
+    sync: DesktopSyncService,
+    heads: tuple[str, str],
+) -> SyncOutcome:
+    """Abandon the merge: the files are as they were, the update waits."""
+    service.abort_merge(folder)
+    runtime.blocked_heads = heads
+    runtime.sync_notice_state = SendState.UPDATE_BLOCKED.value
+    runtime.sync_notice_text = get_update_blocked_text()
+    runtime.release_inhibition(sync.inhibition)
+    return SyncOutcome.BLOCKED
+
+
+def _drop_update(
+    service: DesktopGitService,
+    folder: str,
+    runtime: ProjectRuntime,
+    sync: DesktopSyncService,
+) -> SyncOutcome:
+    """Abandon the merge without a mark: the next synchronization retries."""
+    service.abort_merge(folder)
+    runtime.release_inhibition(sync.inhibition)
+    return SyncOutcome.UP_TO_DATE
 
 
 def _set_kept_notice(

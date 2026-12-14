@@ -317,3 +317,72 @@
   if (document.fonts && document.fonts.ready) { document.fonts.ready.then(schedule); }
   schedule();
 })();
+
+// Number of open comments in the project tree of the sidebar.
+//
+// The numbers come from GET /comments/open_counts (counted on the index in
+// memory by the server, with the text of the tooltip in the language of the
+// user). The tree belongs to the project_index feature, so this script, which
+// is loaded when the COMMENTS feature is active, puts the badge on the link of
+// each document. It asks again after each successful form (a comment, a
+// synchronization) and when the tree is replaced.
+(function () {
+  "use strict";
+
+  var frame = document.getElementById("frame_project_tree");
+  if (frame === null) { return; }
+  var running = false;
+  var again = false;
+
+  function apply(documents) {
+    var links = frame.querySelectorAll(".sdoc-tree__file[data-document-mid]");
+    for (var i = 0; i < links.length; i++) {
+      var link = links[i];
+      var mid = link.getAttribute("data-document-mid");
+      var entry = undefined;
+      if (documents && Object.prototype.hasOwnProperty.call(documents, mid)) {
+        entry = documents[mid];
+      }
+      var badge = link.querySelector(":scope > .sdoc-tree__comments");
+      if (entry === undefined) {
+        if (badge !== null) { link.removeChild(badge); }
+        continue;
+      }
+      if (badge === null) {
+        badge = document.createElement("span");
+        badge.className = "sdoc-tree__comments";
+        badge.setAttribute("data-testid", "tree-open-comments");
+        link.appendChild(badge);
+      }
+      badge.textContent = String(entry.count);
+      badge.title = entry.label;
+      badge.setAttribute("aria-label", entry.label);
+    }
+  }
+
+  function refresh() {
+    if (running) { again = true; return; }
+    running = true;
+    fetch("/comments/open_counts", { credentials: "same-origin" })
+      .then(function (response) {
+        if (!response.ok) { throw new Error("status " + response.status); }
+        return response.json();
+      })
+      .then(function (data) { apply(data.documents); })
+      .catch(function () { apply(null); })
+      .then(function () {
+        running = false;
+        if (again) { again = false; refresh(); }
+      });
+  }
+
+  new MutationObserver(function () {
+    if (frame.querySelector("[data-tree-root]") !== null) { refresh(); }
+  }).observe(frame, { childList: true });
+
+  document.addEventListener("turbo:submit-end", function (event) {
+    if (event.detail && event.detail.success) { refresh(); }
+  });
+
+  if (frame.querySelector("[data-tree-root]") !== null) { refresh(); }
+})();

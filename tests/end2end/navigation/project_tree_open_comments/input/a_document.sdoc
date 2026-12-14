@@ -1,0 +1,39 @@
+[DOCUMENT]
+MID: 0a000000000000000000000000000001
+TITLE: Document A
+OPTIONS:
+  ENABLE_MID: True
+
+[REQUIREMENT]
+MID: 0a000000000000000000000000000011
+UID: A-1
+STATEMENT: >>>
+The first requirement of A.
+<<<
+
+[REQUIREMENT]
+MID: 0a000000000000000000000000000012
+UID: A-2
+STATEMENT: >>>
+The second requirement of A.
+<<<
+COMMENT: >>>
+An old remark without header.
+<<<
+COMMENT: >>>
+<!-- sdoc-comment id=c0000002 author=rita date=2026-12-14T10:00:00Z status=resolved resolved_by=anna resolved_on=2026-12-14T11:00:00Z -->
+
+A settled remark.
+<<<
+
+[REQUIREMENT]
+MID: 0a000000000000000000000000000013
+UID: A-3
+STATEMENT: >>>
+The third requirement of A.
+<<<
+COMMENT: >>>
+<!-- sdoc-comment id=c0000003 author=rita date=2026-12-14T10:00:00Z status=open -->
+
+An open remark.
+<<<

@@ -44,6 +44,7 @@ from strictdoc.features.desktop.workspace import (
     WorkspaceError,
 )
 from strictdoc.features.git_config.git_service import Author
+from strictdoc.features.roles.comment_guard import CommitGuard
 from strictdoc.features.roles.principal import PrincipalProvider
 
 if TYPE_CHECKING:
@@ -454,6 +455,7 @@ class ProjectServerManager:
             return self._updater(folder)
         with self._state_lock:
             identity = self._identities.get(identifier)
+            open_project = self._projects.get(identifier)
         role: Optional[str] = None
         if identity is not None and identity.principal_provider is not None:
             principal = identity.principal_provider()
@@ -478,6 +480,11 @@ class ProjectServerManager:
             ),
             role=role,
             send_queue=identity.send_queue if identity is not None else None,
+            commit_guard=(
+                _find_commit_guard(open_project.server)
+                if open_project is not None
+                else None
+            ),
         )
         return outcome is SyncOutcome.UPDATED
 
@@ -575,3 +582,20 @@ def _create_local_server(
         git_access=identity.git_access if identity is not None else None,
         send_queue=identity.send_queue if identity is not None else None,
     )
+
+
+def _find_commit_guard(server: ProjectServer) -> Optional[CommitGuard]:
+    """
+    The guard of the commits of a project, the one of the committer of its
+    web application (it reads the user who is signed in each time it is
+    called). None for a server that has no application with a committer, such
+    as the servers of the unit tests. LocalServer has no public way to reach
+    its application, hence the attributes that are read one by one.
+    """
+    application = getattr(server, "_application", None)
+    state = getattr(application, "state", None)
+    context = getattr(state, "project_context", None)
+    committer = getattr(context, "git_committer", None)
+    service = getattr(committer, "service", None)
+    guard = getattr(service, "commit_guard", None)
+    return guard if callable(guard) else None

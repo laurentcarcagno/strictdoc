@@ -228,6 +228,9 @@ Ordre : E0, E1, E2, E9, E3, E4, E5, E6, E7, E8, E10. Les suppressions (E2) passe
 | `architecture/02-modele-sdoc-et-grammaire.md` et `tests/integration/self_testing/commands/passthrough/01_hello_world`, approuvés par l'utilisateur le 2026-12-12 (`.claude/evolutions/fiches/E2-6-decisions.md`) | E2-6 |
 | `strictdoc/features/i18n/locales/fr/LC_MESSAGES/strictdoc.po` : chaque tâche y ajoute à la main ses propres entrées, sans `update_catalogs.py` (approuvé par l'utilisateur le 2026-12-12) | E3 à E10 |
 | `strictdoc/server/app.py` (l. 169, 250-263) et `strictdoc/core/project_config.py` (`member_role` → `group_role`, l. 521-524), approuvés par l'utilisateur le 2026-12-13 | E3-4 |
+| `strictdoc/features/roles/*` (seuils de rôle, garde, `role_gating.js`), approuvé par l'utilisateur le 2026-12-13 | E4 à E10 |
+| `strictdoc/features/desktop/project_servers.py` (garde du projet passée à la synchronisation), approuvé par l'utilisateur le 2026-12-14 | E4 |
+| `strictdoc/features/git_sync/sync_service.py` (identités des autres documents passées à la fusion), approuvé par l'utilisateur le 2026-12-14 | E4 |
 
 ## 6. Vérification
 

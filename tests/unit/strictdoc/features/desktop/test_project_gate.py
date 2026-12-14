@@ -35,6 +35,7 @@ from strictdoc.features.desktop.project_gate import (
 from strictdoc.features.desktop.workspace import pull_project
 from strictdoc.features.git_config.committer import GitCommitter
 from strictdoc.features.git_config.git_service import Author
+from strictdoc.features.roles.enforcement import RoleMiddleware
 from strictdoc.features.roles.principal import Principal
 
 SEED = Actor("Seed", "seed@example.org")
@@ -899,19 +900,23 @@ def _create_routes(root: Path) -> List[Route]:
     ]
 
 
+# The gate is mounted without RoleMiddleware here. A reader and a reviewer may
+# commit (ACTION_COMMIT), so the gate does not refuse them on an author route:
+# RoleMiddleware answers 403 first (see test_031), and the gate commits only
+# after a 2xx or 3xx status.
 @pytest.mark.parametrize(
     ("role", "route", "is_committed"),
     [
         ("administrator", REVIEWER_ROUTE, False),
         ("reader", REVIEWER_ROUTE, False),
-        ("reader", AUTHOR_ROUTE, False),
-        ("reviewer", AUTHOR_ROUTE, False),
+        ("reader", AUTHOR_ROUTE, True),
+        ("reviewer", AUTHOR_ROUTE, True),
         ("author", AUTHOR_ROUTE, True),
         ("administrator", AUTHOR_ROUTE, True),
         (None, AUTHOR_ROUTE, True),
     ],
 )
-def test_028_the_commit_of_a_request_needs_a_route_and_a_role_of_an_author(
+def test_028_the_commit_of_a_request_needs_a_route_of_an_author(
     tmp_path: Path,
     role: Optional[str],
     route: "tuple[str, str]",
@@ -987,3 +992,34 @@ def test_030_the_bytecode_of_python_stays_out(setup: Setup) -> None:
     assert _git(setup.root, "status", "--porcelain") == "?? __pycache__/"
     bytecode = setup.root / "__pycache__" / "strictdoc_config.cpython-310.pyc"
     assert bytecode.exists()
+
+
+@pytest.mark.parametrize("role", ["reader", "reviewer"])
+def test_031_a_reader_and_a_reviewer_do_not_commit_an_author_route(
+    tmp_path: Path, role: str
+) -> None:
+    root = tmp_path / "project"
+    _create_repository(root)
+    committer = GitCommitter(
+        DesktopGitService(str(root), GitAccess()), lambda: JEANNE
+    )
+    client = TestClient(
+        _WithPrincipal(
+            ProjectGateMiddleware(
+                RoleMiddleware(
+                    Starlette(routes=_create_routes(root)),
+                    auth_mode="desktop",
+                ),
+                gate=ProjectGate(),
+                get_committer=lambda: committer,
+            ),
+            role,
+        )
+    )
+    method, path = AUTHOR_ROUTE
+
+    answer = client.request(method, path)
+
+    assert answer.status_code == 403
+    assert not (root / "written.sdoc").exists()
+    assert int(_git(root, "rev-list", "--count", "HEAD")) == 1

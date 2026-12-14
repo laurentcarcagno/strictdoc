@@ -565,6 +565,46 @@ class DesktopGitService(GitService):
                 )
         return changes
 
+    def read_merge_changes(self, path: str, branch: str) -> List[FileChange]:
+        """
+        The files in which the merge that waits for its commit differs from
+        the server: for each, its content on the server and the content that
+        the merge commit will hold. A submodule is not in the list.
+        """
+        root = self.repository_root(path)
+        repo = self._repo(root)
+        remote_branch = f"{REMOTE}/{branch}"
+        try:
+            listing = str(
+                repo.git.diff(
+                    "--cached",
+                    "--name-only",
+                    "-z",
+                    "--no-renames",
+                    remote_branch,
+                )
+            )
+        except GitCommandError as error:
+            raise GitServiceError(f"diff failed: {error}") from error
+        project_root = os.path.realpath(self.project_root)
+        changes: List[FileChange] = []
+        for relative_ in listing.split("\0"):
+            if relative_ == "" or self._is_submodule(repo, relative_):
+                continue
+            absolute = os.path.join(root, relative_)
+            changes.append(
+                FileChange(
+                    os.path.relpath(absolute, project_root).replace(
+                        os.sep, "/"
+                    ),
+                    self._read_revision_content(repo, remote_branch, relative_),
+                    # No revision: the file of the index, which the merge
+                    # commit holds.
+                    self._read_revision_content(repo, "", relative_),
+                )
+            )
+        return changes
+
     # ---- What the sending of the changes reads
 
     def read_unsent_commits(self, path: str) -> Optional[UnsentCommits]:
@@ -1023,6 +1063,24 @@ class DesktopGitService(GitService):
         try:
             content: bytes = repo.git.show(
                 f"HEAD:{relative}",
+                stdout_as_string=False,
+                strip_newline_in_stdout=False,
+            )
+        except GitCommandError:
+            return None
+        return content
+
+    @staticmethod
+    def _read_revision_content(
+        repo: "Repo", revision: str, relative: str
+    ) -> Optional[bytes]:
+        """
+        The content of the file in a revision (the index when the revision is
+        empty), None when it has none.
+        """
+        try:
+            content: bytes = repo.git.show(
+                f"{revision}:{relative}",
                 stdout_as_string=False,
                 strip_newline_in_stdout=False,
             )

@@ -11,7 +11,9 @@ the view of the conflicts.
 
 import os
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Set, Tuple
+
+from git import GitCommandError, Repo
 
 from strictdoc.backend.markdown.reader import SDMarkdownReader
 from strictdoc.backend.sdoc.reader import SDReader
@@ -27,6 +29,7 @@ from strictdoc.features.git_sync.merge3 import (
     Region,
     assemble,
     conflict_indexes,
+    list_identities,
     merge3,
 )
 from strictdoc.helpers.exception import StrictDocException
@@ -57,6 +60,8 @@ class ConflictFile:
     local_text: str = ""
     server_text: str = ""
     markdown: bool = False
+    # The nodes that the other documents of the project have.
+    other_identities: Set[str] = field(default_factory=set)
 
     @property
     def conflict_indexes(self) -> List[int]:
@@ -65,6 +70,43 @@ class ConflictFile:
     @property
     def regions_local_text(self) -> str:
         return "".join(region_.local_text for region_ in self.regions)
+
+
+def _is_markdown(relative: str) -> bool:
+    return relative.endswith(".md") and not relative.endswith(".gra.md")
+
+
+def _is_visible_document(relative: str) -> bool:
+    """A .sdoc or .md file that is not in a hidden folder."""
+    names = relative.split("/")
+    if any(name_.startswith(".") for name_ in names):
+        return False
+    return relative.endswith(".sdoc") or _is_markdown(relative)
+
+
+def _read_commit_identities(repo: Repo, revision: str) -> Dict[str, Set[str]]:
+    """
+    The nodes of each document that a commit tracks, by relative path. The
+    documents are read in the commit, never in the working tree.
+    """
+    try:
+        listing = str(repo.git.ls_tree("-r", "--name-only", "-z", revision))
+    except GitCommandError as error:
+        raise GitServiceError(f"read failed: {error}") from error
+    found: Dict[str, Set[str]] = {}
+    for relative_ in listing.split("\0"):
+        if not _is_visible_document(relative_):
+            continue
+        try:
+            text = str(
+                repo.git.show(
+                    f"{revision}:{relative_}", strip_newline_in_stdout=False
+                )
+            )
+        except GitCommandError as error:
+            raise GitServiceError(f"read failed: {error}") from error
+        found[relative_] = list_identities(text, _is_markdown(relative_))
+    return found
 
 
 def _duplicate_identity(document: Any) -> str:
@@ -98,6 +140,11 @@ class SyncService:
         self.git_config = git_config
         self.author = author
         self.root = service.project_root
+        # The identities of the documents for the commits of the merge in
+        # progress: (HEAD, MERGE_HEAD), then the nodes by document.
+        self._identities: Optional[
+            Tuple[Tuple[str, ...], Dict[str, Set[str]]]
+        ] = None
 
     # ---- Pull and push
 
@@ -174,11 +221,16 @@ class SyncService:
         """
         Merges again node by node the documents that Git stopped on. Returns
         the documents that still have conflicts. A conflict that is not in a
-        document cannot be solved here: the merge is abandoned.
+        document cannot be solved here, and neither can one whose nodes
+        cannot be read: the merge is abandoned.
         """
         remaining: List[str] = []
         for relative_ in self.service.unmerged_paths(self.root):
-            loaded = self._load(relative_)
+            try:
+                loaded = self._load(relative_)
+            except GitServiceError:
+                self.service.abort_merge(self.root)
+                raise
             if loaded is None:
                 self.service.abort_merge(self.root)
                 raise GitServiceError(
@@ -200,30 +252,18 @@ class SyncService:
                 )
         return remaining
 
-    def _load(self, relative: str) -> Optional[ConflictFile]:
-        markdown = relative.endswith(".md") and not relative.endswith(".gra.md")
-        if not relative.endswith(".sdoc") and not markdown:
-            return None
-        local = self.service.stage_text(self.root, relative, 2)
-        server = self.service.stage_text(self.root, relative, 3)
-        if local is None or server is None:
-            return None
-        base = self.service.stage_text(self.root, relative, 1) or ""
-        return ConflictFile(
-            relative,
-            merge3(base, local, server, markdown=markdown),
-            local,
-            server,
-            markdown,
-        )
-
     def conflict_paths(self) -> List[str]:
         return self.service.unmerged_paths(self.root)
 
     def conflict_file(self, relative: str) -> ConflictFile:
         if relative not in self.conflict_paths():
             raise StrictDocException(f"{relative} has no conflict.")
-        loaded = self._load(relative)
+        try:
+            loaded = self._load(relative)
+        except GitServiceError as error:
+            raise StrictDocException(
+                f"{relative} cannot be merged here: {error}"
+            ) from error
         if loaded is None:
             raise StrictDocException(f"{relative} cannot be merged here.")
         return loaded
@@ -285,3 +325,70 @@ class SyncService:
 
     def abort(self) -> None:
         self.service.abort_merge(self.root)
+
+    def _load(self, relative: str) -> Optional[ConflictFile]:
+        """
+        The merge of a document. The nodes of the other documents of the
+        project (_read_identities) tell the merge that a node which this
+        document drops is not removed but moved.
+        """
+        markdown = _is_markdown(relative)
+        if not relative.endswith(".sdoc") and not markdown:
+            return None
+        local = self.service.stage_text(self.root, relative, 2)
+        server = self.service.stage_text(self.root, relative, 3)
+        if local is None or server is None:
+            return None
+        base = self.service.stage_text(self.root, relative, 1) or ""
+        elsewhere: Set[str] = set()
+        for other_, found_ in self._read_identities().items():
+            if other_ != relative:
+                elsewhere |= found_
+        return ConflictFile(
+            relative,
+            merge3(
+                base,
+                local,
+                server,
+                markdown=markdown,
+                other_identities=elsewhere,
+            ),
+            local,
+            server,
+            markdown,
+            elsewhere,
+        )
+
+    def _read_identities(self) -> Dict[str, Set[str]]:
+        """
+        The nodes of each document of the project, by relative path, read
+        once for the merge in progress: the union of the nodes that the
+        commit of each side has (HEAD and MERGE_HEAD). The working tree is
+        never read, so the choices made on other documents do not change
+        this answer, and the order of the choices does not change the merge.
+        Only the documents that Git tracks are read.
+        """
+        repo = self.service._repo(self.service.repository_root(self.root))
+        commits: List[str] = []
+        for name_ in ("HEAD", "MERGE_HEAD"):
+            try:
+                commits.append(
+                    str(
+                        repo.git.rev_parse(
+                            "--verify", "--quiet", f"{name_}^{{commit}}"
+                        )
+                    ).strip()
+                )
+            except GitCommandError:
+                continue
+        key = tuple(commits)
+        if self._identities is not None and self._identities[0] == key:
+            return self._identities[1]
+        found: Dict[str, Set[str]] = {}
+        for commit_ in commits:
+            for relative_, identities_ in _read_commit_identities(
+                repo, commit_
+            ).items():
+                found.setdefault(relative_, set()).update(identities_)
+        self._identities = (key, found)
+        return found

@@ -141,3 +141,16 @@ mark.sdoc-comment-anchor--active, mark.sdoc-comment-anchor--pending { background
 /* The body of a comment is plain text in its balloon. */
 sdoc-comment-body { display: block; }
 sdoc-comment-body * { border: none !important; outline: none !important; }
+
+/* Number of open comments, at the right of a document in the project tree. */
+.sdoc-tree__comments {
+  flex: 0 0 auto;
+  min-width: 16px;
+  padding: 0 5px;
+  border-radius: 8px;
+  font-size: 11px;
+  line-height: 16px;
+  text-align: center;
+  background: var(--hem-sky);
+  color: var(--hem-white);
+}

@@ -3936,3 +3936,9 @@ msgid ""
 msgstr ""
 "Le projet '%(name)s' utilise déjà le chemin de groupes '%(path)s' : un "
 "nouveau projet partagerait ses groupes."
+
+#: strictdoc/features/comments/counts.py
+msgid "%(count)s open comment"
+msgid_plural "%(count)s open comments"
+msgstr[0] "%(count)s commentaire ouvert"
+msgstr[1] "%(count)s commentaires ouverts"

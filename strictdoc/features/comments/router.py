@@ -1,6 +1,7 @@
 """
-Routes of the comments: add, edit, delete, resolve, reopen, and a screen that
-lists the comments of the project.
+Routes of the comments: add, edit, delete, resolve, reopen, a screen that
+lists the comments of the project, and the number of open comments of each
+document, for the project tree.
 
 The routes are only reachable when the COMMENTS project feature is activated
 (412 otherwise). The role each route needs is in
@@ -11,7 +12,7 @@ come from the server (the principal), never from the browser.
 from typing import List, Optional, Tuple
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from starlette.responses import Response
 
 from strictdoc.backend.sdoc.models.document import SDocDocument
@@ -23,6 +24,10 @@ from strictdoc.export.html.generators.view_objects.app_screen_view_object import
 )
 from strictdoc.export.html.renderers.link_renderer import LinkRenderer
 from strictdoc.export.html.renderers.markup_renderer import MarkupRenderer
+from strictdoc.features.comments.counts import (
+    OpenCommentCounts,
+    open_comments_label,
+)
 from strictdoc.features.comments.model import (
     STATUS_OPEN,
     STATUS_RESOLVED,
@@ -36,7 +41,10 @@ from strictdoc.features.comments.service import (
     supports_comments,
 )
 from strictdoc.features.i18n.i18n import gettext
-from strictdoc.features.reviewers.reviewers import can_comment
+from strictdoc.features.reviewers.reviewers import (
+    can_comment,
+    document_reviewers,
+)
 from strictdoc.features.roles.principal import Principal
 from strictdoc.features.roles.roles import ROLE_AUTHOR, role_allows
 from strictdoc.features.roles.router import get_principal
@@ -58,6 +66,12 @@ def create_comments_routers(
 
     read_router = APIRouter(dependencies=[Depends(require_feature)])
     write_router = APIRouter(dependencies=[Depends(require_feature)])
+    open_counts = OpenCommentCounts()
+
+    def save(node: SDocNode, comments: List[Comment]) -> Optional[str]:
+        error = save_comments(context, node, comments)
+        open_counts.forget(assert_cast(node.get_document(), SDocDocument))
+        return error
 
     def find_node(node_mid: str) -> SDocNode:
         node = context.export_action.traceability_index.get_node_by_mid_weak(
@@ -121,6 +135,7 @@ def create_comments_routers(
             items=items,
             interactive=True,
             error=error,
+            comment_reviewers=",".join(document_reviewers(document)),
         )
         return HTMLResponse(
             content=output,
@@ -160,7 +175,7 @@ def create_comments_routers(
         comments.append(
             Comment.new(principal.user, body, anchor=anchor, anchor_n=anchor_n)
         )
-        return panel(node, save_comments(context, node, comments))
+        return panel(node, save(node, comments))
 
     @write_router.post("/actions/comments/edit", response_class=Response)
     def edit_comment(
@@ -182,7 +197,7 @@ def create_comments_routers(
             return panel(node, gettext("A comment cannot be empty."))
         comments[index].body = body.strip()
         comments[index].legacy = False
-        return panel(node, save_comments(context, node, comments))
+        return panel(node, save(node, comments))
 
     @write_router.post("/actions/comments/delete", response_class=Response)
     def delete_comment(
@@ -200,7 +215,7 @@ def create_comments_routers(
                 detail=gettext("Only the author of a comment may delete it."),
             )
         del comments[index]
-        return panel(node, save_comments(context, node, comments))
+        return panel(node, save(node, comments))
 
     def set_status(
         node_mid: str, comment_id: str, status: str, principal: Principal
@@ -217,7 +232,7 @@ def create_comments_routers(
             principal.user if status == STATUS_RESOLVED else ""
         )
         comment.resolved_on = now_iso() if status == STATUS_RESOLVED else ""
-        return panel(node, save_comments(context, node, comments))
+        return panel(node, save(node, comments))
 
     @write_router.post("/actions/comments/resolve", response_class=Response)
     def resolve_comment(
@@ -237,6 +252,25 @@ def create_comments_routers(
     ) -> Response:
         return set_status(
             node_mid, comment_id, STATUS_OPEN, get_principal(request)
+        )
+
+    @read_router.get("/comments/open_counts", response_class=Response)
+    def comments_open_counts() -> Response:
+        """The badges of the project tree (comments.js) read this JSON."""
+        counts = open_counts.counts(
+            context.export_action.traceability_index.document_tree.document_list
+        )
+        return JSONResponse(
+            content={
+                "documents": {
+                    mid_: {
+                        "count": count_,
+                        "label": open_comments_label(count_),
+                    }
+                    for mid_, count_ in counts.items()
+                }
+            },
+            headers={"Cache-Control": "no-store"},
         )
 
     @read_router.get("/comments", response_class=Response)

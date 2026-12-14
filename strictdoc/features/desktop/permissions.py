@@ -25,8 +25,10 @@ RouteKey = Tuple[str, str]
 def can_send(role: Optional[str]) -> bool:
     """
     True when a user with this role sends the changes of a project to the
-    server: an author and above do, a reader does not (a reader receives the
-    updates and sends nothing).
+    server. Every role sends what the application let it commit. A reader and
+    a reviewer have only their own comments to send, which comment_guard.py
+    holds to the comments. A reader that no document names as a reviewer has
+    nothing to send.
 
     A role that is not known, for a project that is not open, does not stop
     the sending: the server of the project decides, and its refusal is shown.
@@ -36,10 +38,11 @@ def can_send(role: Optional[str]) -> bool:
 
 def can_commit(role: Optional[str]) -> bool:
     """
-    True when the changes of a request that this role made go in a commit: the
-    role of an author and above. A user who cannot send the commit and cannot
-    move forward from it (a reader, a reviewer) makes none. A project of the
-    simulated catalog has no role: its commits are made.
+    True when the changes of a request that this role made go in a commit:
+    every role. The gate commits the end of a request only for the routes at
+    the level of ACTION_EDIT, and comment_guard.py limits a reader and a
+    reviewer to their own comments. A project of the simulated catalog has no
+    role: its commits are made.
     """
     return role is None or can_do_action(role, ACTION_COMMIT)
 

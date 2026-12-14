@@ -9,6 +9,7 @@ import os
 import re
 import time
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, Callable, Dict, Iterator, List, Optional, Set
 
 import pytest
@@ -19,7 +20,13 @@ from starlette.responses import PlainTextResponse, Response
 from starlette.routing import Route
 from starlette.testclient import TestClient
 
-from strictdoc.features.desktop import workspace
+from strictdoc.core.project_config import ProjectConfig
+from strictdoc.features.comments.model import Comment, format_comment
+from strictdoc.features.desktop import (
+    project_servers,
+    project_sync,
+    workspace,
+)
 from strictdoc.features.desktop.git_access import (
     BYTECODE_BLOCK_BEGIN,
     BYTECODE_BLOCK_END,
@@ -30,6 +37,7 @@ from strictdoc.features.desktop.git_access import (
     GitAccess,
 )
 from strictdoc.features.desktop.local_server import (
+    LocalServer,
     create_desktop_project_config,
     create_project_application,
 )
@@ -74,7 +82,15 @@ from strictdoc.features.desktop.workspace import (
     pull_project,
 )
 from strictdoc.features.git_config.git_service import Author
+from strictdoc.features.git_sync import sync_service
+from strictdoc.features.git_sync.merge3 import Region, conflict_indexes
 from strictdoc.features.i18n import i18n
+from strictdoc.features.roles.comment_guard import (
+    CommitGuard,
+    create_comment_guard,
+    create_document_reader,
+    create_document_rewriter,
+)
 from strictdoc.features.roles.enforcement import RoleMiddleware
 from strictdoc.features.roles.principal import Principal
 from strictdoc.features.roles.route_roles import ROUTE_ROLES
@@ -210,6 +226,8 @@ class Project:
         *,
         is_forced: bool = False,
         git_access: Optional[GitAccess] = None,
+        user: str = "anna",
+        has_guard: bool = True,
     ) -> bool:
         return (
             synchronize_project(
@@ -223,8 +241,21 @@ class Project:
                 role=role,
                 send_queue=self.queue,
                 is_forced=is_forced,
+                commit_guard=(
+                    self._create_guard(role, user) if has_guard else None
+                ),
             )
             is SyncOutcome.UPDATED
+        )
+
+    def _create_guard(self, role: Optional[str], user: str) -> CommitGuard:
+        """The guard of the commits of the project, for the signed-in user."""
+        config = ProjectConfig.default_config()
+        folder = str(self.folder)
+        return create_comment_guard(
+            lambda: Principal(user=user, role=role),
+            create_document_reader(config, folder),
+            create_document_rewriter(config, folder),
         )
 
     def get_parents(self) -> int:
@@ -426,19 +457,20 @@ def test_010_other_nodes_are_merged_without_a_question_and_sent(
     assert project.rebuilt == ["rebuilt"]
 
 
-def test_011_a_reader_who_commented_receives_the_update_by_a_merge(
-    project: Project,
+@pytest.mark.parametrize("role", ["reader", "reviewer"])
+def test_011_a_commenter_receives_the_update_by_a_merge_and_sends_it(
+    project: Project, role: str
 ) -> None:
-    # The comment of a reader is a commit that is never sent: the update of
-    # that reader is a merge, which keeps it.
+    # The comment of a reader or a reviewer is a commit that the queue sends:
+    # until then, the update of that user is a merge, which keeps it.
     project.change_statement("shall brake", "shall brake hard", AUTHOR_ACTOR)
     project.colleague_changes("shall steer", "shall steer left")
 
-    assert project.synchronize("reader") is True
+    assert project.synchronize(role) is True
 
     text = project.read()
     assert "brake hard" in text and "steer left" in text
-    assert project.queue.notified == []
+    assert project.queue.notified == [str(project.folder)]
 
 
 # The merge that waits.
@@ -462,25 +494,28 @@ def test_012_the_same_node_leaves_the_merge_waiting_with_the_local_text(
     assert project.rebuilt == ["rebuilt"]
 
 
-def test_013_a_reader_never_gets_a_window_and_loses_nothing(
-    project: Project,
+@pytest.mark.parametrize("role", ["reader", "reviewer"])
+def test_013_a_commenter_never_gets_a_window_and_takes_the_text_of_the_colleague(
+    project: Project, role: str
 ) -> None:
     project.change_statement("shall brake", "shall brake hard", AUTHOR_ACTOR)
     project.colleague_changes("shall brake", "shall brake softly")
-    head = Repo(project.folder).head.commit.hexsha
+    repo = Repo(project.folder)
+    head = repo.head.commit.hexsha
+    repo.close()
 
-    assert project.synchronize("reader") is False
+    assert project.synchronize(role) is True
 
     service = DesktopGitService(str(project.folder), GitAccess())
     assert get_merge_key(service, str(project.folder)) == ""
-    assert "brake hard" in project.read()
-    assert Repo(project.folder).head.commit.hexsha == head
-    assert project.runtime.sync_notice_state == "update_blocked"
-    # The same two sides give the same answer, with no new attempt.
-    assert project.synchronize("reader") is False
-    assert project.rebuilt == []
-    # Until the user asks.
-    assert project.synchronize("reader", is_forced=True) is False
+    assert "brake softly" in project.read()
+    assert "brake hard" not in project.read()
+    assert project.get_parents() == 2
+    assert project.runtime.sync_notice_state == ""
+    assert project.queue.notified == [str(project.folder)]
+    repo = Repo(project.folder)
+    assert repo.is_ancestor(head, "HEAD")
+    repo.close()
 
 
 def test_014_a_file_that_is_not_a_document_keeps_both_versions(
@@ -1255,13 +1290,26 @@ def test_039_the_inhibition_of_a_save_that_waits_is_not_taken_back(
     assert document in watched.watcher._inhibited_paths
 
 
-def test_040_a_reader_who_is_blocked_by_his_comments_is_told_so(
-    tmp_path: Path,
+def test_040_a_commenter_whose_merge_does_not_read_back_is_told_so(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     project = Project(tmp_path)
     client = TestClient(_create_application(project, role="reader"))
     project.change_statement("shall brake", "shall brake hard", AUTHOR_ACTOR)
     project.colleague_changes("shall brake", "shall brake softly")
+    before = project.read()
+
+    def get_unreadable_texts(
+        regions: List[Region],
+        markdown: bool = False,
+        other_identities: Optional[Set[str]] = None,
+    ) -> Dict[int, str]:
+        del markdown, other_identities
+        return dict.fromkeys(conflict_indexes(regions), "[REQUIREMENT\n")
+
+    monkeypatch.setattr(
+        project_sync, "get_texts_for_commenter", get_unreadable_texts
+    )
 
     answer = client.post("/actions/git/sync")
 
@@ -1269,6 +1317,10 @@ def test_040_a_reader_who_is_blocked_by_his_comments_is_told_so(
     assert answer.json()["state"] == "update_blocked"
     assert answer.json()["message"] == get_update_blocked_text()
     assert "up to date" not in answer.text
+    service = DesktopGitService(str(project.folder), GitAccess())
+    assert get_merge_key(service, str(project.folder)) == ""
+    assert not service.is_operation_in_progress(str(project.folder))
+    assert project.read() == before
     get_project_runtime(str(project.folder)).leases.close()
 
 
@@ -1731,3 +1783,624 @@ def test_056_the_sending_fast_forwards_over_a_shared_bytecode_written_here(
         repo.close()
     assert head == remote_head
     assert _get_status(project) == ""
+
+
+@pytest.mark.parametrize("role", ["reader", "reviewer", "author"])
+def test_057_a_comment_and_a_change_of_the_same_node_merge_for_every_role(
+    project: Project, role: str
+) -> None:
+    comment = format_comment(
+        Comment(
+            body="Not testable.",
+            id="c0ffee01",
+            author="anna",
+            date="2026-01-01T00:00:00Z",
+        )
+    )
+    project.change_statement(
+        "STATEMENT: The system shall brake.\n",
+        f"STATEMENT: The system shall brake.\nCOMMENT: >>>\n{comment}\n<<<\n",
+        AUTHOR_ACTOR,
+    )
+    project.colleague_changes(
+        "STATEMENT: The system shall brake.\n",
+        "STATEMENT: The system shall brake hard.\nRATIONALE: Wet roads.\n",
+    )
+
+    assert project.synchronize(role) is True
+
+    text = project.read()
+    assert "brake hard" in text and "Wet roads" in text
+    assert text.count("id=c0ffee01") == 1 and "Not testable." in text
+    service = DesktopGitService(str(project.folder), GitAccess())
+    assert get_merge_key(service, str(project.folder)) == ""
+    assert project.get_parents() == 2
+    assert project.queue.notified == [str(project.folder)]
+
+
+def _get_comment_block(identifier: str, author: str = "rita") -> str:
+    comment = format_comment(
+        Comment(
+            body="A remark.",
+            id=identifier,
+            author=author,
+            date="2026-01-01T00:00:00Z",
+        )
+    )
+    return f"COMMENT: >>>\n{comment}\n<<<\n"
+
+
+def _assert_update_is_blocked(project: Project, before: str, head: str) -> None:
+    """The files, the head and the merge are as they were; the user knows."""
+    service = DesktopGitService(str(project.folder), GitAccess())
+    assert get_merge_key(service, str(project.folder)) == ""
+    assert not service.is_operation_in_progress(str(project.folder))
+    assert project.read() == before
+    repo = Repo(project.folder)
+    assert repo.head.commit.hexsha == head
+    repo.close()
+    assert project.runtime.sync_notice_state == "update_blocked"
+    assert project.runtime.sync_notice_text == get_update_blocked_text()
+    assert project.queue.notified == []
+
+
+@pytest.mark.parametrize("role", ["reader", "reviewer"])
+def test_058_a_commenter_whose_comment_has_no_place_in_the_text_is_blocked(
+    project: Project, role: str
+) -> None:
+    # A node without MID and UID that the colleague changed is a removed node
+    # and a new one: the comment of the user has nowhere to go, and it must
+    # not vanish from the file without a word.
+    project.colleague_sends(
+        {"doc.sdoc": DOCUMENT + "\n[TEXT]\nSTATEMENT: Intro.\n"}
+    )
+    assert project.synchronize("author") is True
+    project.queue.notified.clear()
+    project.change_statement(
+        "STATEMENT: Intro.\n",
+        "STATEMENT: Intro.\n" + _get_comment_block("c0ffee01"),
+        AUTHOR_ACTOR,
+    )
+    project.colleague_changes(
+        "STATEMENT: Intro.\n", "STATEMENT: Intro, changed.\n"
+    )
+    before = project.read()
+    repo = Repo(project.folder)
+    head = repo.head.commit.hexsha
+    repo.close()
+
+    assert project.synchronize(role) is False
+
+    assert "id=c0ffee01" in before
+    _assert_update_is_blocked(project, before, head)
+
+
+def test_059_a_merge_that_goes_beyond_comments_is_refused_for_a_commenter(
+    project: Project,
+) -> None:
+    # The user committed a change of the text by hand, on a node that the
+    # colleague did not touch: the merge would send it, so the guard of the
+    # comments looks at the merge against the server before it is committed.
+    project.change_statement("shall brake", "shall brake hard", AUTHOR_ACTOR)
+    project.change_statement("shall steer", "shall steer right", AUTHOR_ACTOR)
+    project.colleague_changes("shall brake", "shall brake softly")
+    before = project.read()
+    repo = Repo(project.folder)
+    head = repo.head.commit.hexsha
+    repo.close()
+
+    assert project.synchronize("reviewer") is False
+
+    _assert_update_is_blocked(project, before, head)
+
+
+def test_060_a_comment_written_in_the_name_of_a_colleague_blocks_the_merge(
+    project: Project,
+) -> None:
+    # A commit made by hand adds a comment under the name of a colleague,
+    # next to a change of the colleague's text. The merge that the application
+    # resolves holds that comment: the guard of the project, which knows the
+    # user who is signed in, refuses it, whoever wrote the comment.
+    project.change_statement(
+        "STATEMENT: The system shall brake.\n",
+        "STATEMENT: The system shall brake.\n"
+        + _get_comment_block("c0ffee09", author="colleague"),
+        AUTHOR_ACTOR,
+    )
+    project.colleague_changes(
+        "STATEMENT: The system shall brake.\n",
+        "STATEMENT: The system shall brake hard.\nRATIONALE: Wet roads.\n",
+    )
+    before = project.read()
+    repo = Repo(project.folder)
+    head = repo.head.commit.hexsha
+    repo.close()
+
+    assert project.synchronize("reviewer", user="rev") is False
+
+    assert "id=c0ffee09" in before
+    _assert_update_is_blocked(project, before, head)
+
+
+def test_061_a_comment_of_the_user_goes_through_the_guard_of_the_merge(
+    project: Project,
+) -> None:
+    project.change_statement(
+        "STATEMENT: The system shall brake.\n",
+        "STATEMENT: The system shall brake.\n"
+        + _get_comment_block("c0ffee09", author="rev"),
+        AUTHOR_ACTOR,
+    )
+    project.colleague_changes(
+        "STATEMENT: The system shall brake.\n",
+        "STATEMENT: The system shall brake hard.\nRATIONALE: Wet roads.\n",
+    )
+
+    assert project.synchronize("reviewer", user="rev") is True
+
+    text = project.read()
+    assert "brake hard" in text and text.count("id=c0ffee09") == 1
+    assert project.get_parents() == 2
+
+
+def test_062_the_update_in_the_background_gets_the_guard_of_the_project(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def guard(changes: Any) -> Optional[str]:
+        del changes
+        return None
+
+    class FakeServer:
+        start_url = "http://127.0.0.1:1/start"
+        direct_url = "http://127.0.0.1:1/"
+        is_bootstrapped = True
+        # What a LocalServer keeps: the application, its context, its
+        # committer and the Git service of that committer.
+        _application = SimpleNamespace(
+            state=SimpleNamespace(
+                project_context=SimpleNamespace(
+                    git_committer=SimpleNamespace(
+                        service=SimpleNamespace(commit_guard=guard)
+                    )
+                )
+            )
+        )
+
+        def set_bootstrap_listener(self, listener: Any) -> None:
+            pass
+
+        def start(self) -> None:
+            pass
+
+        def wait_until_ready(self) -> None:
+            pass
+
+        def stop(self) -> None:
+            pass
+
+    given: List[Any] = []
+
+    def synchronize(folder: str, **options: Any) -> SyncOutcome:
+        del folder
+        given.append(options["commit_guard"])
+        return SyncOutcome.UP_TO_DATE
+
+    monkeypatch.setattr(project_servers, "synchronize_project", synchronize)
+    manager = ProjectServerManager(
+        server_factory=lambda *_: FakeServer(),
+        settings_path=tmp_path / "settings.json",
+        eviction_delay_seconds=0,
+        sync_interval_seconds=3600.0,
+    )
+
+    manager.open("a", str(tmp_path))
+
+    assert _wait_for(lambda: len(given) >= 1)
+    manager.stop_all()
+    assert given[0] is guard
+
+
+def test_063_the_button_update_gives_the_guard_of_the_project(
+    tmp_path: Path,
+) -> None:
+    project = Project(tmp_path)
+    client = TestClient(_create_application(project, role="reviewer"))
+    project.change_statement(
+        "STATEMENT: The system shall brake.\n",
+        "STATEMENT: The system shall brake.\n"
+        + _get_comment_block("c0ffee09", author="colleague"),
+        AUTHOR_ACTOR,
+    )
+    project.colleague_changes(
+        "STATEMENT: The system shall brake.\n",
+        "STATEMENT: The system shall brake hard.\nRATIONALE: Wet roads.\n",
+    )
+    before = project.read()
+
+    answer = client.post("/actions/git/sync")
+
+    # The user is "jdupont": a comment under another name is refused.
+    assert answer.status_code == 200
+    assert answer.json()["state"] == "update_blocked"
+    assert project.read() == before
+
+
+def test_064_the_guard_of_the_merge_reads_a_document_as_the_writer_does(
+    project: Project,
+) -> None:
+    # The last line of the value of REQ-2 has spaces at its end, which the
+    # writer does not write back. The guard of the project reads the
+    # document again with the writer, as it does for a commit, so the merge
+    # of the comment of the user is not refused for that.
+    padded = DOCUMENT.replace(
+        "STATEMENT: The system shall steer.\n",
+        "STATEMENT: >>>\nThe system shall steer.\nTo the left.   \n<<<\n",
+    )
+    project.colleague_sends({"doc.sdoc": padded})
+    assert project.synchronize("author") is True
+    project.queue.notified.clear()
+    # The file of the user went through the writer: the spaces are gone.
+    project.change_statement("left.   \n", "left.\n", AUTHOR_ACTOR)
+    project.change_statement(
+        "STATEMENT: The system shall brake.\n",
+        "STATEMENT: The system shall brake.\n"
+        + _get_comment_block("c0ffee09", author="rev"),
+        AUTHOR_ACTOR,
+    )
+    project.colleague_changes(
+        "STATEMENT: The system shall brake.\n",
+        "STATEMENT: The system shall brake hard.\nRATIONALE: Wet roads.\n",
+    )
+
+    assert project.synchronize("reviewer", user="rev") is True
+
+    assert project.get_parents() == 2
+    assert project.read().count("id=c0ffee09") == 1
+
+
+def _make_nodes(extension: str, *uids: str) -> str:
+    """A document with one node for each UID, the statement of R-n is n."""
+    if extension == "sdoc":
+        return "[DOCUMENT]\nTITLE: Doc\n\n" + "".join(
+            f"[REQUIREMENT]\nUID: {uid_}\nSTATEMENT: The node {uid_}.\n\n"
+            for uid_ in uids
+        )
+    return "# Doc\n\nIntro.\n\n" + "".join(
+        f"## {uid_}\n\n**UID**: {uid_}\n\n**Statement**: The node {uid_}.\n\n"
+        for uid_ in uids
+    )
+
+
+def _get_note(extension: str, identifier: str, author: str) -> str:
+    comment = format_comment(
+        Comment(
+            body="A remark.",
+            id=identifier,
+            author=author,
+            date="2026-01-01T00:00:00Z",
+        )
+    )
+    if extension == "sdoc":
+        return f"COMMENT: >>>\n{comment}\n<<<\n"
+    return f"\n**Comment**:\n\n{comment}\n"
+
+
+def _commit_by_user(project: Project, name: str, text: str) -> None:
+    (project.folder / name).write_text(text, encoding="utf-8")
+    repo = Repo(project.folder)
+    repo.index.add([name])
+    repo.index.commit("Save", author=AUTHOR_ACTOR, committer=AUTHOR_ACTOR)
+    repo.close()
+
+
+def _prepare_a_comment_on_a_node_that_the_colleague_moves(
+    project: Project, extension: str
+) -> None:
+    """The user comments R-2 in a, the colleague moves R-2 to b."""
+    first, second = f"a.{extension}", f"b.{extension}"
+    project.colleague_sends(
+        {
+            first: _make_nodes(extension, "R-1", "R-2", "R-3"),
+            second: _make_nodes(extension, "B-1"),
+        }
+    )
+    assert project.synchronize("author") is True
+    project.queue.notified.clear()
+    text = project.read(first)
+    note = _get_note(extension, "c0ffee01", "rev")
+    _commit_by_user(
+        project,
+        first,
+        text.replace("The node R-2.\n", "The node R-2.\n" + note),
+    )
+    project.colleague_sends(
+        {
+            first: _make_nodes(extension, "R-1", "R-3"),
+            second: _make_nodes(extension, "B-1", "R-2"),
+        }
+    )
+
+
+@pytest.mark.parametrize("role", ["reader", "reviewer"])
+@pytest.mark.parametrize("extension", ["sdoc", "md"])
+def test_065_a_commenter_whose_node_moved_to_another_document_is_blocked(
+    project: Project, role: str, extension: str
+) -> None:
+    # The first document alone looks like a removal of R-2, which would stay
+    # removed with its comment. The other document has R-2: the comment of the
+    # user has to wait for a person, and it is not dropped on the way.
+    _prepare_a_comment_on_a_node_that_the_colleague_moves(project, extension)
+    first, second = f"a.{extension}", f"b.{extension}"
+    before = project.read(first)
+    other = project.read(second)
+    repo = Repo(project.folder)
+    head = repo.head.commit.hexsha
+    repo.close()
+
+    assert project.synchronize(role, user="rev") is False
+
+    assert "id=c0ffee01" in before
+    _assert_update_is_blocked(project, project.read(), head)
+    assert project.read(first) == before
+    assert project.read(second) == other
+
+
+@pytest.mark.parametrize("extension", ["sdoc", "md"])
+def test_066_an_author_whose_node_moved_to_another_document_decides(
+    project: Project, extension: str
+) -> None:
+    _prepare_a_comment_on_a_node_that_the_colleague_moves(project, extension)
+    service = DesktopGitService(str(project.folder), GitAccess())
+
+    assert project.synchronize("author", user="rev") is True
+
+    assert service.is_operation_in_progress(str(project.folder))
+    assert get_merge_key(service, str(project.folder)) != ""
+
+
+@pytest.mark.parametrize("extension", ["sdoc", "md"])
+def test_067_a_node_removed_from_the_project_stays_removed_for_a_commenter(
+    project: Project, extension: str
+) -> None:
+    first = f"a.{extension}"
+    project.colleague_sends(
+        {first: _make_nodes(extension, "R-1", "R-2", "R-3")}
+    )
+    assert project.synchronize("author") is True
+    project.queue.notified.clear()
+    note = _get_note(extension, "c0ffee01", "rev")
+    _commit_by_user(
+        project,
+        first,
+        project.read(first).replace(
+            "The node R-2.\n", "The node R-2.\n" + note
+        ),
+    )
+    project.colleague_sends({first: _make_nodes(extension, "R-1", "R-3")})
+
+    assert project.synchronize("reviewer", user="rev") is True
+
+    assert project.read(first) == _make_nodes(extension, "R-1", "R-3")
+    assert project.get_parents() == 2
+
+
+@pytest.mark.parametrize("role", ["reader", "reviewer"])
+def test_068_a_merge_without_the_guard_is_dropped_and_tried_again(
+    project: Project, role: str
+) -> None:
+    # Same merge as test_061, which the guard lets through. With no guard to
+    # ask (the project closed during the update, its server not started),
+    # nothing is committed or sent, and nothing is marked: the next
+    # synchronization, with the same heads, merges.
+    project.change_statement(
+        "STATEMENT: The system shall brake.\n",
+        "STATEMENT: The system shall brake.\n"
+        + _get_comment_block("c0ffee09", author="rev"),
+        AUTHOR_ACTOR,
+    )
+    project.colleague_changes(
+        "STATEMENT: The system shall brake.\n",
+        "STATEMENT: The system shall brake hard.\nRATIONALE: Wet roads.\n",
+    )
+    before = project.read()
+    repo = Repo(project.folder)
+    head = repo.head.commit.hexsha
+    repo.close()
+
+    assert project.synchronize(role, user="rev", has_guard=False) is False
+
+    service = DesktopGitService(str(project.folder), GitAccess())
+    assert not service.is_operation_in_progress(str(project.folder))
+    assert project.read() == before
+    repo = Repo(project.folder)
+    assert repo.head.commit.hexsha == head
+    repo.close()
+    assert project.runtime.blocked_heads is None
+    assert project.runtime.sync_notice_state == ""
+    assert project.runtime.sync_notice_text == ""
+    assert project.queue.notified == []
+
+    assert project.synchronize(role, user="rev") is True
+
+    assert project.get_parents() == 2
+    assert "Wet roads." in project.read()
+    assert "c0ffee09" in project.read()
+
+
+def test_069_a_user_who_decides_does_not_need_the_guard(
+    project: Project,
+) -> None:
+    project.colleague_changes("shall brake", "shall brake softly")
+    project.change_statement("shall steer", "shall steer left", AUTHOR_ACTOR)
+
+    assert project.synchronize("author", has_guard=False) is True
+
+    assert project.get_parents() == 2
+
+
+def test_070_the_guard_of_a_project_server_is_found_by_the_names_it_reads(
+    tmp_path: Path,
+) -> None:
+    # A real server: the names that _find_commit_guard reads one by one must
+    # lead to the guard of the committer, or a renamed attribute would drop
+    # the guard without a failing test.
+    project = Project(tmp_path)
+    config = create_desktop_project_config(
+        input_path=str(project.folder),
+        port=None,
+        principal_provider=lambda: Principal(user="rev", role="reviewer"),
+    )
+    server = LocalServer(
+        project_config=config,
+        author_provider=lambda: AUTHOR,
+        git_access=GitAccess(),
+        send_queue=project.queue,  # type: ignore[arg-type]
+    )
+    server.start()
+    try:
+        server.wait_until_ready()
+        guard = project_servers._find_commit_guard(server)  # noqa: SLF001
+        application = server._application  # noqa: SLF001
+        assert application is not None
+        committer = application.state.project_context.git_committer
+
+        assert guard is not None
+        assert guard is committer.service.commit_guard
+    finally:
+        server.stop()
+    # A server that is stopped has no application, so no guard.
+    assert project_servers._find_commit_guard(server) is None  # noqa: SLF001
+
+
+def _make_plain_node(extension: str, statement: str) -> str:
+    """A node that has no MID and no UID."""
+    if extension == "sdoc":
+        return f"[TEXT]\nSTATEMENT: {statement}\n\n"
+    return f"## Plain\n\n**Statement**: {statement}\n\n"
+
+
+def _prepare_a_comment_on_a_node_that_the_colleague_changes(
+    project: Project, extension: str, is_renamed: bool
+) -> str:
+    """
+    The user comments a node; the colleague moves it to the end of the same
+    document, with a new UID (case A of E4-2) or, for a node without MID and
+    UID, with a changed text (case B). Returns the name of the document.
+    """
+    name = f"a.{extension}"
+    header = _make_nodes(extension)
+    parts = {
+        uid_: _make_nodes(extension, uid_)[len(header) :]
+        for uid_ in ("R-1", "R-2", "R-3", "R-4", "R-20")
+    }
+    kept = [parts["R-1"], parts["R-3"], parts["R-4"]]
+    if is_renamed:
+        target = parts["R-2"]
+        before = [parts["R-1"], parts["R-2"], parts["R-3"], parts["R-4"]]
+        moved = parts["R-20"]
+        statement = "The node R-2.\n"
+    else:
+        target = _make_plain_node(extension, "Opening.")
+        before = [parts["R-1"], target, parts["R-3"], parts["R-4"]]
+        moved = _make_plain_node(extension, "Opening, changed.")
+        statement = "Opening.\n"
+    project.colleague_sends({name: header + "".join(before)})
+    assert project.synchronize("author") is True
+    project.queue.notified.clear()
+    note = _get_note(extension, "c0ffee01", "rev")
+    _commit_by_user(
+        project,
+        name,
+        header
+        + "".join(before).replace(
+            target, target.replace(statement, statement + note)
+        ),
+    )
+    project.colleague_sends({name: header + "".join(kept) + moved})
+    return name
+
+
+@pytest.mark.parametrize("role", ["reader", "reviewer"])
+@pytest.mark.parametrize("extension", ["sdoc", "md"])
+@pytest.mark.parametrize("is_renamed", [True, False])
+def test_071_a_commenter_whose_node_was_changed_and_moved_is_blocked(
+    project: Project, role: str, extension: str, is_renamed: bool
+) -> None:
+    name = _prepare_a_comment_on_a_node_that_the_colleague_changes(
+        project, extension, is_renamed
+    )
+    before = project.read(name)
+    repo = Repo(project.folder)
+    head = repo.head.commit.hexsha
+    repo.close()
+
+    assert project.synchronize(role, user="rev") is False
+
+    assert "id=c0ffee01" in before
+    _assert_update_is_blocked(project, project.read(), head)
+    assert project.read(name) == before
+
+
+@pytest.mark.parametrize("extension", ["sdoc", "md"])
+@pytest.mark.parametrize("is_renamed", [True, False])
+def test_072_an_author_whose_node_was_changed_and_moved_decides(
+    project: Project, extension: str, is_renamed: bool
+) -> None:
+    _prepare_a_comment_on_a_node_that_the_colleague_changes(
+        project, extension, is_renamed
+    )
+    service = DesktopGitService(str(project.folder), GitAccess())
+
+    assert project.synchronize("author", user="rev") is True
+
+    assert service.is_operation_in_progress(str(project.folder))
+
+
+@pytest.mark.parametrize("extension", ["sdoc", "md"])
+def test_073_the_documents_are_read_once_for_a_commenter_with_two_conflicts(
+    project: Project, extension: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The merge of each document and the choice of the text of the colleague
+    # read the commits of the two sides once, not once for each document and
+    # each step.
+    reads: List[str] = []
+    read = sync_service._read_commit_identities  # noqa: SLF001
+
+    def count_reads(repo: Repo, revision: str) -> Dict[str, Set[str]]:
+        reads.append(revision)
+        return read(repo, revision)
+
+    monkeypatch.setattr(sync_service, "_read_commit_identities", count_reads)
+    first, second = f"a.{extension}", f"b.{extension}"
+    project.colleague_sends(
+        {
+            first: _make_nodes(extension, "R-1"),
+            second: _make_nodes(extension, "B-1"),
+        }
+    )
+    assert project.synchronize("author") is True
+    project.queue.notified.clear()
+    for name_, uid_ in ((first, "R-1"), (second, "B-1")):
+        _commit_by_user(
+            project,
+            name_,
+            project.read(name_).replace(
+                f"The node {uid_}.", f"The node {uid_}, by the user."
+            ),
+        )
+    project.colleague_sends(
+        {
+            first: _make_nodes(extension, "R-1").replace(
+                "The node R-1.", "The node R-1, by the colleague."
+            ),
+            second: _make_nodes(extension, "B-1").replace(
+                "The node B-1.", "The node B-1, by the colleague."
+            ),
+        }
+    )
+
+    assert project.synchronize("reviewer", user="rev") is True
+
+    assert len(reads) == 2
+    assert "by the colleague" in project.read(first)
+    assert "by the colleague" in project.read(second)

@@ -20,15 +20,21 @@ What waits is sent when all of these hold, and the state says which one does
 not:
 
 - somebody is signed in, and the role of that user in the project allows to
-  send (a reader sends nothing). A role that is not known, for a project that
-  is not open, lets the sending try: the server decides, and its refusal is
-  shown;
+  send. Every known role sends what the application committed, so the state
+  READ_ONLY does not happen for a known role (the table of the roles may raise
+  the level). A role that is not known, for a project that is not open, lets
+  the sending try: the server decides, and its refusal is shown;
 - every commit that the server does not have is by the signed-in user (the
   address of the author, on the whole range). One commit by another user, and
   nothing is sent;
 - the project is shared with the server of the session (or with a folder of
   the disk, for the tests and the simulated catalog);
 - no merge, rebase or cherry-pick waits to be finished.
+
+A commit made by hand outside of the application goes too, when it is by the
+address of the signed-in user. It does not pass the comment guard, as it would
+not by a push made by hand: the user may send by hand too (E-05). A commit by
+another address stops the whole sending.
 
 A refusal because others changed the project first ("non-fast-forward") is a
 state of its own: the update comes first, and the merge is for the

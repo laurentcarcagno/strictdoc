@@ -6,11 +6,13 @@ from typing import Any, Tuple
 from fastapi.testclient import TestClient
 
 from strictdoc.core.project_config import ProjectFeature
+from strictdoc.features.comments.model import Comment, format_comment
 from strictdoc.features.git_config.config import GitConfig
 from strictdoc.server.app import create_app
 from tests.support.llm_fixture import (
     ADMIN,
     AUTHOR,
+    FLIGHT_DOC,
     PROXY,
     READER,
     ROLE_GROUPS,
@@ -44,7 +46,9 @@ NOTES = """# Notes
 """
 
 
-def _project(tmp_path: Path) -> Tuple[Any, Path, Path, Path]:
+def _project(
+    tmp_path: Path, comments: bool = False
+) -> Tuple[Any, Path, Path, Path]:
     """A project in a git repository with an origin, and a second clone."""
     root = tmp_path / "project"
     root.mkdir()
@@ -60,6 +64,8 @@ def _project(tmp_path: Path) -> Tuple[Any, Path, Path, Path]:
     other = tmp_path / "other"
     _git(tmp_path, "clone", "-q", str(origin), str(other))
     config.project_features.append(ProjectFeature.GIT)
+    if comments:
+        config.project_features.append(ProjectFeature.COMMENTS)
     config.git = GitConfig(push_on_tag=False)
     config.auth_mode = "proxy"
     config.trusted_proxies = ["10.89.2.0/24"]
@@ -289,3 +295,24 @@ def test_008_a_conflict_in_a_markdown_document_opens_the_view_and_resolves(
     merged = _git(origin, "show", "main:input/notes.md")
     assert "16 MB" in merged and "64 MB" not in merged
     assert "NOTE-2" in merged
+
+
+def test_009_the_counts_follow_a_synchronization(tmp_path: Path) -> None:
+    client, _, _, other = _project(tmp_path, comments=True)
+    before = client.get("/comments/open_counts", headers=ADMIN)
+    assert before.status_code == 200
+    assert FLIGHT_DOC not in before.json()["documents"]
+    text = "The software shall boot within 2 s.\n<<<\n"
+    comment = format_comment(
+        Comment(
+            body="Why 2 s?",
+            id="c0ffee01",
+            author="colleague",
+            date="2026-12-14T10:00:00Z",
+        )
+    )
+    _edit(other, text, text + "COMMENT: >>>\n" + comment + "\n<<<\n", "comment")
+    _git(other, "push", "-q")
+    assert client.post("/actions/git/sync", headers=ADMIN).status_code == 200
+    after = client.get("/comments/open_counts", headers=ADMIN)
+    assert after.json()["documents"][FLIGHT_DOC]["count"] == 1

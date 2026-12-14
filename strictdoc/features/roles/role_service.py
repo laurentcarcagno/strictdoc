@@ -16,7 +16,9 @@ lets a named author publish the document.
 
 The table PROJECT_ACTION_ROLES gives the lowest role for each action that the
 sharing of a project allows (update, commit, send, resolve, publish) and for
-the edit of a project beyond one's own comments (edit).
+the edit of a project beyond one's own comments (edit). Every role commits and
+sends what the application let it commit: comment_guard.py limits a reader
+and a reviewer to their own comments.
 
 On the web, two cases exist. A server with several projects (the registry)
 reads the groups of each project with get_registry_project_role and
@@ -65,8 +67,10 @@ ACTION_EDIT = "edit"
 # What the sharing of a project allows, and the lowest role for each.
 PROJECT_ACTION_ROLES: Dict[str, str] = {
     ACTION_UPDATE: ROLE_READER,
-    ACTION_COMMIT: ROLE_AUTHOR,
-    ACTION_SEND: ROLE_AUTHOR,
+    # Every role commits and sends what the application let it commit;
+    # comment_guard.py limits a reader and a reviewer to their own comments.
+    ACTION_COMMIT: ROLE_READER,
+    ACTION_SEND: ROLE_READER,
     ACTION_RESOLVE: ROLE_AUTHOR,
     ACTION_PUBLISH: ROLE_PUBLISHER,
     # Change the project beyond one's own comments.

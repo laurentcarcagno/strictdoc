@@ -1246,7 +1246,8 @@ publisher and the administrator decide it.
 
 **Statement**: StrictDoc shall let, in the desktop application, a user with the author role
 or a higher one update, resolve and abandon a merge, shall let a reader receive
-the updates without sending anything, and shall keep the rules of the web
+the updates, shall send nothing of a reader except the comments that the
+reader may write (see SDOC-SRS-1280), and shall keep the rules of the web
 server unchanged.
 
 **Rationale**: A user who edits a document must not stay blocked by a conflict on it. A
@@ -1454,9 +1455,10 @@ holds roles of another origin and cannot be trusted.
 **Status**: Active
 
 **Statement**: The desktop application shall take the rules of its sharing actions from the
-role service of StrictDoc: the update for every role, the commit, the sending
-and the resolution of a merge for the author role and above, and the
-publication of a version for the publisher role and above.
+role service of StrictDoc: the update, the commit and the sending for every
+role, the resolution of a merge for the author role and above, and the
+publication of a version for the publisher role and above. What a role below
+author may commit is limited by SDOC-SRS-1281.
 
 **Rationale**: One table gives the lowest role of each action, so the web server and the
 desktop application cannot disagree.
@@ -1532,6 +1534,184 @@ changes.
 
 **Rationale**: A person must not give a comment the mark of an AI draft. The mark changes
 how the comment is treated.
+
+### Comments of a reviewer are sent
+
+**MID**: e1a686e8065943c9bb138da4d17ec2e0 \
+**UID**: SDOC-SRS-1286 \
+**Status**: Active
+
+**Statement**: The desktop application shall send to the server, without any action of the
+user, the comments that a user with the reviewer role saves, and the merge
+commit that keeps them, so that they reach the clone of another user at the next
+update.
+
+**Rationale**: A comment that stays on one computer helps nobody. The commit guard already
+limits what leaves.
+
+### Reader named in REVIEWERS
+
+**MID**: 0bcd7fdc637643ebb7eb3d22cec0a047 \
+**UID**: SDOC-SRS-1287 \
+**Status**: Active
+
+**Statement**: StrictDoc shall let a user whose project role is reader add, change and delete
+comments on a document that names the user in `REVIEWERS`, in the page and by
+the route, shall limit the commits of that user like those of a reviewer, and
+shall send them. StrictDoc shall refuse any comment of a reader on another
+document with status 403, in the web server and in the desktop application, and
+a user name in `REVIEWERS` without a project role shall give no right.
+
+**Rationale**: The list of reviewers of a document is a right that the author gave. The project
+role stays the floor.
+
+### Sending a commit that the server does not have
+
+**MID**: bce50646c48c440a8756e16f664705f4 \
+**UID**: SDOC-SRS-1288 \
+**Status**: Active
+
+**Statement**: The desktop application shall send a commit that the server does not have only
+when it is from the address of the signed-in user, whether the application made
+it or not, and a commit from another address shall block the whole sending.
+
+**Rationale**: The server must not receive a commit under another name. The guard sees only the
+commits of the application, which is a known limit.
+
+### Merge of the comments of a node
+
+**MID**: 3ea93ba9590649ca8c35ee63628301e4 \
+**UID**: SDOC-SRS-1289 \
+**Status**: Active
+
+**Statement**: StrictDoc shall merge the review comments of a node by their identifier, in
+`.sdoc` and in Markdown documents, in the web server and in the desktop
+application, so that a change to the comments of a node makes no conflict with a
+change to its text or with the comments of the other side.
+
+**Rationale**: Two people who review the same document must not block each other.
+
+### Comment changed on one side and deleted on the other
+
+**MID**: f4fe0c41f6cf4bb8837f03262b9d43d2 \
+**UID**: SDOC-SRS-1290 \
+**Status**: Active
+
+**Statement**: When a comment is changed or resolved on one side and deleted on the other, the
+merge shall keep the comment with its change. When both sides change the same
+comment, the merge shall take it field by field and the server shall win on a
+field that both sides changed. A comment without a header shall stay text.
+
+**Rationale**: Losing a review remark without a word is worse than keeping one that somebody
+deleted.
+
+### Node deleted on one side and commented on the other
+
+**MID**: f7d45e46dbaf478e9ff41bc67db9def4 \
+**UID**: SDOC-SRS-1291 \
+**Status**: Active
+
+**Statement**: When one side only deletes a node and the other side only comments it, the merge
+shall keep the node deleted. When the node moved to another document, or when
+the side that deleted it also added or renamed a node, the merge shall report a
+conflict instead. A node with neither MID nor UID that moved to another document
+and changed there is the accepted limit: it counts as a deletion.
+
+**Rationale**: A deletion is a decision. A move is not one, but the merge sees one file at a
+time.
+
+### Order of the merged comments
+
+**MID**: 05216d51b1924549b8cb11de8c7c8197 \
+**UID**: SDOC-SRS-1292 \
+**Status**: Active
+
+**Statement**: The merge shall order the comments of a node as follows: the comments of the
+common base in their order, then the added ones by date and identifier. The
+result shall not depend on which side is the local one, and the comments shall
+keep their place in the node.
+
+**Rationale**: The same merge on two computers must give the same file.
+
+### Merge for a reader or a reviewer
+
+**MID**: 186aac12a6f040a3aa225002b98ed3e2 \
+**UID**: SDOC-SRS-1293 \
+**Status**: Active
+
+**Statement**: In the desktop application, a user whose role is below author shall never get a
+merge window or a pending update for an overlap. Where both sides changed the
+text of a node, the application shall take the text of the colleague with the
+comments of both sides and shall send the merge. When the result does not read
+back as a document, or when a comment would be lost, the application shall
+abandon the merge and shall set the status of the project to `update_blocked`. A
+real conflict on the text of the same node shall always open the merge window
+for an author.
+
+**Rationale**: A user who may not decide must not be asked to. A refused merge is better than a
+lost comment.
+
+### Open comments in the project tree
+
+**MID**: 8a1cc520d9204384859c38d3332aa480 \
+**UID**: SDOC-SRS-1294 \
+**Status**: Active
+
+**Statement**: StrictDoc shall show, in the project tree of the web server and of the desktop
+application, the number of open comments of each document that has some. A
+comment is open when its status is `open` or when it has no header. A document
+without open comments shall have no badge, and an included document shall count
+its own nodes only.
+
+**Rationale**: The reader sees where the review work is without opening each document.
+
+### Count of open comments from the index
+
+**MID**: 895db5b614b1478f835c8078fb4c7e50 \
+**UID**: SDOC-SRS-1295 \
+**Status**: Active
+
+**Statement**: StrictDoc shall compute the number of open comments from the index in memory,
+without reading the files, and shall count a document again only when its object
+or the stat of its file changed or when a route of the comments changed it.
+
+**Rationale**: The tree is drawn on each page. It must stay cheap.
+
+### Count that follows the changes
+
+**MID**: 15c29af3f57f4474bd05b7b2e0cc3af2 \
+**UID**: SDOC-SRS-1296 \
+**Status**: Active
+
+**Statement**: StrictDoc shall update the number of open comments, without reloading the page,
+when a comment is added, resolved, reopened or deleted, and after a
+synchronization it shall count the comments received.
+
+**Rationale**: A stale number sends people to documents with nothing to do.
+
+### Count for every role
+
+**MID**: bf48e4ad99eb404a8a70f34562cf439c \
+**UID**: SDOC-SRS-1297 \
+**Status**: Active
+
+**Statement**: StrictDoc shall give the same number of open comments to every role from reader
+to administrator, with the route at the reader threshold. Without the `COMMENTS`
+feature there shall be no route (status 412) and no badge.
+
+**Rationale**: The number is not a secret. The feature switch keeps the other projects
+unchanged.
+
+### Translated badge
+
+**MID**: e2d3c3495d064730b8aecc8dc1bfff65 \
+**UID**: SDOC-SRS-1298 \
+**Status**: Active
+
+**Statement**: StrictDoc shall translate the tooltip and the accessible name of the badge of
+open comments, with the plural.
+
+**Rationale**: A badge that only one language reads fails the other users.
 
 ## Graph database
 

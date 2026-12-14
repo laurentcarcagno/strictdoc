@@ -239,8 +239,8 @@ def test_012_the_page_script_orders_the_roles_like_the_server():
 def test_013_the_lowest_role_of_each_action_of_a_project() -> None:
     assert PROJECT_ACTION_ROLES == {
         ACTION_UPDATE: ROLE_READER,
-        ACTION_COMMIT: ROLE_AUTHOR,
-        ACTION_SEND: ROLE_AUTHOR,
+        ACTION_COMMIT: ROLE_READER,
+        ACTION_SEND: ROLE_READER,
         ACTION_RESOLVE: ROLE_AUTHOR,
         ACTION_PUBLISH: ROLE_PUBLISHER,
         ACTION_EDIT: ROLE_AUTHOR,
@@ -249,7 +249,8 @@ def test_013_the_lowest_role_of_each_action_of_a_project() -> None:
         assert get_action_role(action_) == role_
         assert can_do_action(role_, action_)
     assert not can_do_action(ROLE_AUTHOR, ACTION_PUBLISH)
-    assert not can_do_action(ROLE_REVIEWER, ACTION_SEND)
+    assert can_do_action(ROLE_READER, ACTION_SEND)
+    assert can_do_action(ROLE_REVIEWER, ACTION_COMMIT)
     assert not can_do_action(ROLE_REVIEWER, ACTION_EDIT)
     with pytest.raises(KeyError):
         get_action_role("delete")
