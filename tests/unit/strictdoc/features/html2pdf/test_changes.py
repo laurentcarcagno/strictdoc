@@ -1,4 +1,5 @@
 import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -117,3 +118,41 @@ def test_006_a_document_that_is_new_since_the_tag_is_all_new(repo):
     _git(repo, "tag", "A1")
     (repo / "b.sdoc").write_text(DOCUMENT, encoding="utf8")
     assert _changed_uids(repo / "b.sdoc") >= {"REQ-1", "REQ-2", "SEC-1"}
+
+
+def _commit_document(repo: Path, text: str, message: str) -> None:
+    (repo / "a.sdoc").write_text(text, encoding="utf8")
+    _git(repo, "commit", "-q", "-am", message)
+
+
+def test_007_the_latest_edition_of_the_document_is_the_reference(repo):
+    with_uid = DOCUMENT.replace("TITLE: Spec\n", "TITLE: Spec\nUID: DOC\n", 1)
+    _commit_document(repo, with_uid, "uid")
+    _git(repo, "tag", "A1")
+    started = with_uid.replace("shall start.", "shall start now.")
+    _commit_document(repo, started, "two")
+    _git(repo, "tag", "DOC/A1")
+    (repo / "a.sdoc").write_text(
+        started.replace("shall stop.", "shall stop at once."), encoding="utf8"
+    )
+    assert _changed_uids(repo / "a.sdoc") == {"REQ-2"}
+
+
+def test_008_without_edition_the_project_version_stays_the_reference(repo):
+    with_uid = DOCUMENT.replace("TITLE: Spec\n", "TITLE: Spec\nUID: DOC\n", 1)
+    _commit_document(repo, with_uid, "uid")
+    _git(repo, "tag", "A1")
+    _commit_document(
+        repo, with_uid.replace("shall start.", "shall start now."), "two"
+    )
+    _git(repo, "tag", "OTHER/A1")
+    assert _changed_uids(repo / "a.sdoc") == {"REQ-1"}
+
+
+def test_009_a_reference_named_like_the_tag_is_not_read(repo):
+    _git(repo, "tag", "A1")
+    _commit_document(
+        repo, DOCUMENT.replace("shall start.", "shall start now."), "two"
+    )
+    _git(repo, "update-ref", "refs/A1", "HEAD")
+    assert _changed_uids(repo / "a.sdoc") == {"REQ-1"}

@@ -269,7 +269,7 @@
 
   function mayMove() {
     const role = document.documentElement.dataset.role;
-    return !role || role === 'author' || role === 'administrator';
+    return !role || role === 'author' || role === 'publisher' || role === 'administrator';
   }
 
   function parentOf(path) {

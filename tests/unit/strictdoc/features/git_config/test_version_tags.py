@@ -48,3 +48,22 @@ def test_002_the_service_lists_the_tags_and_reads_a_file_at_a_tag(
     assert service.text_at_tag(str(document), "A1") == "first\n"
     assert service.text_at_tag(str(document), "A2") == "second\n"
     assert service.text_at_tag(str(tmp_path / "other.sdoc"), "A1") is None
+
+
+def test_003_a_tag_on_a_tree_or_a_blob_is_not_a_version(
+    tmp_path: Path,
+) -> None:
+    _git(tmp_path, "init", "-q", "-b", "master")
+    _git(tmp_path, "config", "user.name", "Init")
+    _git(tmp_path, "config", "user.email", "init@example.com")
+    document = tmp_path / "doc.sdoc"
+    document.write_text("first\n", encoding="utf8")
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "commit", "-q", "-m", "first version")
+    _git(tmp_path, "tag", "A1")
+    _git(tmp_path, "tag", "B1", "HEAD^{tree}")
+    _git(tmp_path, "tag", "C1", "HEAD:doc.sdoc")
+
+    tags = GitService(str(tmp_path)).version_tags_of(str(document))
+
+    assert [tag_.name for tag_ in tags] == ["A1"]

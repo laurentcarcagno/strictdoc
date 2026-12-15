@@ -2,22 +2,40 @@
 The page and the actions of the configuration management.
 
 The repositories that an action works on are chosen by their path in the list
-that the server builds, never by a path from the browser. A tag creates the
-baseline: pending assets are committed first, then the tag is made, and pushed
-when the option push_on_tag is on.
+that the server builds, never by a path from the browser. A version is the
+edition of one document, tagged <UID>/<edition> (versioning.py) in the
+repository that holds the document. The pending changes are saved first, then
+the tag is created, and pushed when the option push_on_tag is on. The old tags
+of a whole repository (A1, A) can still be read, but none is created any more:
+POST /actions/git/tag answers 410.
+
+Who publishes: the table of the roles lets an author in, then the route
+decides for the document. A publisher and an administrator publish every
+document, an author only a document whose OWNERS names him. A reader and a
+reviewer are stopped by the table.
 """
 
 import os
-from typing import Tuple
+from dataclasses import dataclass
+from typing import List, Optional, Tuple
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from starlette.responses import Response
 
+from strictdoc.backend.sdoc.models.document import SDocDocument
 from strictdoc.export.html.generators.view_objects.app_screen_view_object import (
     render_app_screen,
 )
 from strictdoc.features.git_config.config import GitConfig
+from strictdoc.features.git_config.document_version import (
+    PublicationPlan,
+    find_publishable_document,
+    get_choose_document_refusal,
+    get_document_prefix,
+    get_not_allowed_refusal,
+    plan_document,
+)
 from strictdoc.features.git_config.git_service import (
     Author,
     GitService,
@@ -28,16 +46,43 @@ from strictdoc.features.git_config.gitlab_service import (
     GitLabServiceError,
 )
 from strictdoc.features.git_config.setup import ensure_remote_repository
-from strictdoc.features.git_config.versioning import latest_valid_tag
+from strictdoc.features.git_config.versioning import (
+    NoMajorVersionToTag,
+    next_intermediate_tag,
+    next_major_tag,
+)
 from strictdoc.features.i18n.i18n import gettext
+from strictdoc.features.roles.role_service import can_publish_document
 from strictdoc.features.roles.roles import ROLE_ADMINISTRATOR
 from strictdoc.features.roles.router import get_principal
-from strictdoc.helpers.mid import MID
 from strictdoc.server.project_context import ProjectContext
 
 HTTP_BAD_REQUEST = 400
+HTTP_FORBIDDEN = 403
+HTTP_GONE = 410
 HTTP_PRECONDITION_FAILED = 412
 HTTP_SEE_OTHER = 303
+
+
+@dataclass(frozen=True)
+class VersionPreparation:
+    """What a publication knows about a document before it creates a tag."""
+
+    root: str = ""
+    prefix: str = ""
+    plan: PublicationPlan = PublicationPlan()
+    # "" when the document can be published by this user.
+    refusal: str = ""
+    status_code: int = 200
+
+
+def get_repository_tag_gone_message() -> str:
+    return gettext(
+        "Versions of the whole repository are no longer created. A version is "
+        "published for one document, under its identifier (for example "
+        "DOC/A1): use Version document in the menu of the document. The "
+        "existing versions stay readable."
+    )
 
 
 def create_git_routers(
@@ -148,31 +193,12 @@ def create_git_routers(
         return answer(request)
 
     @write_router.post("/actions/git/tag")
-    def create_tag(
-        request: Request,
-        repository: str = Form(...),
-        kind: str = Form(...),
-    ) -> Response:
-        assert context.git_committer is not None
-        path = repository_path(repository)
-        author = author_of()
-        try:
-            context.git_committer.flush()
-            if kind == "draft":
-                name = service().next_intermediate_tag(path)
-            elif kind == "major":
-                name = service().next_major_tag(path)
-            else:
-                raise HTTPException(
-                    status_code=HTTP_BAD_REQUEST, detail="Unknown kind of tag."
-                )
-            service().create_tag(path, name, author)
-        except GitServiceError as error:
-            if wants_stream(request):
-                return overview(request, str(error))
-            return render(request, str(error), HTTP_BAD_REQUEST)
-        note = push_new_tag(path, name)
-        return answer(request, f"{name}: {note}" if note else "")
+    def create_tag(request: Request) -> Response:
+        """The tag of a whole repository is gone: nothing is created."""
+        del request
+        raise HTTPException(
+            status_code=HTTP_GONE, detail=get_repository_tag_gone_message()
+        )
 
     def push_new_tag(path: str, name: str) -> str:
         """
@@ -193,68 +219,155 @@ def create_git_routers(
             return gettext("not pushed: %(reason)s") % {"reason": str(error)}
         return ""
 
-    def document_repository(for_mid: str) -> str:
-        """The repository (absolute path) that holds a document."""
-        try:
-            node = context.export_action.traceability_index.get_node_by_mid(
-                MID(for_mid)
-            )
-            return service().repository_root(node.meta.input_doc_full_path)
-        except (KeyError, AttributeError, GitServiceError) as error:
+    def find_document(for_mid: str) -> SDocDocument:
+        document = find_publishable_document(
+            context.export_action.traceability_index, for_mid
+        )
+        if document is None:
             raise HTTPException(
                 status_code=HTTP_BAD_REQUEST,
-                detail="The document is not in a Git repository.",
-            ) from error
+                detail=get_choose_document_refusal(),
+            )
+        return document
+
+    def document_repository(document: SDocDocument) -> str:
+        """The repository (absolute path) that holds a document."""
+        not_in_repository = HTTPException(
+            status_code=HTTP_BAD_REQUEST,
+            detail=gettext("The document is not in a Git repository."),
+        )
+        meta = document.meta
+        if meta is None:
+            raise not_in_repository
+        try:
+            return service().repository_root(meta.input_doc_full_path)
+        except GitServiceError as error:
+            raise not_in_repository from error
+
+    def may_publish(request: Request, document: SDocDocument) -> bool:
+        principal = get_principal(request)
+        return principal.role is None or can_publish_document(
+            principal.role, principal.user, document
+        )
 
     def version_form(
-        for_mid: str, error: str = "", done: str = "", note: str = ""
+        document: SDocDocument,
+        *,
+        refusal: str = "",
+        error: str = "",
+        done: str = "",
+        note: str = "",
+        plan: Optional[PublicationPlan] = None,
+        status_code: int = 200,
     ) -> Response:
-        root = document_repository(for_mid)
-        try:
-            next_major = service().next_major_tag(root)
-        except GitServiceError:
-            next_major = ""
+        uid = document.reserved_uid
+        shown = plan if plan is not None else PublicationPlan()
         output = context.env().render_template_as_markup(
             "features/git_config/stream_version_document.jinja.html",
-            for_mid=for_mid,
-            repository=os.path.relpath(root, service().project_root),
-            latest_tag=latest_valid_tag(service().list_tags(root)),
-            next_draft=service().next_intermediate_tag(root),
-            next_major=next_major,
+            for_mid=document.reserved_mid.get_string_value(),
+            document_title=document.title,
+            document_uid=uid if uid is not None else "",
+            latest=shown.latest,
+            next_draft=shown.next_draft,
+            next_major=shown.next_major,
+            refusal=refusal,
             error=error,
             done=done,
             note=note,
         )
         return HTMLResponse(
             content=output,
+            status_code=status_code,
             headers={"Content-Type": "text/vnd.turbo-stream.html"},
         )
 
+    def prepare(request: Request, document: SDocDocument) -> VersionPreparation:
+        """
+        Who may publish the document, where, under which prefix and what the
+        tags of its repository give. A refusal comes with its status code
+        (403 for a POST, 200 for a GET so that the window shows it).
+        """
+        if not may_publish(request, document):
+            return VersionPreparation(
+                refusal=get_not_allowed_refusal(),
+                status_code=(
+                    HTTP_FORBIDDEN if request.method == "POST" else 200
+                ),
+            )
+        root = document_repository(document)
+        document_list: List[SDocDocument] = list(
+            context.export_action.traceability_index.document_tree.document_list
+        )
+        prefix, refusal = get_document_prefix(document, document_list)
+        if refusal != "":
+            return VersionPreparation(root=root, refusal=refusal)
+        tags = service().list_tags(root)
+        plan = plan_document(tags, prefix)
+        return VersionPreparation(
+            root=root,
+            prefix=prefix,
+            plan=plan,
+            refusal=plan.refusal,
+        )
+
     @read_router.get("/actions/git/version_document", response_class=Response)
-    def version_document_form(for_mid: str = "") -> Response:
-        return version_form(for_mid)
+    def version_document_form(request: Request, for_mid: str = "") -> Response:
+        document = find_document(for_mid)
+        preparation = prepare(request, document)
+        return version_form(
+            document,
+            refusal=preparation.refusal,
+            plan=preparation.plan,
+            status_code=preparation.status_code,
+        )
 
     @write_router.post("/actions/git/version_document", response_class=Response)
     def version_document(
-        for_mid: str = Form(""), kind: str = Form("draft")
+        request: Request,
+        for_mid: str = Form(""),
+        kind: str = Form("draft"),
     ) -> Response:
-        """Tags the repository of a document (a draft or a major version)."""
+        """Tags a document: its next draft or its next major edition."""
         assert context.git_committer is not None
-        root = document_repository(for_mid)
+        document = find_document(for_mid)
+        preparation = prepare(request, document)
+        if preparation.refusal != "":
+            return version_form(
+                document,
+                refusal=preparation.refusal,
+                plan=preparation.plan,
+                status_code=preparation.status_code,
+            )
+        if kind not in ("draft", "major"):
+            return version_form(
+                document,
+                error=gettext("Unknown kind of version."),
+                plan=preparation.plan,
+            )
+        root = preparation.root
+        prefix = preparation.prefix
         author = author_of()
         try:
             context.git_committer.flush()
-            if kind == "major":
-                name = service().next_major_tag(root)
-            elif kind == "draft":
-                name = service().next_intermediate_tag(root)
-            else:
-                return version_form(for_mid, "Unknown kind of version.")
+            tags = service().list_tags(root)
+            try:
+                if kind == "major":
+                    name = next_major_tag(tags, prefix=prefix)
+                else:
+                    name = next_intermediate_tag(tags, prefix=prefix)
+            except NoMajorVersionToTag as error:
+                return version_form(
+                    document, error=str(error), plan=preparation.plan
+                )
             service().create_tag(root, name, author)
         except GitServiceError as error:
-            return version_form(for_mid, str(error))
+            return version_form(
+                document,
+                error=str(error),
+                plan=plan_document(service().list_tags(root), prefix),
+            )
         note = push_new_tag(root, name)
-        return version_form(for_mid, done=name, note=note)
+        return version_form(document, done=name, note=note)
 
     @write_router.post("/actions/git/push")
     def push(request: Request, repository: str = Form(...)) -> Response:

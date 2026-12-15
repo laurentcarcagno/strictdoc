@@ -1,3 +1,9 @@
+{#
+  The version of one document. Variables: for_mid, document_title,
+  document_uid ("" without UID), latest, next_draft, next_major (editions,
+  "" for none), refusal (why nothing can be published), error, done (the name
+  of the version that was created), note.
+#}
 {% extends "components/modal/form.jinja" %}
 {% set form = "sdoc_modal_form" %}
 {% block modal__context %}{% endblock modal__context %}
@@ -10,6 +16,8 @@
   {%- if note %}
   <p data-testid="version-document-note">{{ note }}</p>
   {%- endif %}
+  {%- elif refusal %}
+  <p class="sdoc-form-error" data-testid="version-document-refusal">{{ refusal }}</p>
   {%- else %}
   <form
     id="{{ form }}"  {# defined in the parent template #}
@@ -19,9 +27,10 @@
   >
     <input type="hidden" name="for_mid" value="{{ for_mid }}"/>
     <p>
-      {{ _("The version applies to the whole repository of the document:") }}
-      <strong data-testid="version-document-repository">{{ repository }}</strong><br/>
-      {{ _("Latest version:") }} <strong>{{ latest_tag or "-" }}</strong>
+      {{ _("The version applies to this document only:") }}
+      <strong data-testid="version-document-title">{{ document_title }}</strong>
+      (<span data-testid="version-document-uid">{{ document_uid }}</span>)<br/>
+      {{ _("Latest version:") }} <strong>{{ latest or "-" }}</strong>
     </p>
     {%- if error %}
     <p class="sdoc-form-error" data-testid="version-document-error">{{ error }}</p>
@@ -44,5 +53,5 @@
   {%- endif %}
 {% endblock modal_form__content %}
 {% block modal_form__footer_submit %}
-  {%- if not done %}{{ super() }}{% endif %}
+  {%- if not done and not refusal %}{{ super() }}{% endif %}
 {% endblock modal_form__footer_submit %}

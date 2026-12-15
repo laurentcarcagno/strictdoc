@@ -49,7 +49,7 @@ depuis, vérifier les chemins cités avant de s'y fier.
 | Ajouter un écran de feature avec barre latérale et en-tête | 06 « Écrans de feature dans le cadre du projet » ; 12 « Ajouter un écran de feature dans le cadre du projet » | `export/html/generators/view_objects/app_screen_view_object.py`, `features/item_page/router.py` |
 | Entrées et groupes de la barre latérale | 06 « Barre latérale en groupes » | `export/html/templates/_shared/nav.jinja.html` |
 | Page d'un item (liens, commentaires, historique) | 08 « Page d'un item » | `features/item_page/` |
-| Versions d'un document (étiquettes Git, comparaison) | 08 « Versions d'un document » | `features/document_versions/`, `features/git_config/git_service.py` |
+| Versions d'un document (étiquettes `<UID>/<édition>`, comparaison) | 08 « Versions d'un document » et « Git » | `features/document_versions/service.py` (`commit_of_tag`), `features/git_config/document_version.py` (`find_latest_version`), `versioning.py` |
 | Recherche par UID exact, facettes | 07 « search » | `features/search/facets.py` |
 | Action grisée selon le rôle, page 403 | 08 « Rôles et identité » | `features/roles/assets/roles/role_gating.js`, `enforcement.py` |
 | Affichage sur téléphone | 06 « Petit écran » | `export/html/_static/responsive.css`, `mobile_nav.js` |
@@ -65,7 +65,7 @@ depuis, vérifier les chemins cités avant de s'y fier.
 | Commentaires de relecture | 08 « Commentaires » | `features/comments/`, `features/reviewers/` |
 | Hiérarchie, documents d'entrée, liens suspects | 08 « hiérarchie » | `features/hierarchy/` |
 | Plusieurs projets, portail, membres | 08 « Plusieurs projets » | `features/projects/`, `server/app.py` (`strictdoc_projects_app`) |
-| Commit à l'enregistrement, tags de version | 08 « Git » | `features/git_config/` |
+| Commit à l'enregistrement, publication d'une version par document | 08 « Git » | `features/git_config/` (`router.py`, `document_version.py`), `features/desktop/project_publish.py` |
 | Synchronisation et conflits | 08 « Synchronisation » | `features/git_sync/` |
 | SVG et sécurité des images | 08 « SVG » | `features/svg/` |
 | Politique d'usage d'un modèle, audit | 09 « Garde-fous » | `features/llm/policy.py`, `audit.py`, `context.py` |

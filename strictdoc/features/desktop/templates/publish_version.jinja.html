@@ -1,8 +1,12 @@
 {#
   The window "Publish a version" of the desktop application. The version is the
-  one of the whole project. Variables: plan (refusal, latest, next_draft,
-  next_major), message (why the try failed), done (the version that was
-  published), can_publish.
+  edition of one document. Variables: plan (refusal of the project, else
+  empty), message (why the try failed), done (the edition that was published),
+  done_document (its document), choices (one DocumentChoice for each document
+  that the user publishes: mid, title, uid, plan with refusal, latest,
+  next_draft, next_major), selected (the mid of the document that is checked,
+  "" when every document is refused: the table gives the reasons, and the
+  window has no button).
 #}
 {% extends "components/modal/form.jinja" %}
 {% set form = "sdoc_modal_form" %}
@@ -11,40 +15,66 @@
 {% block modal_form__content %}
   <div data-testid="publish-dialog">
   {%- if done %}
-    <p data-testid="publish-done">{{ _("Version %(version)s is published.", version=done) }}</p>
+    <p data-testid="publish-done">{{ _("Version %(version)s of %(document)s is published.", version=done, document=done_document) }}</p>
   {%- elif message %}
     <p class="sdoc-form-error" data-testid="publish-refusal">{{ message }}</p>
   {%- elif plan.refusal %}
     <p class="sdoc-form-error" data-testid="publish-refusal">{{ plan.refusal }}</p>
   {%- endif %}
-  {%- if not done and not plan.refusal and can_publish %}
+  {%- if not done and not message and not plan.refusal and choices %}
     <form
       id="{{ form }}"
       action="/actions/git/version_document"
       method="POST"
       data-turbo="true"
     >
-      <p>
-        {{ _("A version marks the whole project as it is now.") }}<br/>
-        {{ _("Latest version:") }} <strong data-testid="publish-latest">{{ plan.latest or "-" }}</strong>
-      </p>
+      <p>{{ _("A version marks the chosen document as it is now, for everybody.") }}</p>
+      <table data-testid="publish-documents">
+        <thead>
+          <tr>
+            <th></th>
+            <th>{{ _("Document") }}</th>
+            <th>{{ _("Latest version") }}</th>
+            <th>{{ _("Next draft") }}</th>
+            <th>{{ _("Next major version") }}</th>
+          </tr>
+        </thead>
+        <tbody>
+        {%- for choice_ in choices %}
+          <tr data-testid="publish-document-row" data-document-uid="{{ choice_.uid }}">
+            <td>
+              <input type="radio" name="document_mid" value="{{ choice_.mid }}" {% if choice_.mid == selected %}checked{% endif %} {% if choice_.plan.refusal %}disabled{% endif %} data-testid="publish-document"/>
+            </td>
+            <td data-testid="publish-document-title">{{ choice_.title }}</td>
+            {%- if choice_.plan.refusal %}
+            <td colspan="3" data-testid="publish-document-refusal">{{ choice_.plan.refusal }}</td>
+            {%- else %}
+            <td><strong data-testid="publish-latest">{{ choice_.plan.latest or "-" }}</strong></td>
+            <td><strong data-testid="publish-next-draft">{{ choice_.plan.next_draft }}</strong></td>
+            <td><strong data-testid="publish-next-major">{{ choice_.plan.next_major or "-" }}</strong></td>
+            {%- endif %}
+          </tr>
+        {%- endfor %}
+        </tbody>
+      </table>
+      {%- if selected %}
       <p>
         <label>
           <input type="radio" name="kind" value="draft" checked data-testid="publish-draft"/>
-          {{ _("Draft version") }} <strong data-testid="publish-next-draft">{{ plan.next_draft }}</strong>
+          {{ _("Draft version") }}
         </label><br/>
         <label>
-          <input type="radio" name="kind" value="major" {% if not plan.next_major %}disabled{% endif %} data-testid="publish-major"/>
-          {{ _("Major version") }} <strong data-testid="publish-next-major">{{ plan.next_major or "-" }}</strong>
-          {%- if not plan.next_major %} ({{ _("a draft version is needed first") }}){% endif %}
+          <input type="radio" name="kind" value="major" data-testid="publish-major"/>
+          {{ _("Major version") }}
         </label>
       </p>
+      {%- endif %}
     </form>
   {%- endif %}
   </div>
 {% endblock modal_form__content %}
 {% block modal_form__footer_submit %}
-  {%- if not done and not plan.refusal and can_publish %}
+  {%- if not done and not message and not plan.refusal and choices and selected %}
   {%- with submit_name=_("Publish") %}{% include "components/button/submit.jinja" %}{% endwith %}
   {%- endif %}
 {% endblock modal_form__footer_submit %}

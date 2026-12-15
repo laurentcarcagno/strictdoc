@@ -185,6 +185,7 @@ Ordre : E0, E1, E2, E9, E3, E4, E5, E6, E7, E8, E10. Les suppressions (E2) passe
 |---|---|---|
 | E6-1 | `versioning.py` avec un préfixe de document ; `document_version.py` et `document_versions/service.py` pour les deux formes. | unitaires ; web inchangé pour les dépôts d'un document |
 | E6-2 | Publication par document (`project_publish.py`, `publish_version.jinja.html`) : choix du document, publieur ou `OWNERS`, UID obligatoire. | end2end : publier `DOC/A1`, puis `DOC/A` |
+| E6-2b | Web `/git` : « Version du document » publie `<UID>/<édition>`, la création d'une étiquette nue répond 410 ; anciennes étiquettes lisibles (ajout approuvé par l'utilisateur le 2026-12-15). | unitaires serveur ; end2end web si existant |
 | E6-3 | Comparaison D7 par document et par édition ; anciennes étiquettes en lecture seule. | end2end `14_comparison` adapté |
 
 ### E7 Multi-projet (E-12, E-13)
@@ -231,6 +232,9 @@ Ordre : E0, E1, E2, E9, E3, E4, E5, E6, E7, E8, E10. Les suppressions (E2) passe
 | `strictdoc/features/roles/*` (seuils de rôle, garde, `role_gating.js`), approuvé par l'utilisateur le 2026-12-13 | E4 à E10 |
 | `strictdoc/features/desktop/project_servers.py` (garde du projet passée à la synchronisation), approuvé par l'utilisateur le 2026-12-14 | E4 |
 | `strictdoc/features/git_sync/sync_service.py` (identités des autres documents passées à la fusion), approuvé par l'utilisateur le 2026-12-14 | E4 |
+| `strictdoc/export/html/generators/view_objects/document_screen_view_object.py` (UID du document passé à `latest_version_of_file`) et `strictdoc/features/html2pdf/changes.py` (barres de changement par édition de document), approuvés par l'utilisateur le 2026-12-15 | E6 |
+| `strictdoc/features/project_index/` : `sidebar_tree.jinja.html` (menu de publication) et `sidebar_tree.js` (`mayMove` du publieur), et `document_context.jinja` (infobulle de l'en-tête quand le document a une édition), approuvés par l'utilisateur le 2026-12-15 | E6 |
+| `strictdoc/features/git_config/git_service.py` (envoi d'une étiquette par son nom exact, étiquette vers un arbre, environnement Git pour la lecture d'une édition, retrait de `next_*_tag`), approuvé par l'utilisateur le 2026-12-15 | E6 |
 
 ## 6. Vérification
 

@@ -1232,11 +1232,14 @@ that they published, not between Git revisions.
 **Status**: Active
 
 **Statement**: StrictDoc shall provide a "Publish a version" action that creates the next
-version tag of the project and sends it to the remote, and shall reserve that
-action to the publisher role and the roles above it (see SDOC-SRS-1266).
+edition of one document (SDOC-SRS-1333) and sends it to the remote. The action
+shall be reserved to the publisher role and the roles above it, and to an author
+for a document whose `OWNERS` metadata names the author (see SDOC-SRS-1266 and
+SDOC-SRS-1335).
 
-**Rationale**: A published version marks a state of the documents that the team agrees on. The
-publisher and the administrator decide it.
+**Rationale**: A published version marks a state of one document that the team
+agrees on. The publisher, the administrator and the owner of the document
+decide it.
 
 ### Rights on the merge in the desktop application
 
@@ -1261,7 +1264,9 @@ reader only follows the work of the others.
 
 **Statement**: StrictDoc shall provide, in the desktop application, a comparison page that
 compares two published versions, or a published version and the current state
-of the project, which includes the changes not yet sent. By default, the page
+of the project, which includes the changes not yet sent. The versions are the
+editions of the documents and the old project versions (see SDOC-SRS-1344). By
+default, the page
 shows the last published version on the left and the current state on the
 right. When the project has no published version, the page says so and invites
 the user to publish one. Any other value passed in the address receives a
@@ -1457,7 +1462,8 @@ holds roles of another origin and cannot be trusted.
 **Statement**: The desktop application shall take the rules of its sharing actions from the
 role service of StrictDoc: the update, the commit and the sending for every
 role, the resolution of a merge for the author role and above, and the
-publication of a version for the publisher role and above. What a role below
+publication of a version of a document for the publisher role and above, or for
+the author role when the document names the author as owner. What a role below
 author may commit is limited by SDOC-SRS-1281.
 
 **Rationale**: One table gives the lowest role of each action, so the web server and the
@@ -2266,6 +2272,484 @@ shall contain no word of Git.
 catalog), `test_comparison.py::test_033`, `test_sync.py::test_080`;
 `BANNED_WORDS` of `10_sync::test_006`.
 
+### Editions of a document
+
+**MID**: 4a83489f7bd841ad81453474f70f2d21 \
+**UID**: SDOC-SRS-1327 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-75`
+
+**Statement**: StrictDoc shall name an edition of a document `<UID of the
+document>/<edition>` (for example `DOC/A1`) and shall follow, for each document
+alone, the suite A1, A2, A, B1, and so on, without regard to the old project
+tags or to the other documents.
+
+**Rationale**: Each document has its own versions. A team publishes one document
+without freezing the others.
+
+**Comment**: Tests: `test_versioning_documents.py::test_05`, `test_06`,
+`test_07`, `test_08`, `test_10`
+
+### Identifier of a document in the name of its editions
+
+**MID**: 5a5658e737a040fbbdb239452c8b9d28 \
+**UID**: SDOC-SRS-1328 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-75`
+
+**Statement**: The prefix of the editions of a document shall be its UID, as it
+is. A document without UID, with a UID that a Git tag cannot hold, or whose UID
+clashes with an existing tag shall have no prefix, and StrictDoc shall tell the
+reason.
+
+**Rationale**: The UID is the only name of a document that does not change when
+the document moves. A name that Git or the disk cannot keep would lose the
+version.
+
+**Comment**: Tests: `test_versioning_documents.py::test_01` to `test_04`,
+`test_11`
+
+### Old project tags
+
+**MID**: 0661af2ca7df42c4a6fecc8f773becfb \
+**UID**: SDOC-SRS-1329 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-75`
+
+**Statement**: StrictDoc shall neither change nor continue the old project tags
+(`A1`, `A`), and the rules that read them shall give the same result as before.
+
+**Rationale**: Projects already hold such tags. They stay readable and no new
+one is created.
+
+**Comment**: Tests: `test_versioning_documents.py::test_09`,
+`test_versioning.py`, `test_version_tags.py` (unchanged),
+`test_document_version_list.py::test_01`
+
+### Versions screen of a document
+
+**MID**: d2c06efb60524c88b4dde150acd75073 \
+**UID**: SDOC-SRS-1330 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-75`
+
+**Statement**: The versions screen of a document shall list its editions, the
+latest first, then the old project tags under *Versions of the project (old)*.
+It shall show each version and compare any two of them. It shall not list the
+editions of another document.
+
+**Rationale**: A reader finds the versions of the document in one place, and the
+old tags do not disappear.
+
+**Comment**: Tests: `test_document_version_list.py::test_02` to `test_04`,
+`57_document_versions::test_009` to `test_013`
+
+### Screens of a document without edition
+
+**MID**: 1070240d06ca4699acb81c647bdd33d3 \
+**UID**: SDOC-SRS-1331 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-75`
+
+**Statement**: As long as a document has no edition, the versions screens of the
+document and the header of its pages shall be what they were before the
+editions, character for character.
+
+**Rationale**: A project that does not publish by document sees no change.
+
+**Comment**: Tests: `57_document_versions::test_008`, `test_001` to `test_007`,
+`test_document_version.py::test_01` to `test_04`, `test_06`
+
+### Version of a document
+
+**MID**: d29df2abb49b45fbab1a1aaa5288b5c5 \
+**UID**: SDOC-SRS-1332 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-75`
+
+**Statement**: The version of a document shall be its latest edition, else the
+latest old project tag of its repository.
+
+**Rationale**: One rule gives the version that the header, the PDF bars and the
+comparison share.
+
+**Comment**: Tests: `test_document_version.py::test_05` to `test_08`
+
+### Publication of a version of a document in the desktop application
+
+**MID**: f852fc4cb98b499fa72949896654a2bb \
+**UID**: SDOC-SRS-1333 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-75`
+
+**Statement**: The action *Publish a version* of the desktop application shall
+create, for the document that the user chooses, the next edition
+`<UID>/<edition>` according to the rules A1, A, B1 of that document, and shall
+send it alone to the server. It shall never continue the old project tags.
+
+**Rationale**: A version marks one document as it is now, for everybody.
+
+**Comment**: Tests: `test_publish.py::test_001`, `test_002`, `test_003`,
+`test_013`, `test_014`, `test_028`; end-to-end `21_publish_document::test_001`,
+`11_wording`
+
+### Documents that the desktop application does not publish
+
+**MID**: ef7658d279f04db9b74765b7c2c35c9c \
+**UID**: SDOC-SRS-1334 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-75`
+
+**Statement**: The desktop application shall not publish a document without UID,
+with a UID that a version cannot hold, with the UID of another document of the
+project, or whose UID clashes with an existing version. The window shall say
+why, on the row of the document.
+
+**Rationale**: A refusal with a reason lets the user fix the document.
+
+**Comment**: Tests: `test_publish.py::test_025`, `test_026`, `test_027`,
+`test_029`; end-to-end `21_publish_document::test_001`
+
+### Who publishes a document in the desktop application
+
+**MID**: b3edb4979c7e4af08994d8177060516d \
+**UID**: SDOC-SRS-1335 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-75`
+
+**Statement**: The server of the desktop application shall let a publisher and
+an administrator of the project publish every document, and an author publish a
+document whose `OWNERS` metadata names the author. It shall refuse any other
+user without creating a version, and the window shall offer only the documents
+that the user may publish.
+
+**Rationale**: The owner of a document decides its versions. A reader and a
+reviewer never publish.
+
+**Comment**: Tests: `test_publish.py::test_014`, `test_023`, `test_024`,
+`test_031`, `test_032`; `test_permissions.py::test_005`;
+`test_sync.py::test_003`; `42_roles` (unchanged)
+
+### Publication needs the server
+
+**MID**: 893ed9938027488b9beac75fff831c2f \
+**UID**: SDOC-SRS-1336 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-75`
+
+**Statement**: A publication shall ask the server. Offline, StrictDoc shall
+create nothing. A version that cannot be sent shall be removed from the
+computer. When two computers publish the same edition at the same time, one
+shall win and the other user shall be told, without leaving a version behind.
+Two documents shall be published at the same time without hindering each other.
+
+**Rationale**: A version that only one computer has would mean nothing to the
+others.
+
+**Comment**: Tests: `test_publish.py::test_004` to `test_012`, `test_015`,
+`test_030`
+
+### Words of the publication
+
+**MID**: 9b1ab6efe2d344a3bc024c3896ff0ac8 \
+**UID**: SDOC-SRS-1337 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-75`
+
+**Statement**: The texts of the publication shall be translated into French and
+shall not name the tool that stores the versions.
+
+**Rationale**: The users are authors, not developers (see SDOC-SRS-1248).
+
+**Comment**: Tests: `test_publish.py::test_011`, `test_012`, `test_014`,
+`test_015` (`BANNED_WORDS`); `test_i18n.py::test_008`; end-to-end `11_wording`
+
+### Publication menu in the desktop application
+
+**MID**: 1d3ca228e7e24536bd00dd149c783f18 \
+**UID**: SDOC-SRS-1338 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-75`
+
+**Statement**: The entry *Publish a version* of the menu of the project shall be
+active for an author, a publisher and an administrator. A publisher shall be
+able to move a document in the tree.
+
+**Rationale**: An author may own documents, and the window then offers them.
+
+**Comment**: Tests: end-to-end `21_publish_document::test_002`, `test_003`
+
+### Version document on the web
+
+**MID**: 3f1d639e574a4683ac7b2f7097ad0b1b \
+**UID**: SDOC-SRS-1339 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-75`
+
+**Statement**: Where the project uses the GIT feature, the web server shall
+create, for the document chosen with *Version document*, the tag
+`<UID>/<edition>` (a draft, then a major edition, one suite for each document)
+in the repository that holds the document, and shall send it when the option
+`push_on_tag` is on.
+
+**Rationale**: The web server and the desktop application publish the same
+versions.
+
+**Comment**: Tests: `53_git_config::test_011`, `test_005`, `test_014`,
+`test_018`
+
+### Who publishes a document on the web
+
+**MID**: f9bf7b0a685d41859a0bde2950c6dd78 \
+**UID**: SDOC-SRS-1340 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-75`
+
+**Statement**: The web server shall let a publisher and an administrator publish
+every document, and an author publish a document whose `OWNERS` metadata names
+the author. It shall refuse any other user, without creating a tag.
+
+**Rationale**: The rule is the one of SDOC-SRS-1335.
+
+**Comment**: Tests: `53_git_config::test_012`, `test_010`; `42_roles::test_013`;
+`test_publish.py::test_032`
+
+### Refusals of the web publication
+
+**MID**: fb911e823c2a4bb4857cb991fe60abe9 \
+**UID**: SDOC-SRS-1341 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-75`
+
+**Statement**: The web server shall refuse a document without UID, with an
+invalid or duplicate UID, or whose UID clashes with an existing tag, with the
+reason and without creating a tag.
+
+**Rationale**: The reason tells the user what to change.
+
+**Comment**: Tests: `53_git_config::test_016`, `test_013`
+
+### Tag of a whole repository
+
+**MID**: f8e7a980a1564a61a83e248a79029ac6 \
+**UID**: SDOC-SRS-1342 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-75`
+
+**Statement**: `POST /actions/git/tag` shall answer 410 with a message that says
+where to publish, and shall create and send nothing. The page `/git` shall no
+longer offer a tag of the repository.
+
+**Rationale**: A version belongs to one document. A script that calls the old
+route learns it at once.
+
+**Comment**: Tests: `53_git_config::test_003`, `test_004`, `test_015`;
+`test_commit_author.py::test_016`
+
+### Old tags on the web
+
+**MID**: 9525b6e95f2245e3af2ddbd84c6b152b \
+**UID**: SDOC-SRS-1343 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-75`
+
+**Statement**: The web server shall keep the old project tags readable (`/git`,
+`/versions`) and comparable with the editions, and a publication shall not
+continue them. The web of a repository without edition shall stay what it was,
+except for the publication.
+
+**Rationale**: Existing projects do not lose their history.
+
+**Comment**: Tests: `53_git_config::test_017`; `57_document_versions::test_008`,
+`test_009`, `test_011` (unchanged)
+
+### Comparison by document in the desktop application
+
+**MID**: f78796f9827641659760612c0e7991f2 \
+**UID**: SDOC-SRS-1344 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-75`
+
+**Statement**: The comparison page of the desktop application shall offer, for
+each document of the project, its editions in a group named after the document
+(title and UID), the latest first, then the old versions of the project under
+*Versions of the project (old)*. The list of the left side shall add the state
+before the updates, and the list of the right side the current state.
+
+**Rationale**: An author compares the editions of the document that the author
+works on.
+
+**Comment**: Tests: `test_comparison.py::test_037`; end-to-end
+`14_comparison::test_003`
+
+### Default comparison with editions
+
+**MID**: 82223f61345440bb86ee316eeb1e70e9 \
+**UID**: SDOC-SRS-1345 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-75`
+
+**Statement**: Without a value, the comparison shall compare the latest edition
+of the first document that has one with the current state. When no document has
+an edition, the page and its lists shall stay what they were.
+
+**Rationale**: The page answers the usual question at once.
+
+**Comment**: Tests: `test_comparison.py::test_037`, `test_038`, `test_039`,
+`test_002`, `test_006` (unchanged); end-to-end `14_comparison::test_001`,
+`test_002` (unchanged)
+
+### Compare an edition
+
+**MID**: a74777c8533d418abaa20b50afe794d5 \
+**UID**: SDOC-SRS-1346 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-75`
+
+**Statement**: StrictDoc shall compare an edition with another edition of the
+same document, with an old version, with the state before the updates or with
+the current state. It shall refuse two editions of two different documents with
+a message. Any other value shall get the existing message, without the value.
+
+**Rationale**: Two editions of two documents do not answer a question that an
+author asks.
+
+**Comment**: Tests: `test_comparison.py::test_039`, `test_040`, `test_007`,
+`test_015` (unchanged)
+
+### Versions read by the commit of their tag
+
+**MID**: 7c5515baa7d7429698477e6de0e4bbcd \
+**UID**: SDOC-SRS-1347 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-75`
+
+**Statement**: StrictDoc shall read a version (an edition or an old version)
+only by the commit of the tag that has exactly its name. A branch or another
+reference with a similar name shall never be read. The comparison shall create,
+move and delete no reference.
+
+**Rationale**: A name that looks like a tag must not stand for one. The old tags
+stay read only.
+
+**Comment**: Tests: `test_comparison.py::test_041`, `test_042`;
+`57_document_versions::test_015` to `test_018`, `test_020`; end-to-end
+`14_comparison::test_003`
+
+### Cache of the version trees
+
+**MID**: db9e2c86071e48bfbec785293cf71db5 \
+**UID**: SDOC-SRS-1348 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-75`
+
+**Statement**: The cache of the version trees of the desktop application shall
+keep the trees of all the version tags, in both forms and for all the documents.
+
+**Rationale**: A tag that the cache drops would be built again at each
+comparison.
+
+**Comment**: Tests: `test_comparison.py::test_043`, `test_025` (unchanged)
+
+### Change bars of the PDF
+
+**MID**: 5b7b0b078ad64ce6bbccf1772951b264 \
+**UID**: SDOC-SRS-1349 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-75`
+
+**Statement**: The change bars of the PDF shall compare the document with its
+latest edition, else with the latest old project tag, read by the commit of the
+tag that has exactly that name.
+
+**Rationale**: The bars mark what changed since the last version of this
+document.
+
+**Comment**: Tests: `test_changes.py::test_007`, `test_008`, `test_009`,
+`test_001` to `test_006` (unchanged)
+
+### One rule for the version shown
+
+**MID**: 41f64ac2239e4d8fb26d05965b9e275f \
+**UID**: SDOC-SRS-1350 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-75`
+
+**Statement**: The header of a document, its title and the change bars of the
+PDF shall follow one rule, the version of SDOC-SRS-1332. The header of a
+document without edition shall stay what it was.
+
+**Rationale**: The three places must not name different versions.
+
+**Comment**: Tests: `test_document_version.py::test_09`, `test_10`, `test_01` to
+`test_08` (unchanged); `57_document_versions::test_019`, `test_008` (unchanged)
+
+### Words of the comparison of editions
+
+**MID**: ebe2472641bc4757ac5b1e66554e2665 \
+**UID**: SDOC-SRS-1351 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-75`
+
+**Statement**: The texts added by the editions shall be translated into French,
+the subjects of the editions shall be said in the words of the work, and no page
+of the comparison shall show a word of Git.
+
+**Rationale**: The users are authors, not developers.
+
+**Comment**: Tests: `test_comparison.py::test_044`; end-to-end
+`14_comparison::test_003` (`_assert_no_word_of_git`)
+
 ## Graph database
 
 **Type**: SECTION \
@@ -2563,11 +3047,13 @@ tells the user which one is open.
   **ID**: `SDOC-SSS-75`
 
 **Statement**: When the GIT feature is activated, StrictDoc shall show on every screen of a
-document the latest version tag of the Git repository that holds the
-document, or that the repository has no version tag.
+document the version of the document (SDOC-SRS-1332): its latest edition,
+else the latest old project tag of the Git repository that holds the document,
+or that the document has no version.
 
 **Rationale**: A reader must know whether the text on the screen is a released version or
-work in progress.
+work in progress. A document that has its own editions shows its own, not the
+tag of the whole repository.
 
 #### Screens in the frame of the project
 
@@ -2647,10 +3133,11 @@ not need it.
 - **Type**: `Parent` \
   **ID**: `SDOC-SSS-91`
 
-**Statement**: Where the project uses the GIT feature, the web server shall list the version
-tags of a document with their date, show the items of the document as they
-were at a tag without changing any file, and compare two tags by listing the
-items that were added, removed or changed between them.
+**Statement**: Where the project uses the GIT feature, the web server shall list
+the versions of a document with their date (its editions, then the old project
+tags, see SDOC-SRS-1330), show the items of the document as they were at a tag
+without changing any file, and compare two tags by listing the items that were
+added, removed or changed between them.
 
 **Rationale**: A reviewer who receives version B of a document needs to know what changed
 since version A, and to read version A again.

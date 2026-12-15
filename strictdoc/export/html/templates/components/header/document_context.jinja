@@ -1,8 +1,9 @@
 {#
   Where the document is: the project, the folders of the document, and the
-  latest version tag of the repository that holds it (projects with the
-  GIT feature). It replaces the project eyebrow of the page header on the
-  screens of a document. The project name keeps its id and class: the
+  latest version of the document: its latest edition, else the latest version
+  tag of the repository that holds it (projects with the GIT feature). It
+  replaces the project eyebrow of the page header on the screens of a
+  document. The project name keeps its id and class: the
   end-to-end tests click it to click outside an editor, so it is no link.
 #}
 <nav
@@ -23,7 +24,7 @@
     {%- set versions_url = view_object.get_versions_url() %}
     <{{ "a" if versions_url != "" else "span" }}
       class="header__version{% if document_version is none %} header__version--none{% endif %}"
-      title="{{ _("Latest version tag of the repository that holds this document") }}"
+      title="{% if view_object.has_document_edition() %}{{ _("Latest published version of this document") }}{% else %}{{ _("Latest version tag of the repository that holds this document") }}{% endif %}"
       {% if versions_url != "" %}href="{{ versions_url }}"{% endif %}
       data-testid="header-document-version"
     >

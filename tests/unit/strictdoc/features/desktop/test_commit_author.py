@@ -426,7 +426,7 @@ def test_015_a_project_with_no_gitlab_user_has_no_author_either(
     assert _get_commit_authors(project_path) == ["Seed"]
 
 
-def test_016_a_tag_and_a_sync_without_an_author_are_refused(
+def test_016_a_sync_without_an_author_is_refused_and_a_tag_is_gone(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     project_path = _create_desktop_project(tmp_path, monkeypatch)
@@ -438,9 +438,9 @@ def test_016_a_tag_and_a_sync_without_an_author_are_refused(
     )
     sync = client.post("/actions/git/sync")
 
-    for response_ in (tag, sync):
-        assert response_.status_code == 409
-        assert "no author" in response_.json()["detail"]
+    assert sync.status_code == 409
+    assert "no author" in sync.json()["detail"]
+    assert tag.status_code == 410
     repo = Repo(project_path)
     try:
         assert len(repo.tags) == 0

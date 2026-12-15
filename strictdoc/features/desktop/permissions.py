@@ -9,6 +9,8 @@ its refusal is shown.
 
 from typing import Dict, Optional, Tuple
 
+from strictdoc.backend.sdoc.models.document import SDocDocument
+from strictdoc.features.roles import role_service
 from strictdoc.features.roles.role_service import (
     ACTION_COMMIT,
     ACTION_PUBLISH,
@@ -77,6 +79,21 @@ def can_publish(role: Optional[str]) -> bool:
     return role is None or can_do_action(role, ACTION_PUBLISH)
 
 
+def can_publish_document(
+    role: Optional[str], user: str, document: SDocDocument
+) -> bool:
+    """
+    True when the user publishes an edition of this document: a publisher and
+    an administrator of the project publish every document, and an author
+    publishes the documents that name him in OWNERS. A reader and a reviewer
+    never do. A role that is not known is treated as in can_publish: the server
+    of the project decides.
+    """
+    return role is None or role_service.can_publish_document(
+        role, user, document
+    )
+
+
 def get_resolve_role() -> str:
     """The lowest role that can_resolve and can_abandon accept."""
     return get_action_role(ACTION_RESOLVE)
@@ -88,6 +105,9 @@ def get_route_role_overrides() -> Dict[RouteKey, str]:
     application, where the table of the roles of the web server says
     "administrator". The server of the application gives them to its role
     middleware; the web server never reads them, so its rules do not change.
+    The routes of the publication are not here: the table of the web server
+    already opens them to an author, and the route then checks the document
+    (can_publish_document).
     """
     resolve_role = get_resolve_role()
     return {

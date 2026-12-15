@@ -111,14 +111,12 @@ def test_paths_in_two_repositories(super_project: Path) -> None:
     assert _git(super_project, "status", "--porcelain") == ""
 
 
-def test_tags_and_next_versions(tmp_path: Path) -> None:
+def test_create_tag_refuses_an_existing_name(tmp_path: Path) -> None:
     repo = _init(tmp_path / "repo")
     service = GitService(str(repo))
-    assert service.next_intermediate_tag(str(repo)) == "A1"
     service.create_tag(str(repo), "A1")
-    assert service.next_intermediate_tag(str(repo)) == "A2"
     service.create_tag(str(repo), "A2")
-    assert service.next_major_tag(str(repo)) == "A"
+    assert _git(repo, "tag", "--list").splitlines() == ["A1", "A2"]
     with pytest.raises(GitServiceError):
         service.create_tag(str(repo), "A2")
 
@@ -139,6 +137,38 @@ def test_push_tag_refuses_existing_remote_tag(tmp_path: Path) -> None:
     service.create_tag(str(repo), "A1")
     with pytest.raises(GitServiceError):
         service.push(str(repo), tag="A1")
+
+
+def test_push_tag_sends_the_tag_not_a_reference_of_the_same_name(
+    tmp_path: Path,
+) -> None:
+    repo = _init(tmp_path / "repo")
+    bare = tmp_path / "remote.git"
+    Repo.init(str(bare), bare=True)
+    _git(repo, "remote", "add", "origin", str(bare))
+    service = GitService(str(repo))
+    _git(repo, "tag", "DOC/A1")
+    first = _git(repo, "rev-parse", "HEAD")
+    (repo / "b").write_text("b")
+    service.commit_paths([str(repo / "b")], "m", AUTHOR)
+    # Git resolves DOC/A1 to refs/DOC/A1 before refs/tags/DOC/A1.
+    _git(repo, "update-ref", "refs/DOC/A1", "HEAD")
+    service.push(str(repo), tag="DOC/A1")
+    assert _git(bare, "rev-parse", "refs/tags/DOC/A1") == first
+    # The same tag again is not another commit.
+    service.push(str(repo), tag="DOC/A1")
+    assert _git(bare, "rev-parse", "refs/tags/DOC/A1") == first
+
+
+def test_push_tag_refuses_a_name_that_is_not_a_tag(tmp_path: Path) -> None:
+    repo = _init(tmp_path / "repo")
+    bare = tmp_path / "remote.git"
+    Repo.init(str(bare), bare=True)
+    _git(repo, "remote", "add", "origin", str(bare))
+    _git(repo, "update-ref", "refs/DOC/A1", "HEAD")
+    with pytest.raises(GitServiceError):
+        GitService(str(repo)).push(str(repo), tag="DOC/A1")
+    assert _git(bare, "tag") == ""
 
 
 def test_push_fast_forwards_but_never_merges(tmp_path: Path) -> None:
@@ -271,9 +301,7 @@ def test_describe_lists_the_repositories(super_project: Path) -> None:
     sub = by_name["modules/doc"]
     assert sub.branch == "master"
     assert sub.latest_tag == "A1"
-    assert sub.next_intermediate == "A2"
-    assert sub.next_major == "A"
-    assert by_name["."].next_major is None
+    assert by_name["."].latest_tag == ""
     assert by_name["."].dirty is False
 
 

@@ -1,8 +1,16 @@
 """
-The versions of a document: the version tags of its repository at
-/versions/{document_mid}, the items of the document as they were at a tag,
-and the difference between two tags. The screens only read: nothing is
-checked out and no file changes.
+The versions of a document: its editions (DOC/A1, tags of the form
+<UID of the document>/<edition>) and the old project tags (A1) of its
+repository at /versions/{document_mid}, the items of the document as they
+were at a tag, and the difference between two tags. The screens only read:
+nothing is checked out and no file changes.
+
+A tag is accepted if it is an old project tag or an edition of this document
+only; the tags of another document are not found. The route of a version is
+/versions/{document_mid}/{tag:path}, so that DOC/A1 reaches it. A version is
+read only if the name is exactly one of the tags of the repository, and Git
+gets the hash of the commit of that tag, never a name. A branch or any other
+reference, whatever its name, is not read.
 
 The routes need the project feature GIT (412 otherwise). The role each route
 needs is in strictdoc/features/roles/route_roles.py.
@@ -19,16 +27,22 @@ from strictdoc.export.html.generators.view_objects.app_screen_view_object import
     render_app_screen,
 )
 from strictdoc.features.document_versions.service import (
+    DocumentEdition,
+    commit_of_tag,
     compare_snapshots,
+    read_document_versions,
     read_snapshots,
 )
 from strictdoc.features.git_config.git_service import (
     GitService,
     GitServiceError,
+    TagInfo,
 )
 from strictdoc.features.git_config.versioning import (
     InvalidVersionTag,
-    parse_version_tag,
+    edition_of,
+    is_project_tag,
+    split_document_tag,
 )
 from strictdoc.features.i18n.i18n import gettext
 from strictdoc.helpers.exception import StrictDocException
@@ -67,14 +81,24 @@ def create_document_versions_router(*, context: ProjectContext) -> APIRouter:
         assert document.meta is not None
         return document.meta.input_doc_full_path
 
-    def check_tag(tag: str) -> str:
-        try:
-            parse_version_tag(tag)
-        except InvalidVersionTag as error:
-            raise HTTPException(
-                status_code=404, detail="Version not found."
-            ) from error
+    def check_tag(document: SDocDocument, tag: str) -> str:
+        if not is_project_tag(tag):
+            document_parts = split_document_tag(tag)
+            if (
+                document_parts is None
+                or document_parts[0] != document.reserved_uid
+            ):
+                raise HTTPException(
+                    status_code=404, detail="Version not found."
+                )
         return tag
+
+    def label_of(tag: str) -> str:
+        """The edition of a tag as the screens show it (DOC/A1 gives A1)."""
+        try:
+            return edition_of(tag)
+        except InvalidVersionTag:
+            return tag
 
     def snapshots_at(document: SDocDocument, tag: str) -> Dict[str, Any]:
         """The items at a tag, or the reason why they cannot be shown."""
@@ -89,7 +113,10 @@ def create_document_versions_router(*, context: ProjectContext) -> APIRouter:
                 ),
             }
         try:
-            text = service().text_at_tag(path, check_tag(tag))
+            commit = commit_of_tag(service(), path, check_tag(document, tag))
+            text = (
+                None if commit is None else service().text_at_tag(path, commit)
+            )
         except GitServiceError as error:
             return {"items": {}, "error": str(error)}
         if text is None:
@@ -126,12 +153,23 @@ def create_document_versions_router(*, context: ProjectContext) -> APIRouter:
     def versions_screen(document_mid: str) -> Response:
         document = find_document(document_mid)
         error = ""
-        tags: List[Any] = []
+        tags: List[TagInfo] = []
+        editions: List[DocumentEdition] = []
         try:
-            tags = service().version_tags_of(path_of(document))
+            versions = read_document_versions(
+                service(), path_of(document), document.reserved_uid
+            )
+            tags = versions.project_versions
+            editions = versions.editions
         except GitServiceError as git_error:
             error = str(git_error)
-        return screen(document, "versions.jinja.html", tags=tags, error=error)
+        return screen(
+            document,
+            "versions.jinja.html",
+            tags=tags,
+            editions=editions,
+            error=error,
+        )
 
     @router.get("/versions/{document_mid}/compare", response_class=Response)
     def compare_screen(
@@ -147,20 +185,20 @@ def create_document_versions_router(*, context: ProjectContext) -> APIRouter:
         return screen(
             document,
             "compare.jinja.html",
-            from_tag=from_tag,
-            to_tag=to_tag,
+            from_tag=label_of(from_tag),
+            to_tag=label_of(to_tag),
             comparison=comparison,
             error=error,
         )
 
-    @router.get("/versions/{document_mid}/{tag}", response_class=Response)
+    @router.get("/versions/{document_mid}/{tag:path}", response_class=Response)
     def version_screen(document_mid: str, tag: str) -> Response:
         document = find_document(document_mid)
         snapshot = snapshots_at(document, tag)
         return screen(
             document,
             "version.jinja.html",
-            tag=tag,
+            tag=label_of(tag),
             items=list(snapshot["items"].values()),
             error=snapshot["error"],
         )

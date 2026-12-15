@@ -2178,8 +2178,30 @@ msgstr "Versionner le document"
 msgid "Version %(tag)s created."
 msgstr "Version %(tag)s créée."
 
-msgid "The version applies to the whole repository of the document:"
-msgstr "La version s'applique à tout le dépôt du document :"
+#: strictdoc/features/git_config/templates/features/git_config/frame_form_version_document.jinja.html
+msgid "The version applies to this document only:"
+msgstr "La version ne concerne que ce document :"
+
+#: strictdoc/features/git_config/templates/features/git_config/status.jinja.html
+#: strictdoc/features/git_config/templates/features/git_config/frame_overview.jinja.html
+msgid ""
+"A version is published for one document: use Version document in the menu "
+"of the document, in the tree."
+msgstr ""
+"Une version se publie pour un document : utilisez Versionner le document "
+"dans le menu du document, dans l'arborescence."
+
+#: strictdoc/features/git_config/router.py
+msgid ""
+"Versions of the whole repository are no longer created. A version is "
+"published for one document, under its identifier (for example DOC/A1): use "
+"Version document in the menu of the document. The existing versions stay "
+"readable."
+msgstr ""
+"Les versions de tout le dépôt ne sont plus créées. Une version se publie "
+"pour un document, sous son identifiant (par exemple DOC/A1) : utilisez "
+"Versionner le document dans le menu du document. Les versions existantes "
+"restent lisibles."
 
 msgid "Latest version:"
 msgstr "Dernière version :"
@@ -2353,6 +2375,10 @@ msgstr "Aucune version"
 msgid "Latest version tag of the repository that holds this document"
 msgstr "Dernière version taguée du dépôt qui contient ce document"
 
+#: strictdoc/export/html/templates/components/header/document_context.jinja
+msgid "Latest published version of this document"
+msgstr "Dernière version publiée de ce document"
+
 #: strictdoc/export/html/templates/_shared/nav.jinja.html
 msgid "Review"
 msgstr "Relecture"
@@ -2525,6 +2551,15 @@ msgstr "Version"
 #: strictdoc/features/document_versions
 msgid "Versions of the document"
 msgstr "Versions du document"
+
+#: strictdoc/features/desktop/project_comparison.py
+#: strictdoc/features/document_versions
+msgid "Versions of the project (old)"
+msgstr "Versions du projet (anciennes)"
+
+#: strictdoc/features/document_versions
+msgid "%(tag)s (project, old)"
+msgstr "%(tag)s (projet, ancienne)"
 
 #: strictdoc/features/document_versions
 msgid "Item"
@@ -3268,9 +3303,61 @@ msgstr ""
 "La version n'a pas pu être envoyée au serveur : elle n'est donc pas "
 "publiée. Réessayez quand la connexion sera revenue."
 
+#: strictdoc/features/git_config/document_version.py
+msgid ""
+"This document has no identifier (UID). An administrator gives it one in "
+"the options of the document; then publish it."
+msgstr ""
+"Ce document n'a pas d'identifiant (UID). Un administrateur lui en donne "
+"un dans les options du document ; publiez-le ensuite."
+
+#: strictdoc/features/git_config/document_version.py
+msgid ""
+"The identifier %(uid)s cannot name a version: use only letters without "
+"accents, digits, dots, dashes and underscores, and begin with a letter or "
+"a digit."
+msgstr ""
+"L'identifiant %(uid)s ne peut pas nommer une version : n'utilisez que des "
+"lettres sans accent, des chiffres, des points, des tirets et des tirets "
+"bas, et commencez par une lettre ou un chiffre."
+
+#: strictdoc/features/git_config/document_version.py
+msgid ""
+"Another document of the project has the identifier %(uid)s. Give each "
+"document its own identifier, then publish."
+msgstr ""
+"Un autre document du projet a l'identifiant %(uid)s. Donnez à chaque "
+"document son propre identifiant, puis publiez."
+
+#: strictdoc/features/git_config/document_version.py
+msgid ""
+"The identifier %(uid)s is too close to the existing version %(name)s. "
+"Change the identifier of the document, then publish."
+msgstr ""
+"L'identifiant %(uid)s est trop proche de la version existante %(name)s. "
+"Changez l'identifiant du document, puis publiez."
+
+#: strictdoc/features/git_config/document_version.py
+msgid ""
+"Only a publisher of the project, or an author that the document names as "
+"owner, publishes this document."
+msgstr ""
+"Seul un publieur du projet, ou un auteur que le document nomme comme "
+"responsable, publie ce document."
+
 #: strictdoc/features/desktop/project_publish.py
-msgid "Only an administrator publishes a version."
-msgstr "Seul un administrateur publie une version."
+msgid ""
+"No document of this project is yours to publish. A publisher of the "
+"project publishes every document; an author publishes the documents that "
+"name him as owner."
+msgstr ""
+"Aucun document de ce projet n'est à publier par vous. Un publieur du "
+"projet publie tous les documents ; un auteur publie les documents qui le "
+"nomment comme responsable."
+
+#: strictdoc/features/git_config/document_version.py
+msgid "Choose the document to publish."
+msgstr "Choisissez le document à publier."
 
 #: strictdoc/features/desktop/project_publish.py
 msgid ""
@@ -3290,10 +3377,10 @@ msgstr ""
 
 #: strictdoc/features/desktop/project_publish.py
 msgid ""
-"Another administrator has just published this version. Update the project, "
-"then publish again."
+"Someone has just published this version of the document. Update the "
+"project, then publish again."
 msgstr ""
-"Un autre administrateur vient de publier cette version. Mettez le projet à "
+"Quelqu'un vient de publier cette version du document. Mettez le projet à "
 "jour, puis publiez de nouveau."
 
 #: strictdoc/features/desktop/project_publish.py
@@ -3336,12 +3423,26 @@ msgid "Publish a version"
 msgstr "Publier une version"
 
 #: strictdoc/features/desktop/templates/publish_version.jinja.html
-msgid "Version %(version)s is published."
-msgstr "La version %(version)s est publiée."
+msgid "Version %(version)s of %(document)s is published."
+msgstr "La version %(version)s de %(document)s est publiée."
 
 #: strictdoc/features/desktop/templates/publish_version.jinja.html
-msgid "A version marks the whole project as it is now."
-msgstr "Une version marque tout le projet tel qu'il est maintenant."
+msgid "A version marks the chosen document as it is now, for everybody."
+msgstr ""
+"Une version fige le document choisi tel qu'il est maintenant, pour tout "
+"le monde."
+
+#: strictdoc/features/desktop/templates/publish_version.jinja.html
+msgid "Latest version"
+msgstr "Dernière version"
+
+#: strictdoc/features/desktop/templates/publish_version.jinja.html
+msgid "Next draft"
+msgstr "Prochain brouillon"
+
+#: strictdoc/features/desktop/templates/publish_version.jinja.html
+msgid "Next major version"
+msgstr "Prochaine version majeure"
 
 #: strictdoc/features/desktop/templates/publish_version.jinja.html
 msgid "Publish"
@@ -3682,13 +3783,22 @@ msgid "Choose published versions of the project: a version on the left, and a ve
 msgstr "Choisissez des versions publiées du projet : une version à gauche, et une version ou l'état actuel à droite."
 
 #: strictdoc/features/desktop/project_comparison.py
+msgid "Choose two versions of the same document."
+msgstr "Choisissez deux versions du même document."
+
+#: strictdoc/features/desktop/project_comparison.py
+#, python-format
+msgid "Version %(version)s of %(document)s"
+msgstr "Version %(version)s de %(document)s"
+
+#: strictdoc/features/desktop/project_comparison.py
 msgid "The comparison could not be made: a document of one of the two sides cannot be read."
 msgstr "La comparaison n'a pas pu être faite : un document de l'un des deux côtés ne peut pas être lu."
 
 #: strictdoc/features/desktop/project_comparison.py
 #, python-format
-msgid "The files of version %(version)s cannot be read."
-msgstr "Les fichiers de la version %(version)s ne peuvent pas être lus."
+msgid "%(version)s: its files cannot be read."
+msgstr "%(version)s : ses fichiers ne peuvent pas être lus."
 
 #: strictdoc/features/desktop/project_comparison.py
 msgid "The files of the current state cannot be read."
@@ -4479,3 +4589,11 @@ msgstr ""
 #: strictdoc/features/desktop/templates/update_dialog.jinja.html
 msgid "See what changed"
 msgstr "Voir ce qui a changé"
+
+#: strictdoc/features/git_config/router.py
+msgid "The document is not in a Git repository."
+msgstr "Le document n'est pas dans un dépôt Git."
+
+#: strictdoc/features/git_config/router.py
+msgid "Unknown kind of version."
+msgstr "Type de version inconnu."

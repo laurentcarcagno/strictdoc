@@ -9,6 +9,21 @@ The pages of the web server ("/diff" and "/diff_result") take Git revisions;
 these ones take only the names of the versions (and the current state), and any
 other value gets a message in the words of the user, without the value.
 
+The lists offer the editions of each document of the project (DOC/A1, in a
+group named after the document, the latest first), then the old versions of
+the project (A1), which are only read: nothing in the application continues
+them. An edition marks the whole project, like an old version, so the page
+always compares two states of the project with the same analysis. Two editions
+of two different documents are refused with a message: an edition is compared
+with another edition of the same document, with an old version, with the
+state before the updates and with the current state. Without any edition, the
+lists have no group and stay what they were.
+
+A version is read by the commit of the tag that has exactly its name (the
+edition or the old version): a branch or another reference with a similar name
+is never read, no name goes to Git, and the page creates, moves and deletes no
+reference.
+
 The value "previous" is accepted on the left: it is the state of the project
 before the updates that the user has not looked at yet (last_update.py), and
 the page offers it in the list when that state is kept and still in the
@@ -40,17 +55,21 @@ import os
 import shutil
 import tempfile
 from copy import deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum
 from pathlib import Path
-from typing import List, Optional, Tuple
+from typing import List, Optional, Sequence, Set, Tuple
 
 from fastapi import APIRouter
 from starlette.concurrency import run_in_threadpool
 from starlette.responses import HTMLResponse, PlainTextResponse, Response
 
 from strictdoc.core.project_config import ProjectConfig
-from strictdoc.features.desktop.git_access import DesktopGitService, GitAccess
+from strictdoc.features.desktop.git_access import (
+    DesktopGitService,
+    GitAccess,
+    get_business_subject,
+)
 from strictdoc.features.desktop.last_update import (
     LastUpdate,
     mark_viewed,
@@ -67,8 +86,13 @@ from strictdoc.features.diff_and_changelog.diff_screen_results_view_object impor
 from strictdoc.features.diff_and_changelog.diff_screen_view_object import (
     DiffScreenViewObject,
 )
+from strictdoc.features.document_versions.service import (
+    DocumentEdition,
+    read_document_editions,
+)
 from strictdoc.features.git_config.git_service import GitServiceError, TagInfo
 from strictdoc.features.git_config.setup import find_project_root
+from strictdoc.features.git_config.versioning import split_document_tag
 from strictdoc.features.i18n.i18n import gettext
 from strictdoc.server.project_context import ProjectContext
 
@@ -110,10 +134,51 @@ class PreviousState(Enum):
 
 @dataclass(frozen=True)
 class ComparisonChoice:
-    """One entry of a list of the form: its value and the text of the user."""
+    """
+    One entry of a list of the form: its value and the text of the user, and
+    the group that the entry is shown in ("" for no group).
+    """
 
     value: str
     label: str
+    group: str = ""
+
+
+@dataclass(frozen=True)
+class DocumentChoices:
+    """
+    The editions of a document that the project holds, the latest first.
+    """
+
+    uid: str
+    title: str
+    editions: List[DocumentEdition]
+
+
+@dataclass(frozen=True)
+class ComparisonVersions:
+    """
+    The versions that the page offers: the editions of the documents (only
+    the documents that have one, in the order of the project), and the old
+    versions of the project, the latest first.
+    """
+
+    documents: List[DocumentChoices]
+    project_versions: List[TagInfo]
+
+    def get_names(self) -> List[str]:
+        """
+        The names of the versions: the editions document by document, then the
+        old versions. The first one is the version of the default choice.
+        """
+        return [
+            *[
+                edition_.tag
+                for document_ in self.documents
+                for edition_ in document_.editions
+            ],
+            *[version_.name for version_ in self.project_versions],
+        ]
 
 
 @dataclass(frozen=True)
@@ -203,6 +268,9 @@ def select_versions(
     is the current state. When that state is not kept, or no longer in the
     history, the answer is a notice. "previous" on the right is refused like
     any value that is not a version.
+
+    The names are the editions of the documents (DOC/A1) and the old versions
+    (A1). Two editions of two different documents are refused with a message.
     """
     if version_names is None:
         return ComparisonSelection(
@@ -239,6 +307,14 @@ def select_versions(
     is_left_valid = left in version_names
     is_right_valid = right == CURRENT_STATE or right in version_names
     if is_left_valid and is_right_valid:
+        if _are_editions_of_two_documents(left, right):
+            return ComparisonSelection(
+                left,
+                right,
+                error_message=gettext(
+                    "Choose two versions of the same document."
+                ),
+            )
         return ComparisonSelection(left, right)
     return ComparisonSelection(
         left if is_left_valid else "",
@@ -277,7 +353,7 @@ def create_comparison_routes(
             return PlainTextResponse(
                 _get_unknown_tab_text(), status_code=HTTP_UNPROCESSABLE_ENTITY
             )
-        versions = _read_versions(service, input_path)
+        versions = _read_versions(service, input_path, _get_documents(context))
         previous_state, previous = _read_previous(service, input_path)
         selection = select_versions(
             left_revision,
@@ -285,31 +361,13 @@ def create_comparison_routes(
             _get_version_names(versions),
             previous_state,
         )
-        left_versions = [
-            ComparisonChoice(tag_.name, _get_version_label(tag_))
-            for tag_ in (versions if versions is not None else [])
-        ]
+        left_choices, right_choices = _get_choices(versions, previous)
         view_object = ComparisonScreenViewObject(
             project_config=project_config,
             selection=selection,
             tab=tab if tab is not None else TABS[0],
-            left_choices=(
-                [
-                    ComparisonChoice(
-                        PREVIOUS_STATE, _get_previous_text(previous)
-                    ),
-                    *left_versions,
-                ]
-                if previous is not None
-                else left_versions
-            ),
-            right_choices=[
-                ComparisonChoice(CURRENT_STATE, _get_current_state_text()),
-                *[
-                    ComparisonChoice(tag_.name, _get_version_label(tag_))
-                    for tag_ in (versions if versions is not None else [])
-                ],
-            ],
+            left_choices=left_choices,
+            right_choices=right_choices,
         )
         output = view_object.render_screen(context.env())
         return HTMLResponse(
@@ -326,7 +384,10 @@ def create_comparison_routes(
             return _create_frame(
                 _get_unknown_tab_text(), HTTP_UNPROCESSABLE_ENTITY
             )
-        versions = await run_in_threadpool(_read_versions, service, input_path)
+        documents = await run_in_threadpool(_get_documents, context)
+        versions = await run_in_threadpool(
+            _read_versions, service, input_path, documents
+        )
         previous_state, previous = await run_in_threadpool(
             _read_previous, service, input_path
         )
@@ -368,20 +429,66 @@ def create_comparison_routes(
 
 
 def _read_versions(
-    service: Optional[DesktopGitService], input_path: Optional[str]
-) -> Optional[List[TagInfo]]:
+    service: Optional[DesktopGitService],
+    input_path: Optional[str],
+    documents: Sequence[Tuple[str, str]],
+) -> Optional[ComparisonVersions]:
     """
-    The published versions of the project, the latest first, or None when
-    they cannot be read (the folder is not in a repository, or the repository
-    does not answer).
+    The versions of the project that the page offers: the editions of the
+    documents (the UID and the title of each one is given), and the old
+    versions, or None when they cannot be read (the folder is not in a
+    repository, or the repository does not answer). The subjects are in words
+    of work.
     """
     if service is None or input_path is None:
         return None
     try:
-        return service.version_tags_of(input_path)
+        project_versions = service.version_tags_of(input_path)
+        editions_by_uid = read_document_editions(
+            service, input_path, [uid_ for (uid_, _) in documents]
+        )
     except (GitServiceError, OSError) as error:
         logger.warning("The versions of the project cannot be read: %s", error)
         return None
+    document_choices: List[DocumentChoices] = []
+    seen_uids: Set[str] = set()
+    for uid_, title_ in documents:
+        editions = editions_by_uid.get(uid_, [])
+        if uid_ in seen_uids or len(editions) == 0:
+            continue
+        seen_uids.add(uid_)
+        document_choices.append(
+            DocumentChoices(
+                uid=uid_,
+                title=title_,
+                editions=[
+                    replace(
+                        edition_,
+                        subject=get_business_subject(edition_.subject),
+                    )
+                    for edition_ in editions
+                ],
+            )
+        )
+    return ComparisonVersions(
+        documents=document_choices, project_versions=project_versions
+    )
+
+
+def _get_documents(context: ProjectContext) -> List[Tuple[str, str]]:
+    """
+    The UID and the title of the documents of the project that have a UID, in
+    the order of the project. A document that another one includes is left
+    out: it is part of the document that includes it.
+    """
+    traceability_index = context.export_action.traceability_index
+    documents: List[Tuple[str, str]] = []
+    for document_ in traceability_index.document_tree.document_list:
+        uid = document_.reserved_uid
+        if document_.document_is_included() or uid is None or len(uid) == 0:
+            continue
+        documents.append((uid, document_.title))
+    return documents
 
 
 def _read_previous(
@@ -451,11 +558,72 @@ def _get_choice_error_text() -> str:
 
 
 def _get_version_names(
-    versions: Optional[List[TagInfo]],
+    versions: Optional[ComparisonVersions],
 ) -> Optional[List[str]]:
     if versions is None:
         return None
-    return [tag_.name for tag_ in versions]
+    return versions.get_names()
+
+
+def _are_editions_of_two_documents(left: str, right: str) -> bool:
+    """
+    Both names are editions, and the editions are not of one document.
+    """
+    left_parts = split_document_tag(left)
+    right_parts = split_document_tag(right)
+    return (
+        left_parts is not None
+        and right_parts is not None
+        and left_parts[0] != right_parts[0]
+    )
+
+
+def _get_choices(
+    versions: Optional[ComparisonVersions], previous: Optional[LastUpdate]
+) -> Tuple[List[ComparisonChoice], List[ComparisonChoice]]:
+    """
+    The lists of the form. On the left, the state before the updates (when it
+    is available), then the editions and the old versions; on the right, the
+    current state in place of the state before the updates. The editions are
+    in a group for each document. The old versions are in a group too, but
+    only when a document has an edition: without edition, no entry has a
+    group.
+    """
+    documents = versions.documents if versions is not None else []
+    project_versions = versions.project_versions if versions is not None else []
+    old_group = (
+        gettext("Versions of the project (old)") if len(documents) > 0 else ""
+    )
+    versions_choices = [
+        *[
+            ComparisonChoice(
+                edition_.tag,
+                _get_edition_label(edition_),
+                group=f"{document_.title} ({document_.uid})",
+            )
+            for document_ in documents
+            for edition_ in document_.editions
+        ],
+        *[
+            ComparisonChoice(
+                tag_.name, _get_version_label(tag_), group=old_group
+            )
+            for tag_ in project_versions
+        ],
+    ]
+    left_choices = (
+        [
+            ComparisonChoice(PREVIOUS_STATE, _get_previous_text(previous)),
+            *versions_choices,
+        ]
+        if previous is not None
+        else versions_choices
+    )
+    right_choices = [
+        ComparisonChoice(CURRENT_STATE, _get_current_state_text()),
+        *versions_choices,
+    ]
+    return left_choices, right_choices
 
 
 async def _compare(
@@ -707,8 +875,8 @@ def _write_version_tree(
     except GitServiceError as error:
         logger.warning("The files of a version cannot be read: %s", error)
         raise ComparisonError(
-            gettext("The files of version %(version)s cannot be read.")
-            % {"version": version}
+            gettext("%(version)s: its files cannot be read.")
+            % {"version": _get_version_text(version)}
         ) from None
 
 
@@ -754,7 +922,27 @@ def _get_version_label(tag: TagInfo) -> str:
     return label
 
 
+def _get_edition_label(edition: DocumentEdition) -> str:
+    """
+    The text of an edition in a list: its name, its date and its subject.
+    """
+    label = f"{_get_version_text(edition.edition)} ({edition.date})"
+    if edition.subject != "":
+        label += f" - {edition.subject}"
+    return label
+
+
 def _get_version_text(version: str) -> str:
+    """
+    The name of a version in words of the user: "Version A1 of DOC" for an
+    edition (DOC/A1), "Version A1" for an old version.
+    """
+    parts = split_document_tag(version)
+    if parts is not None:
+        return gettext("Version %(version)s of %(document)s") % {
+            "version": parts[1].name,
+            "document": parts[0],
+        }
     return gettext("Version %(version)s") % {"version": version}
 
 

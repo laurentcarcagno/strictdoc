@@ -328,7 +328,7 @@ def test_003_the_table_of_the_web_server_is_not_changed_by_the_desktop() -> (
 
     assert overrides[("POST", "/actions/git/sync/resolve")] == "author"
     assert overrides[("POST", "/actions/git/sync")] == "reader"
-    # The table of the web server keeps its rules: an administrator only.
+    # The table of the web server keeps its rules for the synchronization.
     for key_ in overrides:
         assert ROUTE_ROLES[key_] == "administrator"
 

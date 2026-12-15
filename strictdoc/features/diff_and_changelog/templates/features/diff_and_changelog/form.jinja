@@ -13,7 +13,9 @@
 
 {% if desktop_application is defined %}
         {# The application compares the published versions: two lists in
-           place of the two fields of Git revisions. #}
+           place of the two fields of Git revisions. A choice with a group
+           sits in an optgroup with the choices that follow it and have the
+           same group (no groupby: it would sort the choices). #}
         <select
           id="left_revision"
           name="left_revision"
@@ -22,7 +24,9 @@
           style="flex: 1; min-width: 0; padding: 6px 10px; font: inherit; color: var(--hem-ink); background-color: var(--hem-white); border: 1px solid var(--hem-border); border-radius: 0;"
         >
           {% for choice_ in view_object.left_choices %}
+          {% if choice_.group != "" and (loop.first or loop.previtem.group != choice_.group) %}<optgroup label="{{ choice_.group }}">{% endif %}
           <option value="{{ choice_.value }}"{% if choice_.value == view_object.left_revision %} selected{% endif %}>{{ choice_.label }}</option>
+          {% if choice_.group != "" and (loop.last or loop.nextitem.group != choice_.group) %}</optgroup>{% endif %}
           {% endfor %}
         </select>
         {# Without a published version there is nothing to compare. #}
@@ -37,7 +41,9 @@
           style="flex: 1; min-width: 0; padding: 6px 10px; font: inherit; color: var(--hem-ink); background-color: var(--hem-white); border: 1px solid var(--hem-border); border-radius: 0;"
         >
           {% for choice_ in view_object.right_choices %}
+          {% if choice_.group != "" and (loop.first or loop.previtem.group != choice_.group) %}<optgroup label="{{ choice_.group }}">{% endif %}
           <option value="{{ choice_.value }}"{% if choice_.value == view_object.right_revision %} selected{% endif %}>{{ choice_.label }}</option>
+          {% if choice_.group != "" and (loop.last or loop.nextitem.group != choice_.group) %}</optgroup>{% endif %}
           {% endfor %}
         </select>
 {% else %}        <input

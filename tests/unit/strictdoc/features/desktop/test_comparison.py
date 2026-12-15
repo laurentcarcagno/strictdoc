@@ -91,7 +91,23 @@ BANNED_WORDS = re.compile(
     re.IGNORECASE,
 )
 
+OTHER_DOCUMENT = (
+    "[DOCUMENT]\n"
+    "MID: 5b0a6f9dce304c5df1a7e4b8c9d03e55\n"
+    "TITLE: Other\n"
+    "UID: OTHER\n"
+    "OPTIONS:\n"
+    "  ENABLE_MID: True\n"
+    "\n"
+    "[REQUIREMENT]\n"
+    "MID: 6c1b70aedf415d6e02b8f5c9d0e14f66\n"
+    "UID: OTHER-1\n"
+    "STATEMENT: The system shall signal.\n"
+)
+
 REFUSED_MESSAGE = "Choose published versions of the project"
+
+SAME_DOCUMENT_MESSAGE = "Choose two versions of the same document."
 
 
 @pytest.fixture(name="restore_language", autouse=True)
@@ -169,7 +185,11 @@ def _create_client(folder: Path) -> TestClient:
 
 
 def _create_project(
-    root: Path, *, sub_folder: str = "", with_versions: bool = True
+    root: Path,
+    *,
+    sub_folder: str = "",
+    with_versions: bool = True,
+    uid: str = "",
 ) -> Project:
     repository_folder = root / "repository"
     folder = (
@@ -178,7 +198,14 @@ def _create_project(
         else (repository_folder)
     )
     folder.mkdir(parents=True)
-    (folder / "doc.sdoc").write_text(DOCUMENT, encoding="utf-8")
+    (folder / "doc.sdoc").write_text(
+        (
+            DOCUMENT.replace("TITLE: Doc\n", f"TITLE: Doc\nUID: {uid}\n")
+            if uid != ""
+            else DOCUMENT
+        ),
+        encoding="utf-8",
+    )
     Repo.init(repository_folder, initial_branch="main").close()
     project = Project(folder, repository_folder)
     project.save("Seed")
@@ -1317,3 +1344,346 @@ def test_036_only_the_comparison_with_the_current_state_marks_the_state(
     assert against_version.status_code == 200
     assert record is not None
     assert record.viewed is False
+
+
+def _create_project_with_editions(
+    root: Path, *, with_other: bool = False
+) -> Project:
+    """
+    The project of the document DOC with its versions A1 and A2, then a
+    commit with the subject of a merge, tagged DOC/A1 (and OTHER/A1 with a
+    second document), then a change of REQ-1 that is not saved in a commit.
+    """
+    project = _create_project(root, uid="DOC")
+    if with_other:
+        (project.folder / "other.sdoc").write_text(
+            OTHER_DOCUMENT, encoding="utf-8"
+        )
+    project.save("Merge origin/main into main")
+    project.tag("DOC/A1")
+    if with_other:
+        project.tag("OTHER/A1")
+    project.edit("shall brake hard.", "shall brake softly.")
+    return project
+
+
+def _read_select(page: str, name: str) -> str:
+    found = re.search(
+        rf'<select\s+id="{name}".*?</select>', page, flags=re.DOTALL
+    )
+    assert found is not None
+    return found.group(0)
+
+
+def _read_values(select: str) -> List[str]:
+    return re.findall(r'<option value="([^"]*)"', select)
+
+
+def _read_groups(select: str) -> Dict[str, List[str]]:
+    return {
+        label_: _read_values(content_)
+        for label_, content_ in re.findall(
+            r'<optgroup label="([^"]*)">(.*?)</optgroup>',
+            select,
+            flags=re.DOTALL,
+        )
+    }
+
+
+def _list_references(project: Project) -> str:
+    repository = project.get_repository()
+    references = str(
+        repository.git.for_each_ref("--format=%(refname) %(objectname)")
+    )
+    repository.close()
+    return references
+
+
+def test_037_the_lists_offer_the_editions_by_document_then_the_old_versions(
+    tmp_path: Path,
+) -> None:
+    project = _create_project_with_editions(tmp_path)
+    client = project.get_client()
+
+    page = client.get("/diff")
+
+    assert page.status_code == 200
+    left = _read_select(page.text, "left_revision")
+    right = _read_select(page.text, "right_revision")
+    assert _read_groups(left) == {
+        "Doc (DOC)": ["DOC/A1"],
+        "Versions of the project (old)": ["A2", "A1"],
+    }
+    assert _read_groups(right) == _read_groups(left)
+    assert re.search(
+        r'<option value="DOC/A1" selected>Version A1 \(\d{4}-\d{2}-\d{2}\) - '
+        r"Changes of colleagues combined with yours</option>",
+        left,
+    )
+    # The right list starts with the current state, out of any group.
+    assert _read_values(right) == ["current", "DOC/A1", "A2", "A1"]
+    assert left.index('value="DOC/A1"') < left.index('value="A2"')
+    assert right.index("current") < right.index("<optgroup")
+    assert (
+        '<turbo-frame id="diff_result" src="/diff_result?tab=diff'
+        "&left_revision=DOC/A1&right_revision=current"
+    ) in page.text
+
+
+def test_038_without_edition_the_lists_have_no_group(tmp_path: Path) -> None:
+    project = _create_project(tmp_path, uid="DOC")
+    # The edition of a document that the project does not hold.
+    project.tag("OTHER/A1")
+    client = project.get_client()
+
+    page = client.get("/diff")
+
+    assert page.status_code == 200
+    assert "<optgroup" not in page.text
+    assert _read_values(_read_select(page.text, "left_revision")) == [
+        "A2",
+        "A1",
+    ]
+    assert re.search(r'<option value="A2" selected>', page.text)
+    assert "OTHER" not in page.text
+
+
+def test_039_the_names_of_editions_are_checked() -> None:
+    names = ["DOC/A2", "DOC/A1", "OTHER/A1", "A2", "A1"]
+
+    default = select_versions(None, None, names)
+    assert (default.left_revision, default.right_revision) == (
+        "DOC/A2",
+        CURRENT_STATE,
+    )
+    assert default.error_message is None
+    for left_, right_ in (
+        ("A1", "DOC/A1"),
+        ("DOC/A1", "DOC/A2"),
+        ("OTHER/A1", CURRENT_STATE),
+    ):
+        accepted = select_versions(left_, right_, names)
+        assert (accepted.left_revision, accepted.right_revision) == (
+            left_,
+            right_,
+        )
+        assert accepted.error_message is None
+    two_documents = select_versions("DOC/A1", "OTHER/A1", names)
+    assert two_documents.error_message == SAME_DOCUMENT_MESSAGE
+    assert two_documents.get_status_code() == 422
+    assert two_documents.has_results() is False
+    for left_, right_ in (
+        ("doc/A1", None),
+        ("DOC/A9", CURRENT_STATE),
+        ("refs/tags/A1", CURRENT_STATE),
+    ):
+        refused = select_versions(left_, right_, names)
+        assert refused.error_message is not None
+        assert refused.error_message.startswith(REFUSED_MESSAGE)
+        assert left_ not in refused.error_message
+    previous = select_versions(
+        "previous", "DOC/A1", names, PreviousState.AVAILABLE
+    )
+    assert (previous.left_revision, previous.right_revision) == (
+        "previous",
+        "DOC/A1",
+    )
+    assert previous.error_message is None
+
+
+def test_040_an_edition_is_compared_with_an_old_version_and_the_current_state(
+    tmp_path: Path,
+) -> None:
+    project = _create_project_with_editions(tmp_path, with_other=True)
+    client = project.get_client()
+
+    against_current = client.get(
+        "/diff_result",
+        params={"left_revision": "DOC/A1", "right_revision": "current"},
+    )
+    against_old = client.get(
+        "/diff_result",
+        params={
+            "left_revision": "A1",
+            "right_revision": "DOC/A1",
+            "tab": "changelog",
+        },
+    )
+    old_diff = client.get(
+        "/diff_result",
+        params={"left_revision": "A1", "right_revision": "DOC/A1"},
+    )
+    two_documents = client.get(
+        "/diff_result",
+        params={"left_revision": "DOC/A1", "right_revision": "OTHER/A1"},
+    )
+
+    assert against_current.status_code == 200
+    assert "shall brake softly" in _read_text(against_current.text)
+    assert old_diff.status_code == 200
+    assert "shall steer quickly" in _read_text(old_diff.text)
+    assert against_old.status_code == 200
+    journal = _read_text(against_old.text)
+    assert "Version A1 of DOC" in journal
+    assert "Version A1 of OTHER" not in journal
+    changelog = client.get(
+        "/diff_result",
+        params={
+            "left_revision": "DOC/A1",
+            "right_revision": "current",
+            "tab": "changelog",
+        },
+    )
+    assert "Version A1 of DOC" in _read_text(changelog.text)
+    assert "Current state" in _read_text(changelog.text)
+    assert two_documents.status_code == 422
+    assert SAME_DOCUMENT_MESSAGE in two_documents.text
+    assert "OTHER/A1" not in two_documents.text
+    assert "DOC/A1" not in two_documents.text
+
+
+def test_041_a_version_is_read_only_by_the_commit_of_its_tag(
+    tmp_path: Path,
+) -> None:
+    project = _create_project(tmp_path)
+    service = DesktopGitService(str(project.repository_folder), GitAccess())
+    cache_folder = project.get_cache_folder()
+    first_commit = project.get_commit("A1")
+    second_commit = project.get_commit("A2")
+    repository = project.get_repository()
+    # No tag has the name, but a reference that Git would resolve has it.
+    repository.git.update_ref("refs/refs/tags/DOC/A1", second_commit)
+
+    with pytest.raises(GitServiceError):
+        service.write_version_tree(str(project.folder), "DOC/A1", cache_folder)
+
+    assert not cache_folder.exists() or list(cache_folder.iterdir()) == []
+    # A tag has the name, and another reference has a similar one.
+    repository.create_tag("DOC/A1", ref=first_commit)
+    repository.git.update_ref("refs/DOC/A1", second_commit)
+    repository.close()
+
+    folder = service.write_version_tree(
+        str(project.folder), "DOC/A1", cache_folder
+    )
+
+    assert folder == str(cache_folder / first_commit)
+    assert [entry_.name for entry_ in cache_folder.iterdir()] == [first_commit]
+    text = (cache_folder / first_commit / "doc.sdoc").read_text(
+        encoding="utf-8"
+    )
+    assert "shall brake." in text
+    assert "hard" not in text
+
+
+def test_042_the_comparison_changes_no_reference(tmp_path: Path) -> None:
+    project = _create_project_with_editions(tmp_path)
+    client = project.get_client()
+    before = _list_references(project)
+    assert "refs/tags/DOC/A1" in before
+
+    pages = [
+        client.get("/diff"),
+        client.get(
+            "/diff_result",
+            params={"left_revision": "A1", "right_revision": "DOC/A1"},
+        ),
+        client.get(
+            "/diff_result",
+            params={"left_revision": "DOC/A1", "right_revision": "current"},
+        ),
+        client.get(
+            "/diff_result",
+            params={"left_revision": "A1", "right_revision": "current"},
+        ),
+    ]
+
+    assert [page_.status_code for page_ in pages] == [200, 200, 200, 200]
+    assert _list_references(project) == before
+
+
+def test_043_the_trees_of_the_editions_are_kept(tmp_path: Path) -> None:
+    project = _create_project_with_editions(tmp_path)
+    service = DesktopGitService(str(project.repository_folder), GitAccess())
+    cache_folder = project.get_cache_folder()
+    folder = str(project.folder)
+    edition_commit = project.get_commit("DOC/A1")
+    assert edition_commit not in (
+        project.get_commit("A1"),
+        project.get_commit("A2"),
+    )
+    service.write_commit_tree(folder, edition_commit, cache_folder)
+    # The edition of a document that the project does not hold.
+    project.edit("shall brake softly.", "shall brake gently.")
+    project.save("Soften")
+    project.tag("OTHER/A1")
+    other_commit = project.get_commit("OTHER/A1")
+    service.write_commit_tree(folder, other_commit, cache_folder)
+    # A commit that no version marks.
+    project.edit("shall brake gently.", "shall brake slowly.")
+    project.save("Slow")
+    unmarked_commit = str(project.get_repository().head.commit.hexsha)
+    service.write_commit_tree(folder, unmarked_commit, cache_folder)
+
+    service.remove_stale_version_trees(folder, cache_folder)
+
+    assert sorted(entry_.name for entry_ in cache_folder.iterdir()) == sorted(
+        [edition_commit, other_commit]
+    )
+
+
+def test_044_the_words_of_the_editions_follow_the_language(
+    tmp_path: Path,
+) -> None:
+    project = _create_project_with_editions(tmp_path, with_other=True)
+    client = project.get_client()
+    i18n.set_language("fr")
+
+    page = client.get("/diff")
+    journal = client.get(
+        "/diff_result",
+        params={
+            "left_revision": "DOC/A1",
+            "right_revision": "current",
+            "tab": "changelog",
+        },
+    )
+    two_documents = client.get(
+        "/diff",
+        params={"left_revision": "DOC/A1", "right_revision": "OTHER/A1"},
+    )
+
+    assert "Versions du projet (anciennes)" in page.text
+    assert "Version A1 de DOC" in _read_text(journal.text)
+    assert two_documents.status_code == 422
+    assert "Choisissez deux versions du même document." in two_documents.text
+    for page_ in (page, journal, two_documents):
+        text = _read_text(page_.text)
+        assert BANNED_WORDS.search(text) is None, BANNED_WORDS.search(text)
+
+
+def test_045_a_version_that_cannot_be_read_is_named_in_words_of_the_user(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project = _create_project_with_editions(tmp_path)
+    client = project.get_client()
+
+    def refuse(*_: Any, **__: Any) -> str:
+        raise GitServiceError("read failed: the version is not there.")
+
+    monkeypatch.setattr(DesktopGitService, "write_version_tree", refuse)
+    params = {"left_revision": "DOC/A1", "right_revision": "A2"}
+
+    english = client.get("/diff_result", params=params)
+    i18n.set_language("fr")
+    french = client.get("/diff_result", params=params)
+
+    assert english.status_code == 422
+    assert "Version A1 of DOC: its files cannot be read." in _read_text(
+        english.text
+    )
+    assert "DOC/A1" not in _read_text(english.text)
+    assert french.status_code == 422
+    assert "Version A1 de DOC : ses fichiers ne peuvent pas être lus." in (
+        _read_text(french.text)
+    )

@@ -72,13 +72,13 @@ HASH = re.compile(r"\b[0-9a-f]{7,12}\b")
 TEXTS = {
     "en": {
         "up_to_date": "The project is up to date.",
-        "published": "Version A1 is published.",
+        "published": "Version A1 of Shared document is published.",
         "update": "Update the project",
         "publish": "Publish a version",
     },
     "fr": {
         "up_to_date": "Le projet est à jour.",
-        "published": "La version A1 est publiée.",
+        "published": "La version A1 de Shared document est publiée.",
         "update": "Mettre à jour le projet",
         "publish": "Publier une version",
     },
@@ -93,6 +93,7 @@ def _create_remote(root: str) -> Tuple[str, str]:
         "[DOCUMENT]\n"
         f"MID: {DOCUMENT_MID}\n"
         f"TITLE: {DOCUMENT_TITLE}\n"
+        "UID: SHARED\n"
         "OPTIONS:\n"
         "  ENABLE_MID: True\n"
         "  MARKUP: Markdown\n"
@@ -274,7 +275,7 @@ class Test(DesktopCase):
         self.click(SUBMIT)
         self._wait_for_text('[data-testid="publish-done"]', texts["published"])
         self._check("published")
-        assert _get_server_tags(bare_path) == ["A1"]
+        assert _get_server_tags(bare_path) == ["SHARED/A1"]
         self.click(CANCEL)
         self.open(f"{origin}/versions/{DOCUMENT_MID}")
         self.assert_text("A1")

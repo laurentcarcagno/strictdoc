@@ -31,7 +31,11 @@ vérifié ensuite commande par commande) et commentaires sont au niveau `reader`
 création, édition, déplacement, suppression de nœuds, imports Word, brouillons LLM
 et résolution de commentaires sont `author` ; configuration et grammaire d'un
 document, titre du projet, suppression de documents, import ReqIF, Git
-(tag, push, synchronisation), membres et audit sont `administrator`.
+(push, synchronisation), membres et audit sont `administrator`.
+`GET` et `POST /actions/git/version_document` sont `author` : la route vérifie
+ensuite le document (`role_service.can_publish_document` : un publieur ou un
+administrateur publie tout, un auteur les documents dont `OWNERS` le nomme, sinon
+403 sans étiquette). `POST /actions/git/tag` reste `publisher` et répond 410.
 
 Configuration :
 
@@ -135,13 +139,18 @@ Option `git=GitConfig(...)` (`config.py` : `author_name`, `author_email`,
 |---|---|
 | `setup.py` | `create_committer(project_config)` (retrouve la racine du dépôt, `find_project_root`), `provision_repository`, `ensure_remote_repository`, `collect_node_assets`, `remove_node_assets` |
 | `committer.py` | `GitCommitter` : appelé après chaque écriture de document (`on_document_written`) ou d'asset (`on_asset_written` : mis en attente et joint au commit suivant, avertit pour les gros fichiers) ; une erreur n'empêche jamais la sauvegarde (`last_error`) ; `flush` |
-| `git_service.py` | `GitService` sur GitPython : `commit_paths`, tags, `push` (avec jeton https), sous-modules, `fetch`, `ahead_behind`, fusion (`start_merge`, `stage_text`, `commit_merge`, `abort_merge`), `describe_repositories`. Lecture de l'historique : `history_of_lines` (`git log -L` sur les lignes d'un bloc, avec le patch ; `LineRevision`), `version_tags_of` (étiquettes de version, la plus récente d'abord, avec date et sujet ; `TagInfo`), `text_at_tag` (`git show <tag>:<fichier>`, sans extraire) |
+| `git_service.py` | `GitService` sur GitPython : `commit_paths`, tags, `push` (avec jeton https), sous-modules, `fetch`, `ahead_behind`, fusion (`start_merge`, `stage_text`, `commit_merge`, `abort_merge`), `describe_repositories`. Lecture de l'historique : `history_of_lines` (`git log -L` sur les lignes d'un bloc, avec le patch ; `LineRevision`), `version_tags_of` (étiquettes de version, la plus récente d'abord, avec date et sujet ; `TagInfo`), `text_at_tag` (`git show <réf>:<fichier>`, sans extraire ; les appelants lui donnent le hexsha, pas un nom, voir `commit_of_tag`) |
 | `commit_message.py` | messages de commit conventionnels : `changed_uids` repère les UID modifiés par les numéros de ligne d'un `git diff -U0` |
-| `versioning.py` | étiquettes de version d'un document : `A1`, `A2` (brouillons), `A` (majeure), `B1`, ... `Z`, `ZA`... ; `next_intermediate_tag`, `next_major_tag`, `latest_valid_tag`, `sorted_version_tags` |
-| `document_version.py` | `latest_version_of_file(path)` : dernière étiquette du dépôt qui contient le fichier, ou `None` ; lue par l'en-tête des écrans de document (`SDOC-SRS-1210`) |
+| `versioning.py` | éditions : `A1`, `A2` (brouillons), `A` (majeure), `B1`, ... `Z`, `ZA`... ; `next_intermediate_tag`, `next_major_tag`, `latest_valid_tag`, `sorted_version_tags` (paramètre `prefix`). Étiquette d'un document : `<UID>/<édition>` (`document_prefix`, `document_tag`, `split_document_tag`, `edition_of`, `prefix_conflict`) ; l'ancienne étiquette de projet (`A1`, `is_project_tag`) n'est plus créée |
+| `document_version.py` | `find_latest_version(path, document_uid)` rend un `LatestVersion` (nom complet, édition, `is_document_edition`, `commit` = hexsha de l'étiquette) : la dernière édition `<UID>/…`, sinon la dernière étiquette de projet du dépôt, sinon `None`. Les étiquettes sont lues par nom exact (`repo.tags`), jamais une branche ni une référence au nom voisin. `latest_version_of_file` en rend l'édition seule ; lue par l'en-tête, le titre et les barres du PDF (`SDOC-SRS-1210`, `1332`, `1350`). Aussi `plan_document` (`PublicationPlan` : dernière, prochain brouillon, prochaine majeure, ou le refus), `get_document_prefix` et les textes de refus (UID absent, caractères, doublon, conflit, droit), `find_publishable_document` (partagés avec le poste) |
 | `gitlab_service.py` | création de dépôts sur GitLab |
 | `asset_names.py` | dossiers `_assets` qui appartiennent à un nœud et à ses enfants |
-| `router.py` | page `/git`, aperçu, commit en attente, tag, version de document, push, création de dépôt, sous-modules |
+| `router.py` | page `/git`, aperçu, commit en attente, version de document, push, création de dépôt, sous-modules. `version_document` crée `<UID>/<édition>` dans le dépôt du document (le sous-module au besoin), la pousse si `push_on_tag` ; un refus d'UID rend 200 avec la raison, le droit refusé 403. `POST /actions/git/tag` rend 410 (`get_repository_tag_gone_message`), la page `/git` n'offre plus d'étiquette de dépôt |
+
+Le poste (`features/desktop/project_publish.py`) publie la même étiquette : il
+importe `plan_document` et `find_publishable_document` de `document_version.py`
+et pousse l'étiquette seule ; hors ligne il ne crée rien, et une étiquette
+qu'il ne peut pas envoyer est supprimée du poste.
 
 ## Synchronisation Git avec résolution des conflits (`features/git_sync`)
 
@@ -179,7 +188,7 @@ sont dans la section « Navigation » de `docs/strictdoc_21_l2_high_level_requir
 |---|---|---|
 | `SDOC-SRS-1208` | barre latérale en groupes (Analysis, Review, Versions, Administration) | `_shared/nav.jinja.html`, [06](06-frontend-et-export-html.md) |
 | `SDOC-SRS-1209` | emplacement d'un document : projet puis dossiers, dans l'en-tête | `components/header/document_context.jinja`, `DocumentScreenViewObject.get_document_folders` |
-| `SDOC-SRS-1210` | version d'un document : dernière étiquette Git | `features/git_config/document_version.py` |
+| `SDOC-SRS-1210` | version d'un document : dernière édition, sinon dernière étiquette de projet | `features/git_config/document_version.py` (`find_latest_version`) |
 | `SDOC-SRS-1211` | écrans du projet dans le cadre (barre latérale et en-tête) | `AppScreenViewObject`, `render_app_screen`, `_shared/app_screen.jinja.html` |
 | `SDOC-SRS-1212` | actions interdites au rôle : grisées avec la raison, page 403 dans le cadre | `features/roles` |
 | `SDOC-SRS-1213` | page d'un item | `features/item_page` |
@@ -213,15 +222,37 @@ Un onglet que le projet ne peut pas remplir est désactivé et dit pourquoi.
 ### Versions d'un document (`features/document_versions`)
 
 Avec `GIT` et l'option `git`, dans un dépôt Git (sinon 412 par la dépendance
-`require_feature`). Routes de lecture : `GET /versions/{document_mid}` (étiquettes
-de version, la plus récente d'abord), `/versions/{document_mid}/{tag}` (les items
-tels qu'ils étaient, en lecture seule), `/versions/{document_mid}/compare` (deux
-étiquettes). Le texte vient de `git show` et est analysé en mémoire par
-`SDReader.read` : rien n'est extrait. `service.py` : `read_snapshots(text)` donne
+`require_feature`). Routes de lecture : `GET /versions/{document_mid}` (les
+éditions `<UID>/…` du document, la plus récente d'abord, puis les anciennes
+étiquettes de projet sous « Versions of the project (old) » ; les éditions d'un
+autre document n'y sont pas), `/versions/{document_mid}/{tag}` (les items tels
+qu'ils étaient, en lecture seule), `/versions/{document_mid}/compare` (deux
+versions de l'une ou l'autre forme). `check_tag` accepte une ancienne étiquette ou
+une édition dont le préfixe est l'UID du document, sinon 404. Une étiquette est
+lue **par le hexsha** : `service.commit_of_tag(service, path, tag)` cherche dans
+`repo.tags` le nom exact et rend le hexsha du commit (le commit d'une étiquette
+annotée), ou `None` ; `GitService.text_at_tag` reçoit ce hexsha, de sorte qu'un
+nom de branche ou de référence voisin ne peut jamais être lu à la place. Le
+texte vient de `git show` et est analysé en mémoire par
+`SDReader.read` : rien n'est extrait. Autres lectures de `service.py` :
+`read_document_versions` (éditions du document et étiquettes de projet),
+`read_document_editions` (les éditions de plusieurs documents en un parcours des
+étiquettes, `DocumentEdition`), `read_version_commits` (nom d'étiquette vers
+hexsha, pour tout le dépôt) ; `_open_repository` ferme le dépôt et traduit les
+erreurs de Git en `GitServiceError`. `service.py` : `read_snapshots(text)` donne
 des `ItemSnapshot` (clé = UID, sinon MID ; titre ; champs), un item sans l'un ni l'autre n'est pas suivi ; `compare_snapshots` donne un
 `VersionComparison` : ajoutés, supprimés, modifiés (`ItemChange`,
-`FieldChange`). Seuls les documents `.sdoc` sont lus à une version ; une étiquette
-qui ne suit pas le format (`parse_version_tag`) donne 404.
+`FieldChange`). Seuls les documents `.sdoc` sont lus à une version.
+
+Le poste réutilise cette lecture. `desktop/git_access.py` : `write_version_tree`
+écrit l'arbre d'une version dans un dossier du cache nommé d'après le hexsha
+(`commit_of_tag`) ; `remove_stale_version_trees` garde les arbres de toutes les
+étiquettes de `read_version_commits` (`SDOC-SRS-1348`). `desktop/project_comparison.py`
+groupe les listes par document (`DocumentChoices`, `ComparisonChoice.group`) puis
+les anciennes versions, refuse deux éditions de deux documents, et par défaut
+compare la dernière édition du premier document qui en a une à l'état courant.
+Les barres du PDF (`features/html2pdf/changes.py`) lisent l'ancien texte par
+`git show <hexsha>:<fichier>` du `LatestVersion` du document.
 
 ### Petit écran
 

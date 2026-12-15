@@ -46,7 +46,7 @@ ROUTE_ROLES: Dict[RouteKey, str] = {
         "GET /item/{uid_or_mid}",
         "GET /versions/{document_mid}",
         "GET /versions/{document_mid}/compare",
-        "GET /versions/{document_mid}/{tag}",
+        "GET /versions/{document_mid}/{tag:path}",
         "GET /fragments/document/{document_mid}/chunk",
         "GET /reqif/export_document/{document_mid}",
         "GET /reqif/export_tree",
@@ -132,14 +132,18 @@ ROUTE_ROLES: Dict[RouteKey, str] = {
         "POST /actions/project_index/import_docx_preview",
         "POST /actions/project_index/import_docx",
     ),
-    # Publishing a version needs the publisher role. This table checks the
-    # role on the project only. It does not read the OWNERS list of a document,
-    # so an author named there does not publish through these routes.
+    # An author reaches the publication of a document; the route then checks
+    # the document (role_service.can_publish_document: a publisher, an
+    # administrator, or an author named in OWNERS).
+    **_routes(
+        ROLE_AUTHOR,
+        "GET /actions/git/version_document",
+        "POST /actions/git/version_document",
+    ),
+    # The tag of a whole repository is gone: the route answers 410.
     **_routes(
         ROLE_PUBLISHER,
         "POST /actions/git/tag",
-        "GET /actions/git/version_document",
-        "POST /actions/git/version_document",
     ),
     **_routes(
         ROLE_ADMINISTRATOR,

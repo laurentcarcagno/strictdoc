@@ -14,8 +14,8 @@
   when it appears and shows the answer of the server in words of work. When a
   choice waits, the window closes and the window of the merge opens.
 
-  The style hides what the application does not show: "Publish a version" for
-  whoever is not an administrator, and the entry "Configuration management"
+  The style hides what the application does not show: "Publish a version" for a
+  reader and a reviewer, and the entry "Configuration management"
   of the menu of a document. The button "Compare versions" of the bar of the
   project shows: its page is the one of the application
   (project_comparison.py). The style also styles the message of the project
@@ -72,7 +72,8 @@
   .desktop_indicator__action[hidden] {
     display: none;
   }
-  html:not([data-role="administrator"]) [data-testid="tree-publish-action"],
+  html[data-role="reader"] [data-testid="tree-publish-action"],
+  html[data-role="reviewer"] [data-testid="tree-publish-action"],
   [data-testid="document-git-action"] {
     display: none;
   }

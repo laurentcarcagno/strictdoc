@@ -27,13 +27,6 @@
           </td>
           {%- if can_administrate %}
           <td class="gs-actions-cell">
-            <form method="post" action="/actions/git/tag" data-turbo="true">
-              <input type="hidden" name="repository" value="{{ repository.relative_path }}"/>
-              <button class="action_button" data-action-type="action" name="kind" value="draft" data-testid="git-tag-draft">{{ _("Tag draft") }} {{ repository.next_intermediate }}</button>
-              {%- if repository.next_major %}
-              <button class="action_button" data-action-type="action" name="kind" value="major" data-testid="git-tag-major">{{ _("Tag major") }} {{ repository.next_major }}</button>
-              {%- endif %}
-            </form>
             <form method="post" action="/actions/git/push" data-turbo="true">
               <input type="hidden" name="repository" value="{{ repository.relative_path }}"/>
               <button class="action_button" data-action-type="action" data-testid="git-push">{{ _("Push") }}</button>
@@ -44,6 +37,7 @@
         {%- endfor %}
       </tbody>
     </table>
+    <p class="gs-line" data-testid="git-version-hint">{{ _("A version is published for one document: use Version document in the menu of the document, in the tree.") }}</p>
 
     <h3 class="gs-h3">{{ _("Assets waiting for a commit") }}</h3>
     <form method="post" action="/actions/git/commit_pending" data-turbo="true" class="gs-line">

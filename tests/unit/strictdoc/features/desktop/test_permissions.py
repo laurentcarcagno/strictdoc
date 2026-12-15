@@ -2,13 +2,16 @@ from typing import Optional
 
 import pytest
 
+from strictdoc.backend.sdoc.models.document import SDocDocument
 from strictdoc.features.desktop.permissions import (
     can_commit,
     can_publish,
+    can_publish_document,
     can_resolve,
     can_send,
     can_update,
 )
+from strictdoc.features.reviewers.reviewers import set_metadata
 from strictdoc.features.roles.role_service import (
     ACTION_COMMIT,
     ACTION_PUBLISH,
@@ -80,3 +83,32 @@ def test_004_the_rules_come_from_the_role_service(role: str) -> None:
     assert can_send(role) is can_do_action(role, ACTION_SEND)
     assert can_resolve(role) is can_do_action(role, ACTION_RESOLVE)
     assert can_publish(role) is can_do_action(role, ACTION_PUBLISH)
+
+
+@pytest.mark.parametrize(
+    ("role", "user", "expected"),
+    [
+        (None, "x", True),
+        ("publisher", "x", True),
+        ("administrator", "x", True),
+        ("author", "eric", True),
+        ("author", " ERIC ", True),
+        ("author", "x", False),
+        ("reviewer", "eric", False),
+        ("reader", "eric", False),
+    ],
+)
+def test_005_who_publishes_a_document(
+    role: Optional[str], user: str, expected: bool
+) -> None:
+    document = SDocDocument(
+        mid=None,
+        title="D",
+        config=None,
+        view=None,
+        grammar=None,
+        section_contents=[],
+    )
+    set_metadata(document, "OWNERS", "eric")
+
+    assert can_publish_document(role, user, document) is expected

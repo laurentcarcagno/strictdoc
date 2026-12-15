@@ -21,10 +21,7 @@ os.environ.setdefault("GIT_PYTHON_REFRESH", "quiet")
 from git import GitCommandError, Repo  # noqa: E402
 
 from strictdoc.features.git_config.versioning import (
-    NoMajorVersionToTag,
     latest_valid_tag,
-    next_intermediate_tag,
-    next_major_tag,
     sorted_version_tags,
 )
 
@@ -53,8 +50,6 @@ class RepositoryState:
     relative_path: str
     branch: str
     latest_tag: str
-    next_intermediate: str
-    next_major: Optional[str]
     dirty: bool
 
 
@@ -293,7 +288,11 @@ class GitService:
         by_name = {tag_.name: tag_ for tag_ in repo.tags}
         infos: List[TagInfo] = []
         for name_ in sorted_version_tags(by_name.keys(), reverse=True):
-            commit = by_name[name_].commit
+            try:
+                commit = by_name[name_].commit
+            except ValueError:
+                # The tag points to a tree or a blob: it marks no version.
+                continue
             infos.append(
                 TagInfo(
                     name=name_,
@@ -318,18 +317,13 @@ class GitService:
         except GitCommandError:
             return None
 
+    def open_repository(self, path: str) -> Repo:
+        """The repository of a path, with the Git environment of the service."""
+        return self._repo(self.repository_root(path))
+
     def list_tags(self, path: str) -> List[str]:
         repo = self._repo(self.repository_root(path))
         return [tag.name for tag in repo.tags]
-
-    def next_intermediate_tag(self, path: str) -> str:
-        return next_intermediate_tag(self.list_tags(path))
-
-    def next_major_tag(self, path: str) -> str:
-        try:
-            return next_major_tag(self.list_tags(path))
-        except NoMajorVersionToTag as error:
-            raise GitServiceError(str(error)) from error
 
     def create_tag(
         self, path: str, name: str, author: Optional[Author] = None
@@ -397,7 +391,11 @@ class GitService:
 
     @staticmethod
     def _push_tag(repo: Repo, tag: str) -> None:
-        local = repo.git.rev_parse(f"{tag}^{{}}")
+        if tag not in [tag_.name for tag_ in repo.tags]:
+            raise GitServiceError(f"The tag {tag} does not exist.")
+        # The full name: a short one could resolve to another reference,
+        # such as refs/<name>, before refs/tags/<name>.
+        local = repo.git.rev_parse(f"refs/tags/{tag}^{{}}")
         listing = str(
             repo.git.ls_remote(
                 "--tags", REMOTE, f"refs/tags/{tag}^{{}}", f"refs/tags/{tag}"
@@ -608,17 +606,11 @@ class GitService:
         repo = self._repo(root)
         tags = [tag.name for tag in repo.tags]
         latest = latest_valid_tag(tags)
-        try:
-            major: Optional[str] = next_major_tag(tags)
-        except NoMajorVersionToTag:
-            major = None
         states.append(
             RepositoryState(
                 relative_path=os.path.relpath(root, self.project_root),
                 branch="" if repo.head.is_detached else repo.active_branch.name,
                 latest_tag=latest,
-                next_intermediate=next_intermediate_tag(tags),
-                next_major=major,
                 dirty=repo.is_dirty(untracked_files=True),
             )
         )

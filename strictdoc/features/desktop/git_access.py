@@ -69,6 +69,10 @@ from strictdoc.features.desktop.bundled_tools import (  # noqa: E402
 )
 from strictdoc.features.desktop.paths import get_data_dir  # noqa: E402
 from strictdoc.features.desktop.token_store import TokenKeeper  # noqa: E402
+from strictdoc.features.document_versions.service import (  # noqa: E402
+    commit_of_tag,
+    read_version_commits,
+)
 from strictdoc.features.git_config.git_service import (  # noqa: E402
     REMOTE,
     Author,
@@ -711,8 +715,10 @@ class DesktopGitService(GitService):
         of the cache folder that is named after the commit of the tag, and give
         the folder of the project in that tree (a project that is in a
         sub-folder of the repository is in the same sub-folder of the tree).
-        Nothing goes through the network. A tag that is deleted, then made
-        again on another commit, has another tree.
+        The tag is named exactly, in either form (DOC/A1 or A1): its commit is
+        read from the tags, and the name is never passed to Git. Nothing goes
+        through the network. A tag that is deleted, then made again on another
+        commit, has another tree.
 
         The files come from a temporary index of Git: the index and the files
         of the project are not touched, the rules "export-ignore" and
@@ -724,8 +730,9 @@ class DesktopGitService(GitService):
         is renamed at the end, so that a tree that was cut short is written
         again.
         """
-        repo = self._repo(self.repository_root(path))
-        commit = self._read_version_commit(repo, tag)
+        commit = commit_of_tag(self, path, tag)
+        if commit is None or _COMMIT_PATTERN.fullmatch(commit) is None:
+            raise GitServiceError("read failed: the version is not there.")
         return self._write_commit_tree(path, commit, cache_folder)
 
     def write_commit_tree(
@@ -782,14 +789,8 @@ class DesktopGitService(GitService):
         update): the trees of tags that were deleted or moved, and what a stop
         left (a folder that was being written, a temporary index).
         """
-        root = self.repository_root(path)
-        repo = self._repo(root)
         kept_names = set(kept_commits)
-        for tag_ in self.version_tags_of(path):
-            try:
-                kept_names.add(self._read_version_commit(repo, tag_.name))
-            except GitServiceError:
-                continue
+        kept_names.update(read_version_commits(self, path).values())
         with _version_tree_lock:
             if not cache_folder.is_dir():
                 return
@@ -1337,19 +1338,6 @@ class DesktopGitService(GitService):
                 shutil.rmtree(partial_folder, ignore_errors=True)
                 index_path.unlink(missing_ok=True)
         return str(project_folder)
-
-    @staticmethod
-    def _read_version_commit(repo: "Repo", tag: str) -> str:
-        """The commit that a tag marks now, as the name of its tree."""
-        try:
-            commit = str(
-                repo.git.rev_parse("--verify", f"refs/tags/{tag}^{{commit}}")
-            ).strip()
-        except GitCommandError as error:
-            raise GitServiceError(f"read failed: {error}") from error
-        if _COMMIT_PATTERN.fullmatch(commit) is None:
-            raise GitServiceError("read failed: the tag has no commit.")
-        return commit
 
     def _remote_environment(self, repo: "Repo") -> Dict[str, str]:
         # The environment of the remote is the one of _repo: GitAccess.

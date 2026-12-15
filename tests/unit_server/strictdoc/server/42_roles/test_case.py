@@ -243,23 +243,24 @@ def test_012_the_table_finds_each_route_of_the_application(tmp_path):
     )
 
 
-def test_013_publishing_needs_the_publisher_role(tmp_path):
+def test_013_publishing_a_document_needs_an_author_then_the_document(tmp_path):
+    assert ROUTE_ROLES[("POST", "/actions/git/tag")] == "publisher"
     for key_ in (
-        ("POST", "/actions/git/tag"),
         ("GET", "/actions/git/version_document"),
         ("POST", "/actions/git/version_document"),
     ):
-        assert ROUTE_ROLES[key_] == "publisher", key_
+        assert ROUTE_ROLES[key_] == "author", key_
     client = TestClient(
         _app(tmp_path), client=PROXY, raise_server_exceptions=False
     )
     path = "/actions/git/version_document"
-    response = client.post(path, headers=_headers("t-authors"))
+    response = client.post(path, headers=_headers("t-readers"))
     assert response.status_code == 403
-    assert "publisher" in response.json()["detail"]
+    assert "author" in response.json()["detail"]
     administrator_status = client.post(
         path, headers=_headers("t-admins")
     ).status_code
     assert administrator_status != 403
-    response = client.post(path, headers=_headers("t-publishers"))
-    assert response.status_code == administrator_status
+    for group_ in ("t-authors", "t-publishers"):
+        response = client.post(path, headers=_headers(group_))
+        assert response.status_code == administrator_status

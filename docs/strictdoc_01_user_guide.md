@@ -3596,9 +3596,10 @@ roles = (
 
 A role includes the ones below it. A reader reads. A reviewer also adds
 comments. An author also edits documents, imports and exports Word files and
-resolves comments. A publisher also publishes versions: the server accepts the
-request, but the menu items of the page ask for the administrator role. An
-administrator also reads the audit log (`/audit`). A group belongs to one role
+resolves comments. A publisher also publishes the versions of every document;
+an author publishes the documents whose `OWNERS` metadata names the author (see
+*Versioning a document*). An administrator also reads the audit log
+(`/audit`). A group belongs to one role
 only, and a user in no group is refused. `"proxy"` without `roles` is a
 configuration error. The environment variable `STRICTDOC_ROLES` (a JSON object)
 wins over the configuration file.
@@ -3666,12 +3667,46 @@ than a page and for images, which can still differ. The choice is kept in the
 browser.
 
 **Versioning a document.** The right-click menu of a document has *Version
-document* (administrators, with the `GIT` feature). A form shows the repository
-of the document, its latest version and the next draft (A1, A2...) and major (A,
-B...) names. The version is a Git tag of the whole repository, not of the single
-document: the pending changes are committed first, and the tag is pushed when
-`push_on_tag` is on. It is the same action as the tags of the configuration
-management page.
+document* (authors and above, with the `GIT` feature). A form shows the title
+and the UID of the document, its latest version, and the next draft (A1, A2...)
+and the next major edition (A, B...). A major edition is offered once the
+document has a draft. The version applies to this document only. It is the Git
+tag `<UID>/<edition>`, for example `DOC/A1` and then `DOC/A`, made in the
+repository that holds the document (the submodule, for a document of a
+submodule). Each document has its own suite, which starts at A1 whatever the
+other documents and the old tags are. The pending changes are committed first,
+and the tag is pushed when `push_on_tag` is on.
+
+A publisher and an administrator publish every document. An author publishes a
+document whose `OWNERS` metadata names the author (see *Owners of a document*
+below); for any other document the form says so, and a request that is sent
+anyway gets 403 and creates no tag. A document that has no UID is not
+published, and neither is a document whose UID has a character other than
+letters without accents, digits, dots, dashes and underscores, or does not
+begin with a letter or a digit, or is the UID of another document of the
+project, or is too close to an existing tag. The form gives the reason and no
+tag is created.
+
+The old tags of the whole repository (`A1`, `A`) are not continued. A script
+that sends `POST /actions/git/tag` gets the status 410 with a message that
+says to use *Version document*, and nothing is created or sent (see the
+section on the deployment of scripts in *Git configuration management*).
+
+**Reading the versions of a document.** The header of each screen of a document
+shows its version: its latest edition (`A1` for `DOC/A1`), else the latest old
+tag of the repository. The version links to the screen `/versions/<MID>`,
+which lists the editions of the document, the latest first, then the old tags
+under *Versions of the project (old)*. The editions of another document are
+not listed. A version opens the items of the document as they were then, in
+read only: nothing is checked out. Two versions, of either kind, can be
+compared item by item. Only a tag with exactly the name of the version is read:
+a branch or another reference with a similar name is not.
+
+**Owners of a document.** The metadata `OWNERS: ann, bob` of a document names
+the users (separated by commas, semicolons or spaces, capitals ignored) who own
+it. An author who is named there publishes the versions of that document, as a
+publisher would. The role of the author on the other documents is unchanged.
+Write the metadata in the file, in the block `METADATA:` of the document.
 
 **GitLab repositories.** When the server has a GitLab token (the environment
 variable named by `token_env`, `GITLAB_TOKEN` by default; in the ISIS deployment
@@ -3708,9 +3743,10 @@ server side of the node order is not compared: a moved node follows the local
 order.
 
 **PDF export.** The PDF has no node type labels, no separator lines and no
-comments. When the project has the `GIT` feature and the repository has a
-version tag, a red bar on the left marks the nodes (sections, requirements,
-text) that are new or modified since the latest tag; the comments do not count
+comments. When the project has the `GIT` feature and the document has a
+version (its latest edition, else the latest old project tag of the
+repository), a red bar on the left marks the nodes (sections, requirements,
+text) that are new or modified since that version; the comments do not count
 as a change. The table of contents has no bar. *Export to PDF without revision
 marks* (menu of the document, and the actions menu of the document screen)
 leaves the bars out; the address `/export_html2pdf/<mid>?revision_marks=false`
@@ -3957,9 +3993,11 @@ several groups has the highest role. The server reads the groups in the header
 `X-Forwarded-Groups` of the login proxy, so the proxy must send the full path of
 each group: in Keycloak, the mapper `groups` of the client of the web server has
 the full group path on. The roles are reader (reads), reviewer (also comments on
-every document), author (also writes, creates documents and names their
-reviewers), publisher (also publishes versions) and administrator (also
-administers the project). Two projects cannot have the same group path: the
+every document), author (also writes, creates documents, names their
+reviewers and publishes the documents that name the author as owner),
+publisher (also publishes the versions of every document) and administrator
+(also administers the project). Two projects cannot have the same group
+path: the
 server refuses the registry. The option `roles` of a project of the registry is
 ignored, and the server prints a warning that names it. `archived=True` makes
 the project read-only for everybody who has a role in it, platform
@@ -4073,13 +4111,30 @@ next commit, so the files stay in the history. With `use_lfs=True`, StrictDoc
 adds the Git LFS rule for `_assets` to `.gitattributes`; the GitLab project must
 have LFS enabled.
 
-**Versions.** A version is a Git tag. `A1`, `A2`, ... are drafts, `A` is
-the major version that freezes the document and its assets, `B1` starts the
-next one. After `Z` come `ZA`, `ZB`, ... `ZZ`, then `ZZA`. The page
-`/git` lists the repositories and offers the next draft and the next major
-tag. Creating a tag first commits the waiting assets, then pushes the commits
-and the tag when `push_on_tag` is on. A tag name that already exists on the
-server for another commit is refused.
+**Versions.** A version is the Git tag `<UID>/<edition>` of one document, in
+the repository that holds it. `DOC/A1`, `DOC/A2`, ... are drafts, `DOC/A` is
+the major edition that freezes the document and its assets, `DOC/B1` starts
+the next one. After `Z` come `ZA`, `ZB`, ... `ZZ`, then `ZZA`. The UID of the
+document is the prefix, as it is: the case counts, and the document needs a
+UID. The action *Version document* of the web interface creates the next
+draft or the next major edition (see *Versioning a document*), and the page
+`/git` only points to it. Creating a tag first commits the waiting assets,
+then pushes the commits and the tag when `push_on_tag` is on. A tag name that
+already exists on the server for another commit is refused.
+
+Before the editions, a version was a tag of the whole repository (`A1`, `A`,
+`B1`). These old tags stay in the repository. StrictDoc reads them (the
+screens of the versions, the comparison and the change bars of the PDF) and
+never creates, moves or deletes one. A document without edition uses them as
+its version, and its screens stay as they were.
+
+**Scripts.** A script that created a tag with `POST /actions/git/tag` gets the
+status 410 and a message, and nothing is created or sent. It must send
+`POST /actions/git/version_document` with the fields `for_mid` (the MID of the
+document) and `kind` (`draft` or `major`) instead. The route needs the role
+author, and refuses with 403 any user who may not publish that document (see
+*Versioning a document*). Where the web server runs behind the login proxy, the
+script sends the same headers as any other request.
 
 **Push.** Saves are never pushed one by one. The button "Push" fetches the
 server first. If the server is ahead, StrictDoc fast-forwards; if both sides
@@ -4736,18 +4791,41 @@ document counts as a deletion for the same reason: the merge compares one file
 and cannot tell the move from a deletion. An item with a MID, a UID or the same
 text in the other document stays a conflict.
 
-**Publish a version.** An administrator can choose *Publish a version* in the
-menu of the project: a draft version (A1, A2, ...) or the next major version (A,
-B, ...). A version marks the whole project as it is now, and it is a Git tag on
-the server. The application publishes only when you are online, no merge is
-waiting, and nothing waits to be sent.
+**Publish a version.** An author, a publisher or an administrator can choose
+*Publish a version* in the menu of the project. The window lists the documents
+that you may publish: every document for a publisher and an administrator, and
+the documents whose `OWNERS` metadata names you for an author. For each one it
+shows the latest version, the next draft (A1, A2, ...) and the next major
+version (A, B, ...). Choose a document and the kind, then *Publish*. A version
+marks that document as it is now, for everybody. It is the Git tag
+`<UID>/<edition>` on the server, for example `DOC/A1`, then `DOC/A`. Each
+document has its own suite, and the old tags of the whole project (`A1`, `A`)
+are not continued.
+
+A document that has no UID cannot be published, nor can a document whose UID
+a tag cannot hold (only letters without accents, digits, dots, dashes and
+underscores, starting with a letter or a digit), a document whose UID is the
+UID of another document, or a document whose UID is too close to an existing
+tag. The row of the document says why, and the other rows stay available. The
+application publishes only when you are online, no merge is waiting, and
+nothing waits to be sent. It creates nothing offline. If the version cannot
+reach the server, it is removed from your computer and the window says so. If
+a colleague publishes the same edition of the document at the same moment, one
+of you wins and the other is told to update the project and publish again.
 
 **Compare versions.** The *Compare versions* button in the bar of the project
 opens the comparison of the published versions. The page compares two versions,
 or one version and the current state, which is the project as you see it now,
-with the changes that you saved and that are not sent yet. By default, the left
-side is the last published version and the right side is the current state, and
-the page shows the result at once. Two lists change either side, and the page
+with the changes that you saved and that are not sent yet. The two lists group
+the editions by document, under the title and the UID of the document, the
+latest first. The old versions of the project (`A1`, `A`) come last, under
+*Versions of the project (old)*. Two editions of the same document can be
+compared, as can an edition and an old version or the current state. Two
+editions of two different documents cannot: the page says so. By default, the
+right side is the current state and the left side is the latest edition of
+the first document that has one. When no document has an edition, the left
+side is the last old version, as before, and the page shows the result at
+once. Two lists change either side, and the page
 has two tabs: the differences of each document, and the changelog. The page
 does not take Git revisions. If no version is published yet, it says so and asks
 you to publish one. Any other choice gets a short message.
@@ -4787,11 +4865,13 @@ a project, you have the highest role. Each role includes the ones before it:
   and sends them to the server at once, like the changes of an author. Your
   colleagues receive them at their next update.
 - An author also edits documents, sends the changes and settles merges.
-- A publisher may publish versions: the server accepts the request. No screen
-  offers it yet, because the menu *Publish a version* of the application shows
-  only to an administrator.
-- An administrator also edits the configuration and the grammar of a document,
-  deletes documents and chooses *Publish a version* in the menu of the project.
+- An author also publishes the versions of the documents whose `OWNERS`
+  metadata names the author, with *Publish a version* in the menu of the
+  project.
+- A publisher also publishes the versions of every document, and moves
+  documents in the tree.
+- An administrator also edits the configuration and the grammar of a document
+  and deletes documents.
 
 Before each commit of a reviewer, the application checks that the change only
 adds, changes or removes the comments of that reviewer. Otherwise it commits
@@ -5042,6 +5122,21 @@ user, not in a variable, not in a project. A file that is missing or invalid
 means that no external server is used, and the settings screen says so. A
 project can still run code on the workstation (see below), so the rules do not
 hold against a malicious author.
+
+**Versions and scripts.** A version is the Git tag `<UID>/<edition>` of one
+document, pushed by the user who publishes it. Check three things on the
+GitLab side. First, a rule that protects the tags for maintainers only refuses
+the push of an author who owns a document (see *Owners of a document*): the
+application then removes the version from the computer and tells the user that
+it could not be sent. Open the rule to the roles that publish, for tag names
+with a slash. Second, the old tags of the whole project (`A1`, `A`) stay in the
+repository and are read, never changed. Third, a script, a CI job or a tool that
+called `POST /actions/git/tag` now gets the status 410, and nothing is created.
+Change it to call `POST /actions/git/version_document` with the fields
+`for_mid` and `kind` (see *Configuration management with Git and GitLab*), and
+give the account of the script a role that may publish the document. A script
+that sends the old route without the role of publisher still gets 403, as
+before.
 
 **Packages.** The package installs and starts on Ubuntu 22.04, 24.04 and 26.04
 and on Debian 12 and 13. The command builds the `.deb` in a Podman container
@@ -6388,9 +6483,10 @@ make.
    parent changes with the conversion, so the links that were reviewed take the
    hash of the converted parent, and the links that were already suspect stay
    suspect. Without it, every link turns suspect.
-3. Commit, and put a new version tag. The change bars of the PDF and the
-   comparison of the versions of a document use the latest tag: before the new
-   tag they show every converted node as changed.
+3. Commit, and publish a new version of each converted document (*Version
+   document*). The change bars of the PDF and the comparison of the versions of
+   a document use its latest version: before the new version they show every
+   converted node as changed.
 4. A table that was converted to HTML is written again as a pipe table by the
    web editor the first time someone edits it, which makes a small diff in
    Git.

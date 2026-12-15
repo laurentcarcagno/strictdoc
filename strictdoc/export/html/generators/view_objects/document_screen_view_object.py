@@ -65,7 +65,8 @@ from strictdoc.features.comments.service import (
     supports_comments,
 )
 from strictdoc.features.git_config.document_version import (
-    latest_version_of_file,
+    LatestVersion,
+    find_latest_version,
 )
 from strictdoc.features.hierarchy.suspect import suspect_parents
 from strictdoc.features.html2pdf.changes import changed_nodes_since_last_tag
@@ -173,9 +174,9 @@ class DocumentScreenViewObject:
         self.strictdoc_version = __version__
         self._chunked_rendering: Optional[bool] = None
         self._chunk_index_by_mid: Optional[Dict[str, int]] = None
-        # The version of the page header (get_document_version).
-        self._document_version_read: bool = False
-        self._document_version: Optional[str] = None
+        # The latest version of the page header (find_latest_version).
+        self._latest_version_read: bool = False
+        self._latest_version: Optional[LatestVersion] = None
 
         self._table_content_cache: Optional[
             Tuple[
@@ -199,9 +200,10 @@ class DocumentScreenViewObject:
 
     def node_changed_since_last_tag(self, node: Any) -> bool:
         """
-        PDF only: the node is new or modified since the latest version tag
-        (the project has the GIT feature and the document is in a repository
-        that has a version tag).
+        PDF only: the node is new or modified since the latest edition of the
+        document, else since the latest version of the project (the project
+        has the GIT feature and the document is in a repository that has one
+        of them).
         """
         if not self.document_type.is_pdf() or not self.pdf_revision_marks:
             return False
@@ -609,17 +611,20 @@ class DocumentScreenViewObject:
 
     def get_document_version(self) -> Optional[str]:
         """
-        The latest version tag of the repository of the document, or None
-        if there is none. Read once per page.
+        The latest edition of the document, else the latest version tag of
+        its repository, or None if there is none. Read once per page.
         """
-        if not self._document_version_read:
-            self._document_version_read = True
-            meta = self.document.meta
-            if meta is not None:
-                self._document_version = latest_version_of_file(
-                    meta.input_doc_full_path
-                )
-        return self._document_version
+        version = self._read_latest_version()
+        return version.edition if version is not None else None
+
+    def has_document_edition(self) -> bool:
+        """
+        The repository has an edition of this document (DOC/A1 for the UID
+        DOC), so get_document_version gives that edition and not a version tag
+        of the project. Read once per page.
+        """
+        version = self._read_latest_version()
+        return version is not None and version.is_document_edition
 
     def get_versions_url(self) -> str:
         """
@@ -679,6 +684,17 @@ class DocumentScreenViewObject:
     def table_trailing_section_anchors(self) -> List[SDocElementIF]:
         """The sections that are followed by no requirement."""
         return self._table_content()[1]
+
+    def _read_latest_version(self) -> Optional[LatestVersion]:
+        if not self._latest_version_read:
+            self._latest_version_read = True
+            meta = self.document.meta
+            if meta is not None:
+                self._latest_version = find_latest_version(
+                    meta.input_doc_full_path,
+                    document_uid=self.document.reserved_uid,
+                )
+        return self._latest_version
 
     def _table_content(
         self,
