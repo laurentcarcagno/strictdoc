@@ -1,0 +1,17 @@
+{% extends "base.jinja.html" %}
+{#
+  The answer to the callback of the server for the permission of a creation.
+  The browser comes from another site and does not send the session cookie,
+  so the page goes on with a navigation of this site, which sends it.
+  Variables: assets, target (the address of the page of the creation).
+#}
+
+{% block main_attributes %}data-testid="creation-continue"{% endblock %}
+
+{% block content %}
+  <p><a href="{{ target }}" data-testid="creation-continue-link">
+    {{ _("Creating the project on the server...") }}
+  </a></p>
+  {#- Replaced, so that the history does not keep the callback address. -#}
+  <script>window.location.replace({{ target|tojson }});</script>
+{% endblock %}

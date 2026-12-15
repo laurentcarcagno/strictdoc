@@ -21,9 +21,14 @@ from strictdoc.core.project_config import (
     ProjectConfigLoader,
     ProjectFeature,
 )
+from strictdoc.features.desktop import project_comparison
 from strictdoc.features.desktop.git_access import (
     DesktopGitService,
     GitAccess,
+)
+from strictdoc.features.desktop.last_update import (
+    read_last_update,
+    remember_update,
 )
 from strictdoc.features.desktop.local_server import (
     create_desktop_project_config,
@@ -33,6 +38,7 @@ from strictdoc.features.desktop.paths import get_project_cache_dir
 from strictdoc.features.desktop.project_comparison import (
     COMPARISON_FOLDER_NAME,
     CURRENT_STATE,
+    PreviousState,
     select_versions,
 )
 from strictdoc.features.desktop.project_gate import (
@@ -1006,3 +1012,308 @@ def test_025_the_trees_that_no_version_needs_are_removed(
 
     assert result.status_code == 200
     assert [entry_.name for entry_ in cache_folder.iterdir()] == [second_commit]
+
+
+def _create_foreign_commit(project: Project) -> str:
+    """A commit that the repository has and the project does not come from."""
+    repository = project.get_repository()
+    first = project.get_commit("A1")
+    tree = str(repository.git.rev_parse(f"{first}^{{tree}}")).strip()
+    commit = str(
+        repository.git.commit_tree(tree, "-p", first, "-m", "Another line")
+    ).strip()
+    repository.close()
+    return commit
+
+
+def test_028_previous_is_checked_against_what_is_remembered() -> None:
+    names = ["A2", "A1"]
+    available = PreviousState.AVAILABLE
+
+    chosen = select_versions("previous", None, names, available)
+    assert chosen.left_revision == "previous"
+    assert chosen.right_revision == CURRENT_STATE
+    assert chosen.has_results() is True
+    assert select_versions("previous", "A1", names, available).has_results()
+    # A project with no published version can still show what changed.
+    assert select_versions("previous", "", [], available).has_results()
+    # The right side takes a version or the current state, not "previous".
+    for right_ in ("previous", "deadbeef", "HEAD", "previous~1"):
+        refused = select_versions("previous", right_, names, available)
+        assert refused.error_message is not None
+        assert refused.has_results() is False
+        assert refused.get_status_code() == 422
+    assert select_versions("A1", "previous", names, available).error_message
+    assert select_versions(None, "previous", [], available).error_message
+    # Anything else than the word is a value like the others.
+    for left_ in ("previous~1", "previous^", "PREVIOUS", "HEAD", "0" * 40):
+        refused = select_versions(left_, None, names, available)
+        assert refused.error_message is not None
+        assert refused.left_revision == ""
+    # No state kept, or no longer in the history: a notice, not an error.
+    for state_ in (PreviousState.NOT_RETAINED, PreviousState.GONE):
+        noticed = select_versions("previous", None, names, state_)
+        assert noticed.notice is not None
+        assert noticed.error_message is None
+        assert noticed.has_results() is False
+        assert noticed.get_status_code() == 200
+    not_retained = select_versions("previous", None, names)
+    gone = select_versions("previous", None, names, PreviousState.GONE)
+    assert not_retained.notice != gone.notice
+    # Versions that cannot be read stay a failure of the service.
+    unreadable = select_versions("previous", None, None, available)
+    assert unreadable.get_status_code() == 503
+
+
+def test_029_previous_is_compared_with_the_current_state(
+    tmp_path: Path,
+) -> None:
+    project = _create_project(tmp_path)
+    client = project.get_client()
+    first = project.get_commit("A1")
+    remember_update(str(project.folder), first)
+
+    page = client.get("/diff", params={"left_revision": "previous"})
+    result = client.get(
+        "/diff_result",
+        params={"left_revision": "previous", "right_revision": "current"},
+    )
+    changelog = client.get(
+        "/diff_result",
+        params={
+            "left_revision": "previous",
+            "right_revision": "current",
+            "tab": "changelog",
+        },
+    )
+
+    assert page.status_code == 200
+    assert "Since you last looked (" in _read_text(page.text)
+    assert 'value="previous"' in page.text
+    assert result.status_code == 200
+    assert "shall brake hard" in _read_text(result.text)
+    assert "Since you last looked (" in _read_text(changelog.text)
+    for output_ in (page.text, result.text, changelog.text):
+        assert first not in output_
+    # A version is also accepted on the right.
+    versions = client.get(
+        "/diff_result",
+        params={"left_revision": "previous", "right_revision": "A2"},
+    )
+    assert versions.status_code == 200
+    assert "shall brake hard" in _read_text(versions.text)
+
+
+def test_030_without_a_record_or_without_its_commit_the_page_says_so(
+    tmp_path: Path,
+) -> None:
+    project = _create_project(tmp_path)
+    client = project.get_client()
+    params = {"left_revision": "previous"}
+
+    without_record = client.get("/diff", params=params)
+    assert without_record.status_code == 200
+    assert "No update of the project is recorded" in _read_text(
+        without_record.text
+    )
+    assert 'value="previous"' not in without_record.text
+    assert client.get("/diff_result", params=params).status_code == 200
+
+    unknown = "0" * 40
+    for commit_ in (unknown, _create_foreign_commit(project)):
+        (
+            get_project_cache_dir(str(project.folder)) / "last_update.json"
+        ).unlink(missing_ok=True)
+        remember_update(str(project.folder), commit_)
+        page = client.get("/diff", params=params)
+        result = client.get("/diff_result", params=params)
+
+        assert page.status_code == 200
+        assert "as you last saw it is no longer on this computer" in _read_text(
+            page.text
+        )
+        assert 'value="previous"' not in page.text
+        assert "diff_node_fields" not in result.text
+        assert result.status_code == 200
+        assert commit_ not in page.text
+        # The record stays: the next update replaces it.
+        record = read_last_update(str(project.folder))
+        assert record is not None
+        assert record.commit == commit_
+        assert record.viewed is False
+
+
+def test_031_previous_reads_no_other_revision(tmp_path: Path) -> None:
+    project = _create_project(tmp_path)
+    client = project.get_client()
+    first = project.get_commit("A1")
+    remember_update(str(project.folder), first)
+    requests = [
+        {"left_revision": first},
+        {"left_revision": "previous~1"},
+        {"left_revision": "previous^"},
+        {"left_revision": "PREVIOUS"},
+        {"left_revision": "A1", "right_revision": "previous"},
+        {"left_revision": "previous", "right_revision": "previous"},
+        {"left_revision": "previous", "right_revision": first},
+    ]
+
+    for path_ in ("/diff", "/diff_result"):
+        for params_ in requests:
+            response = client.get(path_, params=params_)
+
+            assert response.status_code == 422, (path_, params_)
+            assert REFUSED_MESSAGE in response.text
+            assert first not in response.text
+    record = read_last_update(str(project.folder))
+    assert record is not None
+    assert record.viewed is False
+
+
+def test_032_the_tree_of_previous_is_kept_and_written_without_the_network(
+    tmp_path: Path,
+) -> None:
+    project = _create_project(tmp_path, sub_folder="documents/project")
+    service = DesktopGitService(str(project.repository_folder), GitAccess())
+    cache_folder = project.get_cache_folder()
+    first = project.get_commit("A1")
+    foreign = _create_foreign_commit(project)
+
+    folder = service.write_commit_tree(str(project.folder), first, cache_folder)
+
+    assert folder == str(cache_folder / first / "documents" / "project")
+    text = (Path(folder) / "doc.sdoc").read_text(encoding="utf-8")
+    assert "shall brake." in text
+    for refused_ in ("HEAD", "A1", "main", "0" * 40, first[:12], ""):
+        with pytest.raises(GitServiceError):
+            service.write_commit_tree(
+                str(project.folder), refused_, cache_folder
+            )
+    assert [entry_.name for entry_ in cache_folder.iterdir()] == [first]
+    # No tag marks the commit: the tree stays only because it is asked for.
+    project.delete_tag("A1")
+    service.remove_stale_version_trees(
+        str(project.folder), cache_folder, kept_commits=(first,)
+    )
+    assert (cache_folder / first).is_dir()
+    service.remove_stale_version_trees(str(project.folder), cache_folder)
+    assert not (cache_folder / first).exists()
+    assert service.is_in_history(str(project.folder), first) is True
+    assert service.is_in_history(str(project.folder), foreign) is False
+    assert service.is_in_history(str(project.folder), "0" * 40) is False
+    assert service.is_in_history(str(project.folder), "HEAD") is False
+
+
+def test_033_the_words_of_previous_follow_the_language(tmp_path: Path) -> None:
+    project = _create_project(tmp_path)
+    client = project.get_client()
+    i18n.set_language("fr")
+
+    without_record = client.get("/diff", params={"left_revision": "previous"})
+    remember_update(str(project.folder), project.get_commit("A1"))
+    page = client.get("/diff", params={"left_revision": "previous"})
+    changelog = client.get(
+        "/diff_result",
+        params={"left_revision": "previous", "tab": "changelog"},
+    )
+    # The state was looked at, so the next update keeps another one.
+    remember_update(str(project.folder), "0" * 40)
+    gone = client.get("/diff", params={"left_revision": "previous"})
+
+    assert "Aucune mise à jour du projet n'est encore enregistrée" in (
+        _read_text(without_record.text)
+    )
+    assert "Depuis votre dernière consultation (" in _read_text(page.text)
+    assert "Depuis votre dernière consultation (" in _read_text(changelog.text)
+    assert "tel que vous l'avez vu la dernière fois n'est plus" in _read_text(
+        gone.text
+    )
+
+
+def test_034_the_state_is_marked_as_looked_at_when_its_result_is_shown(
+    tmp_path: Path,
+) -> None:
+    project = _create_project(tmp_path)
+    client = project.get_client()
+    first = project.get_commit("A1")
+    folder = str(project.folder)
+    remember_update(folder, first)
+
+    client.get("/diff", params={"left_revision": "previous"})
+    refused = client.get(
+        "/diff_result",
+        params={"left_revision": "previous", "right_revision": "previous"},
+    )
+    record_before = read_last_update(folder)
+    shown = client.get("/diff_result", params={"left_revision": "previous"})
+    record_after = read_last_update(folder)
+    again = client.get("/diff", params={"left_revision": "previous"})
+
+    assert refused.status_code == 422
+    assert record_before is not None
+    assert record_before.viewed is False
+    assert shown.status_code == 200
+    assert record_after is not None
+    assert record_after.viewed is True
+    assert record_after.commit == first
+    assert record_after.date == record_before.date
+    assert 'value="previous"' in again.text
+    reopened = client.get("/diff_result", params={"left_revision": "previous"})
+    assert "shall brake hard" in _read_text(reopened.text)
+
+
+def test_035_an_update_that_comes_in_while_the_page_is_built_is_not_marked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project = _create_project(tmp_path)
+    client = project.get_client()
+    folder = str(project.folder)
+    first = project.get_commit("A1")
+    before_update = project.get_commit("A2")
+    remember_update(folder, first)
+    render = project_comparison._render_comparison
+
+    def render_with_an_update(*args: Any, **kwargs: Any) -> str:
+        # An update (before_update to the next commit) lands after the files
+        # were copied and before the page is answered.
+        project.edit("shall brake hard.", "shall brake very hard.")
+        project.save("Brake very hard")
+        remember_update(folder, before_update)
+        return str(render(*args, **kwargs))
+
+    monkeypatch.setattr(
+        project_comparison, "_render_comparison", render_with_an_update
+    )
+    shown = client.get("/diff_result", params={"left_revision": "previous"})
+    monkeypatch.setattr(project_comparison, "_render_comparison", render)
+
+    assert shown.status_code == 200
+    record = read_last_update(folder)
+    assert record is not None
+    assert record.commit == first
+    assert record.viewed is False
+    # The next comparison shows the update, and then it is looked at.
+    again = client.get("/diff_result", params={"left_revision": "previous"})
+    assert "shall brake very hard" in _read_text(again.text)
+    marked = read_last_update(folder)
+    assert marked is not None
+    assert marked.viewed is True
+
+
+def test_036_only_the_comparison_with_the_current_state_marks_the_state(
+    tmp_path: Path,
+) -> None:
+    project = _create_project(tmp_path)
+    client = project.get_client()
+    folder = str(project.folder)
+    remember_update(folder, project.get_commit("A1"))
+
+    against_version = client.get(
+        "/diff_result",
+        params={"left_revision": "previous", "right_revision": "A2"},
+    )
+    record = read_last_update(folder)
+
+    assert against_version.status_code == 200
+    assert record is not None
+    assert record.viewed is False

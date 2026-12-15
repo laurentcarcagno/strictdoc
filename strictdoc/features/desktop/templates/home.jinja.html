@@ -9,7 +9,11 @@
   unsent_messages (the text of each project that has changes not sent),
   last_known_date (the date of the list when the server cannot be reached and
   the last known list is shown, or none), is_refresh_offered (the button that
-  reads the catalog again is shown).
+  reads the catalog again is shown), project_folders (the folder that the
+  application keeps for each project, by identifier), other_projects (the
+  pairs identifier and folder of the kept folders that the catalog does not
+  list), can_create_project (the user is a platform administrator who is
+  signed in: the button that creates a project is shown).
 #}
 {%- set role_labels = {
   "reader": _("reader"),
@@ -18,6 +22,30 @@
   "publisher": _("publisher"),
   "administrator": _("administrator"),
 } -%}
+
+{%- macro render_actions(identifier, is_change_offered) -%}
+  <div class="catalog__project_actions">
+    {%- if identifier in running_identifiers %}
+    <form method="post" action="/projects/close">
+      <input type="hidden" name="identifier" value="{{ identifier }}"/>
+      <button type="submit" class="catalog__project_action"
+              data-testid="catalog-project-close">{{ _("Close") }}</button>
+    </form>
+    {%- endif %}
+    {%- if is_change_offered %}
+    <form method="post" action="/projects/change-folder">
+      <input type="hidden" name="identifier" value="{{ identifier }}"/>
+      <button type="submit" class="catalog__project_action"
+              data-testid="catalog-project-change-folder">{{ _("Change folder") }}</button>
+    </form>
+    {%- endif %}
+    <form method="post" action="/projects/forget">
+      <input type="hidden" name="identifier" value="{{ identifier }}"/>
+      <button type="submit" class="catalog__project_action"
+              data-testid="catalog-project-forget">{{ _("Forget") }}</button>
+    </form>
+  </div>
+{%- endmacro -%}
 
 {%- macro render_folder(folder) -%}
   <ul class="catalog__list">
@@ -60,6 +88,12 @@
       <span class="catalog__project_description">
         {{ project.description }}
       </span>
+      {%- endif %}
+      {%- if project.identifier in project_folders %}
+      <span class="catalog__project_folder" data-testid="catalog-project-folder">
+        {{ _("Folder: %(folder)s", folder=project_folders[project.identifier]) }}
+      </span>
+      {{ render_actions(project.identifier, true) }}
       {%- endif %}
     </li>
     {%- endfor %}
@@ -117,6 +151,12 @@
               data-testid="catalog-refresh">{{ _("Refresh") }}</button>
     </form>
     {%- endif %}
+    {%- if can_create_project %}
+    <form method="get" action="/projects/create">
+      <button type="submit" class="catalog__refresh catalog__create"
+              data-testid="create-project">{{ _("Create a project") }}</button>
+    </form>
+    {%- endif %}
     <h2 class="catalog__title">{{ _("Projects") }}</h2>
     {%- if last_known_date is not none %}
     <p class="notice" role="status" data-testid="catalog-last-known">
@@ -155,4 +195,31 @@
     </p>
     {%- endif %}
   </section>
+
+  {%- if other_projects|length > 0 %}
+  <section class="catalog catalog--computer" data-testid="computer-projects">
+    <h2 class="catalog__title">
+      {{ _("Projects of this computer that the catalog does not list") }}
+    </h2>
+    <p class="catalog__help">
+      {{ _("You no longer see these projects in the catalog. Forgetting one keeps its folder.") }}
+    </p>
+    <ul class="catalog__list">
+      {%- for identifier, folder in other_projects %}
+      <li class="catalog__project" data-testid="computer-project"
+          data-identifier="{{ identifier }}">
+        <span class="catalog__project_title">{{ identifier }}</span>
+        {%- if identifier in running_identifiers %}
+        <span class="catalog__project_open_mark">{{ _("opened") }}</span>
+        {%- endif %}
+        <span class="catalog__project_folder"
+              data-testid="computer-project-folder">
+          {{ _("Folder: %(folder)s", folder=folder) }}
+        </span>
+        {{ render_actions(identifier, false) }}
+      </li>
+      {%- endfor %}
+    </ul>
+  </section>
+  {%- endif %}
 {% endblock %}

@@ -325,7 +325,7 @@ msgstr "Journal des modifications"
 msgid "Child"
 msgstr "Enfant"
 
-#: strictdoc/export/html/_static/nav.js:61
+#: strictdoc/export/html/_static/nav.js:112
 msgid "Choose a project"
 msgstr "Choisir un projet"
 
@@ -3025,6 +3025,12 @@ msgstr ""
 "Le projet a été mis à jour. La page se recharge quand vous fermez "
 "l'éditeur."
 
+#: strictdoc/features/desktop/templates/project_editing.jinja.html
+msgid ""
+"The update could not be cancelled. Nothing was lost: try again."
+msgstr ""
+"La mise à jour n'a pas pu être annulée. Rien n'est perdu : réessayez."
+
 #: strictdoc/features/desktop/project_gate.py
 msgid ""
 "The project changed while you were typing, so your change was not saved. "
@@ -3942,3 +3948,534 @@ msgid "%(count)s open comment"
 msgid_plural "%(count)s open comments"
 msgstr[0] "%(count)s commentaire ouvert"
 msgstr[1] "%(count)s commentaires ouverts"
+
+#: strictdoc/features/desktop/templates/home.jinja.html
+msgid "Folder: %(folder)s"
+msgstr "Dossier : %(folder)s"
+
+#: strictdoc/features/desktop/templates/home.jinja.html
+msgid "Projects of this computer that the catalog does not list"
+msgstr "Projets de cet ordinateur absents du catalogue"
+
+#: strictdoc/features/desktop/templates/home.jinja.html
+msgid ""
+"You no longer see these projects in the catalog. Forgetting one keeps its "
+"folder."
+msgstr ""
+"Vous ne voyez plus ces projets dans le catalogue. Oublier un projet garde "
+"son dossier."
+
+#: strictdoc/features/desktop/templates/forget_project.jinja.html
+msgid "Forget this project"
+msgstr "Oublier ce projet"
+
+#: strictdoc/features/desktop/templates/forget_project.jinja.html
+msgid ""
+"The application will no longer open this project from the folder %(folder)s. "
+"The folder and everything in it stay on this computer."
+msgstr ""
+"L'application n'ouvrira plus ce projet depuis le dossier %(folder)s. Le "
+"dossier et tout son contenu restent sur cet ordinateur."
+
+#: strictdoc/features/desktop/templates/forget_project.jinja.html
+msgid ""
+"%(count)s change of this folder is not sent yet. It stays in the folder and "
+"leaves when you open the project from this folder again."
+msgid_plural ""
+"%(count)s changes of this folder are not sent yet. They stay in the folder "
+"and leave when you open the project from this folder again."
+msgstr[0] ""
+"%(count)s modification de ce dossier n'est pas encore envoyée. Elle reste "
+"dans le dossier et partira quand vous rouvrirez le projet depuis ce dossier."
+msgstr[1] ""
+"%(count)s modifications de ce dossier ne sont pas encore envoyées. Elles "
+"restent dans le dossier et partiront quand vous rouvrirez le projet depuis "
+"ce dossier."
+
+#: strictdoc/features/desktop/templates/forget_project.jinja.html
+#: strictdoc/features/desktop/templates/change_folder.jinja.html
+msgid ""
+"A choice between your version and a colleague's waits in this folder. It "
+"stays there until you open the project from this folder again."
+msgstr ""
+"Un choix entre votre version et celle d'un collègue attend dans ce dossier. "
+"Il y reste jusqu'à ce que vous rouvriez le projet depuis ce dossier."
+
+#: strictdoc/features/desktop/templates/forget_project.jinja.html
+msgid "The project is open: forgetting it closes it."
+msgstr "Le projet est ouvert : l'oublier le ferme."
+
+#: strictdoc/features/desktop/templates/home.jinja.html
+#: strictdoc/features/desktop/templates/forget_project.jinja.html
+msgid "Forget"
+msgstr "Oublier"
+
+#: strictdoc/features/desktop/templates/home.jinja.html
+msgid "Change folder"
+msgstr "Changer de dossier"
+
+#: strictdoc/features/desktop/workspace.py
+msgid ""
+"The folder %(folder)s is empty. Choose a folder that holds a copy of this "
+"project."
+msgstr ""
+"Le dossier %(folder)s est vide. Choisissez un dossier qui contient une copie "
+"de ce projet."
+
+#: strictdoc/features/desktop/workspace.py
+msgid ""
+"The folder %(folder)s does not hold this project. Choose a folder that holds "
+"a copy of it."
+msgstr ""
+"Le dossier %(folder)s ne contient pas ce projet. Choisissez un dossier qui "
+"en contient une copie."
+
+#: strictdoc/features/desktop/workspace.py
+msgid ""
+"The folder %(folder)s holds this project, received from another address "
+"(%(url)s). The application uses %(expected)s: choose another copy, or change "
+"the address of this one."
+msgstr ""
+"Le dossier %(folder)s contient ce projet, reçu depuis une autre adresse "
+"(%(url)s). L'application utilise %(expected)s : choisissez une autre copie, "
+"ou changez l'adresse de celle-ci."
+
+#: strictdoc/features/desktop/templates/change_folder.jinja.html
+msgid "Change the folder of the project %(title)s"
+msgstr "Changer le dossier du projet %(title)s"
+
+#: strictdoc/features/desktop/templates/change_folder.jinja.html
+msgid "Current folder: %(folder)s"
+msgstr "Dossier actuel : %(folder)s"
+
+#: strictdoc/features/desktop/templates/change_folder.jinja.html
+msgid ""
+"Choose a folder that already holds a copy of this project, received from the "
+"same address. The current folder stays as it is."
+msgstr ""
+"Choisissez un dossier qui contient déjà une copie de ce projet, reçue depuis "
+"la même adresse. Le dossier actuel reste tel quel."
+
+#: strictdoc/features/desktop/templates/change_folder.jinja.html
+msgid ""
+"%(count)s change of the current folder is not sent yet. It stays in that "
+"folder and leaves only if you choose that folder again."
+msgid_plural ""
+"%(count)s changes of the current folder are not sent yet. They stay in that "
+"folder and leave only if you choose that folder again."
+msgstr[0] ""
+"%(count)s modification du dossier actuel n'est pas encore envoyée. Elle "
+"reste dans ce dossier et ne partira que si vous choisissez à nouveau ce "
+"dossier."
+msgstr[1] ""
+"%(count)s modifications du dossier actuel ne sont pas encore envoyées. Elles "
+"restent dans ce dossier et ne partiront que si vous choisissez à nouveau ce "
+"dossier."
+
+#: strictdoc/features/desktop/templates/change_folder.jinja.html
+msgid ""
+"The project is open: the change of folder closes it and opens it from the "
+"new folder."
+msgstr ""
+"Le projet est ouvert : le changement de dossier le ferme et l'ouvre depuis "
+"le nouveau dossier."
+
+#: strictdoc/features/desktop/project_closing.py
+msgid "An editor is open in this project: save or close it first."
+msgstr ""
+"Un éditeur est ouvert dans ce projet : enregistrez-le ou fermez-le d'abord."
+
+#: strictdoc/features/desktop/project_closing.py
+msgid "The project is saving or updating: try again in a moment."
+msgstr "Le projet enregistre ou se met à jour : réessayez dans un instant."
+
+#: strictdoc/features/desktop/home_app.py
+msgid "This project has no folder on this computer."
+msgstr "Ce projet n'a pas de dossier sur cet ordinateur."
+
+#: strictdoc/features/desktop/home_app.py
+msgid ""
+"The folder of the project changed in the meantime: look at the catalog "
+"again."
+msgstr "Le dossier du projet a changé entre-temps : revenez au catalogue."
+
+#: strictdoc/features/desktop/home_app.py
+msgid "The project is being opened: wait for the end, then try again."
+msgstr "Le projet est en cours d'ouverture : attendez la fin, puis réessayez."
+
+#: strictdoc/features/desktop/home_app.py
+msgid "This folder is already the folder of the project."
+msgstr "Ce dossier est déjà celui du projet."
+
+#: strictdoc/features/desktop/home_app.py
+msgid "This folder is already used by another project of this computer."
+msgstr "Ce dossier est déjà utilisé par un autre projet de cet ordinateur."
+
+#: strictdoc/features/desktop/home_app.py
+#, python-format
+msgid ""
+"The folder %(folder)s of this project no longer exists. Open the project "
+"from the home screen to choose another folder."
+msgstr ""
+"Le dossier %(folder)s de ce projet n'existe plus. Ouvrez le projet depuis "
+"l'accueil pour choisir un autre dossier."
+
+#: strictdoc/features/desktop/home_app.py
+msgid "The project is still opening. Choose it again in a moment."
+msgstr ""
+"Le projet est encore en cours d'ouverture. Choisissez-le à nouveau dans un "
+"instant."
+
+#: strictdoc/features/desktop/home_app.py
+msgid ""
+"The folder of this project no longer holds a copy of it. Open the project "
+"from the home screen."
+msgstr ""
+"Le dossier de ce projet n'en contient plus de copie. Ouvrez le projet "
+"depuis l'accueil."
+
+#: strictdoc/export/html/_static/nav.js:63
+msgid "Opening the project..."
+msgstr "Ouverture du projet..."
+
+#: strictdoc/export/html/_static/nav.js:91
+msgid "The project could not be opened. Try again, or use the home screen."
+msgstr "Le projet n'a pas pu être ouvert. Réessayez, ou passez par l'accueil."
+
+#: strictdoc/features/desktop/templates/home.jinja.html
+msgid "Create a project"
+msgstr "Créer un projet"
+
+#: strictdoc/features/desktop/templates/create_project.jinja.html
+msgid "Path of the project"
+msgstr "Chemin du projet"
+
+#: strictdoc/features/desktop/templates/create_project.jinja.html
+#, python-format
+msgid ""
+"Under %(root)s, names separated by \"/\", for example "
+"Satellites/ISIS-SRS. Letters, digits, \"-\" and \"_\"."
+msgstr ""
+"Sous %(root)s, noms séparés par « / », par exemple Satellites/ISIS-SRS. "
+"Lettres, chiffres, « - » et « _ »."
+
+#: strictdoc/features/desktop/templates/create_project.jinja.html
+msgid "Title of the project"
+msgstr "Titre du projet"
+
+#: strictdoc/features/desktop/templates/create_project.jinja.html
+msgid "Folder on this computer"
+msgstr "Dossier sur cet ordinateur"
+
+#: strictdoc/features/desktop/templates/create_project.jinja.html
+msgid "A new folder, or an empty one. The application keeps the project there."
+msgstr ""
+"Un nouveau dossier, ou un dossier vide. L'application y garde le projet."
+
+#: strictdoc/features/desktop/templates/create_project.jinja.html
+msgid "Check"
+msgstr "Vérifier"
+
+#: strictdoc/features/desktop/project_creation.py
+msgid "Only the administrators of the platform create projects."
+msgstr "Seuls les administrateurs de la plateforme créent des projets."
+
+#: strictdoc/features/desktop/project_creation.py
+msgid ""
+"Creating a project needs the connection to the server: sign in, or wait "
+"for the network."
+msgstr ""
+"Créer un projet demande la connexion au serveur : connectez-vous, ou "
+"attendez le réseau."
+
+#: strictdoc/features/desktop/project_creation.py
+msgid "Enter the path of the project."
+msgstr "Saisissez le chemin du projet."
+
+#: strictdoc/features/desktop/project_creation.py
+#, python-format
+msgid ""
+"The path %(path)s is not valid: use 1 to 5 names separated by \"/\", "
+"each of 1 to 64 letters, digits, \"-\" or \"_\", starting and ending "
+"with a letter or a digit."
+msgstr ""
+"Le chemin %(path)s n'est pas valide : utilisez de 1 à 5 noms séparés "
+"par « / », chacun de 1 à 64 lettres, chiffres, « - » ou « _ », qui "
+"commence et finit par une lettre ou un chiffre."
+
+#: strictdoc/features/desktop/project_creation.py
+#, python-format
+msgid ""
+"The name %(name)s is kept for the groups of the roles: choose another "
+"name."
+msgstr ""
+"Le nom %(name)s est réservé aux groupes des rôles : choisissez un autre "
+"nom."
+
+#: strictdoc/features/desktop/project_creation.py
+#, python-format
+msgid "Type the path under %(root)s, without it."
+msgstr "Saisissez le chemin sous %(root)s, sans celui-ci."
+
+#: strictdoc/features/desktop/project_creation.py
+msgid ""
+"The title of a project has 1 to 120 characters, with no control "
+"character."
+msgstr ""
+"Le titre d'un projet a de 1 à 120 caractères, sans caractère de "
+"contrôle."
+
+#: strictdoc/features/desktop/project_creation.py
+#, python-format
+msgid ""
+"The folder %(folder)s is not empty. Choose a new folder or an empty one."
+msgstr ""
+"Le dossier %(folder)s n'est pas vide. Choisissez un nouveau dossier ou "
+"un dossier vide."
+
+#: strictdoc/features/desktop/project_creation.py
+#, python-format
+msgid "The parent folder %(folder)s does not exist."
+msgstr "Le dossier parent %(folder)s n'existe pas."
+
+#: strictdoc/features/desktop/project_creation.py
+#, python-format
+msgid "%(folder)s is a file, not a folder."
+msgstr "%(folder)s est un fichier, pas un dossier."
+
+#: strictdoc/features/desktop/project_creation.py
+#, python-format
+msgid ""
+"The folder %(folder)s holds a project of this computer, or is inside "
+"one."
+msgstr ""
+"Le dossier %(folder)s contient un projet de cet ordinateur, ou se "
+"trouve dans l'un d'eux."
+
+#: strictdoc/features/desktop/project_creation.py
+#, python-format
+msgid "A project already has the path %(path)s."
+msgstr "Un projet a déjà le chemin %(path)s."
+
+#: strictdoc/features/desktop/project_creation.py
+#, python-format
+msgid "The path %(path)s is already a folder of projects on the server."
+msgstr "Le chemin %(path)s est déjà un dossier de projets sur le serveur."
+
+#: strictdoc/features/desktop/project_creation.py
+#, python-format
+msgid "%(path)s is a project: a project cannot hold another project."
+msgstr "%(path)s est un projet : un projet ne peut pas en contenir un autre."
+
+#: strictdoc/features/desktop/project_creation.py
+msgid "The server cannot be reached to check the path: try again."
+msgstr "Le serveur ne répond pas pour vérifier le chemin : réessayez."
+
+#: strictdoc/features/desktop/project_creation.py
+#, python-format
+msgid ""
+"The root of the projects %(root)s cannot be read on the server with "
+"your account."
+msgstr ""
+"La racine des projets %(root)s n'est pas lisible sur le serveur avec "
+"votre compte."
+
+#: strictdoc/features/desktop/templates/create_project.jinja.html
+msgid "Groups to create in Keycloak"
+msgstr "Groupes à créer dans Keycloak"
+
+#: strictdoc/features/desktop/templates/create_project.jinja.html
+msgid ""
+"Create these five groups, with their parent groups, then add the "
+"members to them. Until then, only the administrators of the platform "
+"see the project."
+msgstr ""
+"Créez ces cinq groupes, avec leurs groupes parents, puis ajoutez-y les "
+"membres. D'ici là, seuls les administrateurs de la plateforme voient le "
+"projet."
+
+#: strictdoc/features/desktop/templates/create_project.jinja.html
+msgid ""
+"The server asks you to allow the creation once. The application uses "
+"this permission for this creation only, then gives it back."
+msgstr ""
+"Le serveur vous demande d'autoriser la création une fois. L'application "
+"n'utilise cette permission que pour cette création, puis la rend."
+
+#: strictdoc/features/desktop/project_creation.py
+msgid ""
+"The permission was given by another account than yours. Nothing was "
+"created."
+msgstr ""
+"La permission a été donnée par un autre compte que le vôtre. Rien n'a "
+"été créé."
+
+#: strictdoc/features/desktop/project_creation.py
+msgid "This creation has expired or is unknown. Start it again."
+msgstr "Cette création a expiré ou est inconnue. Recommencez-la."
+
+#: strictdoc/features/desktop/home_app.py
+#, python-format
+msgid ""
+"The server did not allow the creation (%(reason)s). Nothing was created."
+msgstr ""
+"Le serveur n'a pas autorisé la création (%(reason)s). Rien n'a été créé."
+
+#: strictdoc/features/desktop/project_creation.py
+msgid "A project is being created: wait for the end, then try again."
+msgstr "Un projet est en cours de création : attendez la fin, puis réessayez."
+
+#: strictdoc/features/desktop/templates/create_project_job.jinja.html
+msgid "Checking the path..."
+msgstr "Vérification du chemin..."
+
+#: strictdoc/features/desktop/templates/create_project_job.jinja.html
+msgid "Preparing the folder..."
+msgstr "Préparation du dossier..."
+
+#: strictdoc/features/desktop/templates/create_project_job.jinja.html
+msgid "Creating the project on the server..."
+msgstr "Création du projet sur le serveur..."
+
+#: strictdoc/features/desktop/templates/create_project_job.jinja.html
+msgid "Sending the first content..."
+msgstr "Envoi du premier contenu..."
+
+#: strictdoc/features/desktop/templates/create_project_job.jinja.html
+#, python-format
+msgid "The project %(path)s is created and its first content is sent."
+msgstr "Le projet %(path)s est créé et son premier contenu est envoyé."
+
+#: strictdoc/features/desktop/templates/create_project_job.jinja.html
+#, python-format
+msgid ""
+"The project %(path)s is created, but its first content is not sent yet. "
+"It stays in %(folder)s and leaves as soon as the server accepts it."
+msgstr ""
+"Le projet %(path)s est créé, mais son premier contenu n'est pas encore "
+"envoyé. Il reste dans %(folder)s et partira dès que le serveur "
+"l'acceptera."
+
+#: strictdoc/features/desktop/project_creation.py
+#, python-format
+msgid ""
+"The project cannot be created. Nothing was created on the server, and "
+"the folder %(folder)s is as it was before."
+msgstr ""
+"Le projet ne peut pas être créé. Rien n'a été créé sur le serveur, et "
+"le dossier %(folder)s est comme avant."
+
+#: strictdoc/features/desktop/project_creation.py
+#, python-format
+msgid "Your account may not create projects under %(root)s on the server."
+msgstr "Votre compte ne peut pas créer de projet sous %(root)s sur le serveur."
+
+#: strictdoc/features/desktop/project_creation.py
+#, python-format
+msgid "These folders were created on the server and stay empty: %(folders)s."
+msgstr ""
+"Ces dossiers ont été créés sur le serveur et restent vides : "
+"%(folders)s."
+
+#: strictdoc/features/desktop/project_creation.py
+#, python-format
+msgid ""
+"The server did not answer while it created the project, which may "
+"exist: refresh the catalog. The folder %(folder)s keeps the first "
+"content and the application does not use it."
+msgstr ""
+"Le serveur n'a pas répondu pendant la création du projet, qui existe "
+"peut-être : actualisez le catalogue. Le dossier %(folder)s garde le "
+"premier contenu et l'application ne l'utilise pas."
+
+#: strictdoc/features/desktop/project_creation.py
+#, python-format
+msgid ""
+"The project %(path)s is created, but the application cannot read it "
+"back: refresh the catalog, then open it with the folder %(folder)s."
+msgstr ""
+"Le projet %(path)s est créé, mais l'application ne peut pas le relire : "
+"actualisez le catalogue, puis ouvrez-le avec le dossier %(folder)s."
+
+#: strictdoc/features/desktop/project_creation.py
+#, python-format
+msgid "The folder could not be prepared (%(reason)s)."
+msgstr "Le dossier n'a pas pu être préparé (%(reason)s)."
+
+#: strictdoc/features/desktop/templates/create_project_job.jinja.html
+msgid "Open the project"
+msgstr "Ouvrir le projet"
+
+#: strictdoc/features/desktop/project_creation.py
+msgid ""
+"The server gave the project an address on another server: its first "
+"content is not sent."
+msgstr ""
+"Le serveur a donné au projet une adresse sur un autre serveur : son "
+"premier contenu n'est pas envoyé."
+
+#: strictdoc/features/desktop/home_app.py
+msgid ""
+"The server does not let the application create projects: ask the "
+"administrator of the platform to allow it."
+msgstr ""
+"Le serveur ne laisse pas l'application créer de projet : demandez à "
+"l'administrateur de la plateforme de l'autoriser."
+
+#: strictdoc/features/desktop/project_creation.py
+msgid "Creating projects is not available with this catalog."
+msgstr "La création de projets n'est pas disponible avec ce catalogue."
+
+#: strictdoc/features/desktop/project_creation.py
+#, python-format
+msgid "The root of the projects in the settings is not valid: %(root)s."
+msgstr "La racine des projets dans les réglages n'est pas valide : %(root)s."
+
+#: strictdoc/features/desktop/project_creation.py
+#, python-format
+msgid ""
+"The creation stopped on an unexpected error. Refresh the catalog to see "
+"whether the project exists. The folder %(folder)s keeps what was "
+"written."
+msgstr ""
+"La création s'est arrêtée sur une erreur inattendue. Actualisez le "
+"catalogue pour voir si le projet existe. Le dossier %(folder)s garde ce "
+"qui a été écrit."
+
+#: strictdoc/features/desktop/project_creation.py
+msgid "Nobody is signed in."
+msgstr "Personne n'est connecté."
+
+#: strictdoc/features/desktop/project_creation.py
+msgid "Nothing was recorded."
+msgstr "Rien n'a été enregistré."
+
+#: strictdoc/features/desktop/project_comparison.py
+#, python-format
+msgid "Since you last looked (%(date)s)"
+msgstr "Depuis votre dernière consultation (%(date)s)"
+
+#: strictdoc/features/desktop/project_comparison.py
+msgid ""
+"No update of the project is recorded on this computer yet. Come back after "
+"the next update to see what it brought."
+msgstr ""
+"Aucune mise à jour du projet n'est encore enregistrée sur cet ordinateur. "
+"Revenez après la prochaine mise à jour pour voir ce qu'elle a apporté."
+
+#: strictdoc/features/desktop/project_comparison.py
+msgid ""
+"The project as you last saw it is no longer on this computer. Come back "
+"after the next update."
+msgstr ""
+"Le projet tel que vous l'avez vu la dernière fois n'est plus sur cet "
+"ordinateur. Revenez après la prochaine mise à jour."
+
+#: strictdoc/features/desktop/project_comparison.py
+msgid "The project as you last saw it cannot be read."
+msgstr ""
+"Le projet tel que vous l'avez vu la dernière fois ne peut pas être lu."
+
+#: strictdoc/features/desktop/templates/update_dialog.jinja.html
+msgid "See what changed"
+msgstr "Voir ce qui a changé"

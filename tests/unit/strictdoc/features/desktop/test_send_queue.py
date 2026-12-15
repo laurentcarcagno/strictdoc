@@ -12,7 +12,7 @@ import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, Iterator, List, Optional
+from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 import pytest
 from git import Actor, Repo
@@ -26,7 +26,7 @@ from strictdoc.features.desktop.oauth_gitlab import (
 )
 from strictdoc.features.desktop.project_gate import get_project_gate
 from strictdoc.features.desktop.project_principals import ProjectPrincipals
-from strictdoc.features.desktop.project_status import SendState
+from strictdoc.features.desktop.project_status import ProjectStatus, SendState
 from strictdoc.features.desktop.secret_store import MemorySecretStore
 from strictdoc.features.desktop.send_queue import (
     SendQueue,
@@ -1053,3 +1053,138 @@ def test_034_every_push_address_must_be_allowed(
 
     assert setup.get_state() is SendState.OTHER_SERVER
     assert pushes == []
+
+
+def test_035_a_forgotten_folder_is_no_longer_read(setup: Setup) -> None:
+    folders: Dict[str, str] = {"project": str(setup.workspace)}
+    queue = SendQueue(
+        git_access=GitAccess(),
+        get_folders=lambda: dict(folders),
+        get_user_email=lambda: None,
+        get_gitlab_url=lambda: GITLAB_URL,
+        get_role=lambda _: None,
+    )
+    sha = setup.commit()
+    queue.notify(str(setup.workspace))
+    queue.run_once()
+    assert queue.get_status(str(setup.workspace)).state is SendState.SIGNED_OUT
+    assert str(setup.workspace) in queue._list_folders()
+
+    # The application forgets the folder: out of the settings, then the queue.
+    folders.clear()
+    queue.forget_folder(str(setup.workspace))
+
+    assert queue._list_folders() == []
+    assert queue.get_status(str(setup.workspace)).state is SendState.IDLE
+    queue.run_once(is_forced=True)
+    assert queue.get_status(str(setup.workspace)).state is SendState.IDLE
+    # The commit is not lost: it stays in the folder.
+    repo = Repo(setup.workspace)
+    try:
+        assert str(repo.head.commit.hexsha) == sha
+    finally:
+        repo.close()
+
+
+def _create_two_queues_setup(
+    tmp_path: Path, folders: Dict[str, str], is_old_folder_due: bool
+) -> Tuple[Setup, Setup, Setup, SendQueue]:
+    setups = []
+    for name_ in ("a_first", "b_old", "c_new"):
+        (tmp_path / name_).mkdir()
+        setups.append(_create_setup(tmp_path / name_))
+    first, old, new = setups
+    folders["first"] = str(first.workspace)
+    folders["second"] = str(old.workspace)
+    queue = SendQueue(
+        git_access=GitAccess(),
+        get_folders=lambda: dict(folders),
+        get_user_email=lambda: JEANNE.email,
+        get_gitlab_url=lambda: GITLAB_URL,
+        get_role=lambda _: None,
+        gate_timeout_seconds=5,
+    )
+    if not is_old_folder_due:
+        # The old folder was looked at a moment ago: it is not due.
+        queue._record(
+            send_queue_module._get_key(str(old.workspace)),
+            ProjectStatus(SendState.IDLE, 1),
+        )
+    return first, old, new, queue
+
+
+@pytest.mark.parametrize("is_old_folder_due", [True, False])
+@pytest.mark.parametrize("is_folder_changed", [True, False])
+def test_036_a_folder_left_during_a_round_is_not_sent_from(
+    tmp_path: Path, is_folder_changed: bool, is_old_folder_due: bool
+) -> None:
+    folders: Dict[str, str] = {}
+    first, old, new, queue = _create_two_queues_setup(
+        tmp_path, folders, is_old_folder_due
+    )
+    first.commit()
+    old.commit()
+    old_head_before = old.get_bare_head()
+    original = queue._process_folder_safely
+
+    def process_folder(folder: str) -> None:
+        original(folder)
+        if folder == str(first.workspace):
+            # The user leaves the old folder while the first one is sent, in
+            # the order of the routes: the settings, the queue, the wake-up.
+            if is_folder_changed:
+                folders["second"] = str(new.workspace)
+            else:
+                del folders["second"]
+            queue.forget_folder(str(old.workspace))
+            if is_folder_changed:
+                queue.wake()
+
+    queue._process_folder_safely = process_folder  # type: ignore[method-assign]
+    try:
+        queue.run_once()
+    finally:
+        queue.stop()
+
+    assert old.get_bare_head() == old_head_before
+    assert first.get_bare_head() != old_head_before
+
+
+def test_036b_a_folder_forgotten_while_its_gate_is_awaited_is_not_sent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folders: Dict[str, str] = {}
+    first, old, _, queue = _create_two_queues_setup(tmp_path, folders, True)
+    old.commit()
+    old_head_before = old.get_bare_head()
+    old_key = send_queue_module._get_key(str(old.workspace))
+    original_get_gate = send_queue_module.get_project_gate
+
+    class ForgettingGate:
+        def __init__(self, gate: Any) -> None:
+            self._gate = gate
+
+        def acquire(self, timeout: float) -> bool:
+            # The user leaves the folder while the gate is awaited.
+            folders.pop("second", None)
+            queue.forget_folder(str(old.workspace))
+            return bool(self._gate.acquire(timeout=timeout))
+
+        def release(self) -> None:
+            self._gate.release()
+
+    def get_gate(folder: str) -> Any:
+        gate = original_get_gate(folder)
+        if send_queue_module._get_key(folder) == old_key:
+            return ForgettingGate(gate)
+        return gate
+
+    monkeypatch.setattr(send_queue_module, "get_project_gate", get_gate)
+    try:
+        queue.run_once(is_forced=True)
+    finally:
+        queue.stop()
+
+    assert old.get_bare_head() == old_head_before
+    assert get_project_gate(str(old.workspace)).acquire(timeout=1)
+    get_project_gate(str(old.workspace)).release()

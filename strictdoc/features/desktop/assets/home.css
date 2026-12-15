@@ -86,6 +86,10 @@ body {
   font: inherit;
 }
 
+.catalog__create {
+  margin-right: 0.5rem;
+}
+
 .catalog__search {
   box-sizing: border-box;
   width: 100%;
@@ -267,4 +271,129 @@ body {
   font-size: 0.75rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
+}
+
+/* The folder that the application keeps for a project, and what the user can
+   do with it: close, change the folder, forget. */
+.catalog__project_folder {
+  display: block;
+  color: var(--home-muted);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.catalog__project_actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 0.15rem;
+}
+
+.catalog__project_actions form {
+  margin: 0;
+}
+
+.catalog__project_action {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--home-accent);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.8125rem;
+  text-decoration: underline;
+}
+
+/* The projects of the computer that the catalog does not list. */
+.catalog--computer {
+  margin-top: 1.5rem;
+}
+
+.catalog__help {
+  margin: 0 0 0.5rem;
+  color: var(--home-muted);
+  font-size: 0.875rem;
+}
+
+.creation__title {
+  margin: 0 0 0.75rem;
+  font-size: 1.15rem;
+}
+
+.creation__subtitle {
+  margin: 1rem 0 0.4rem;
+  font-size: 1rem;
+}
+
+.creation__form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin: 1rem 0;
+}
+
+.creation__label {
+  margin-top: 0.5rem;
+  font-weight: 600;
+}
+
+.creation__help {
+  margin: 0.2rem 0;
+  color: var(--home-muted);
+  font-size: 0.875rem;
+}
+
+.creation__chosen {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.creation__summary {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.25rem 1rem;
+  margin: 1rem 0;
+}
+
+.creation__summary dt {
+  font-weight: 600;
+}
+
+.creation__summary dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.creation__groups {
+  margin: 0.5rem 0;
+  padding: 0.5rem 0.75rem 0.5rem 1.75rem;
+  border: 1px solid var(--home-border);
+  border-radius: 4px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.875rem;
+}
+
+.creation__group {
+  overflow-wrap: anywhere;
+}
+
+.creation__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 1rem 0;
+}
+
+.creation__secondary {
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--home-border);
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+
+.creation__done {
+  margin: 1rem 0;
 }

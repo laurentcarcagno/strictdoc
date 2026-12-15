@@ -1,0 +1,81 @@
+{% extends "base.jinja.html" %}
+{#
+  The work of a creation: the step while it runs (the page reloads itself), the
+  result when it ends, the groups to create in Keycloak and the way to open the
+  project. Variables: assets, job, is_running, is_failed.
+#}
+
+{% block head %}
+  {%- if is_running %}
+  <meta http-equiv="refresh" content="1"/>
+  {%- endif %}
+{% endblock %}
+
+{% block main_attributes %}data-testid="creation-job"
+  data-state="{{ job.state.value }}"{% endblock %}
+
+{% block content %}
+  <section class="creation">
+    <h2 class="creation__title">{{ _("Create a project") }}</h2>
+    {%- if is_running %}
+    <div class="job">
+      <div class="job__spinner" aria-hidden="true"></div>
+      <p class="job__step" data-testid="creation-step"
+         data-step="{{ job.step.value }}">
+        {%- if job.step.value == "checking" %}
+        {{ _("Checking the path...") }}
+        {%- elif job.step.value == "preparing" %}
+        {{ _("Preparing the folder...") }}
+        {%- elif job.step.value == "creating" %}
+        {{ _("Creating the project on the server...") }}
+        {%- else %}
+        {{ _("Sending the first content...") }}
+        {%- endif %}
+      </p>
+    </div>
+    {%- elif is_failed %}
+    <div class="notice" role="alert" data-testid="creation-error">
+      <p>{{ job.message }}</p>
+    </div>
+    {%- else %}
+    <p class="creation__done" data-testid="creation-done">
+      {%- if job.is_sent %}
+      {{ _("The project %(path)s is created and its first content is sent.", path=job.path) }}
+      {%- else %}
+      {{ _("The project %(path)s is created, but its first content is not sent yet. It stays in %(folder)s and leaves as soon as the server accepts it.", path=job.path, folder=job.folder) }}
+      {%- endif %}
+    </p>
+    {%- endif %}
+
+    {%- for notice_ in job.notices %}
+    <div class="notice" role="status" data-testid="creation-notice">
+      <p>{{ notice_ }}</p>
+    </div>
+    {%- endfor %}
+
+    {%- if not is_running and (not is_failed or job.is_created) %}
+    <h3 class="creation__subtitle">{{ _("Groups to create in Keycloak") }}</h3>
+    <ul class="creation__groups" data-testid="creation-groups">
+      {%- for group_ in job.groups %}
+      <li class="creation__group" data-testid="creation-group">{{ group_ }}</li>
+      {%- endfor %}
+    </ul>
+    <p class="creation__help">
+      {{ _("Create these five groups, with their parent groups, then add the members to them. Until then, only the administrators of the platform see the project.") }}
+    </p>
+    {%- endif %}
+
+    {%- if not is_running and not is_failed and job.identifier != "" %}
+    <form method="post" action="/projects/open">
+      <input type="hidden" name="identifier" value="{{ job.identifier }}"/>
+      <button type="submit" class="folder__submit"
+              data-testid="creation-open">
+        {{ _("Open the project") }}
+      </button>
+    </form>
+    {%- endif %}
+    <p><a href="/" data-testid="back-to-catalog">
+      {{ _("Back to the catalog") }}
+    </a></p>
+  </section>
+{% endblock %}

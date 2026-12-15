@@ -71,6 +71,10 @@ PULL_TIMEOUT_SECONDS = 30.0
 
 _SCP_LIKE_URL = re.compile(r"^[^@/:]+@([^:/]+):(?!//)(.+)$")
 
+# GitLab finds a project path without the case on these schemes.
+_CASE_FREE_SCHEMES = frozenset({"http", "https", "ssh"})
+_DEFAULT_PORTS = {"http": 80, "https": 443, "ssh": 22}
+
 
 class FolderStatus(Enum):
     # An empty folder: the project is cloned into it.
@@ -78,6 +82,16 @@ class FolderStatus(Enum):
     # A clone of this project: the application uses it as it is.
     SAME_REPOSITORY = "same_repository"
     REFUSED = "refused"
+
+
+class AddressMatch(Enum):
+    # The same scheme, host, port and path: the same project, as it was
+    # received.
+    SAME = "same"
+    # The same host and path by another scheme or port, SSH for a project that
+    # the catalog gives by HTTPS.
+    OTHER_ADDRESS = "other_address"
+    OTHER_PROJECT = "other_project"
 
 
 @dataclass(frozen=True)
@@ -122,9 +136,10 @@ class SubmoduleReport:
 def normalize_clone_url(url: str) -> str:
     """
     A form of a repository URL that two spellings of one repository share: the
-    scheme and the host in lower case, no user name or password, no final
-    slash and no final ".git". The address "git@host:group/project.git" of
-    SSH is the same as "ssh://host/group/project".
+    scheme and the host in lower case, no user name or password, no port that
+    is the default of the scheme, no final slash and no final ".git". The
+    address "git@host:group/project.git" of SSH is the same as
+    "ssh://host/group/project".
     """
     text = url.strip()
     scp_match = _SCP_LIKE_URL.match(text)
@@ -134,12 +149,52 @@ def normalize_clone_url(url: str) -> str:
         text = f"file://{text}"
     parts = urlsplit(text)
     host = parts.hostname.lower() if parts.hostname is not None else ""
-    if parts.port is not None:
+    scheme = parts.scheme.lower()
+    if parts.port is not None and _DEFAULT_PORTS.get(scheme) != parts.port:
         host = f"{host}:{parts.port}"
     path = parts.path.rstrip("/")
     if path.endswith(".git"):
         path = path[: -len(".git")].rstrip("/")
-    return f"{parts.scheme.lower()}://{host}{path}"
+    return f"{scheme}://{host}{path}"
+
+
+def match_project_address(origin_url: str, clone_url: str) -> AddressMatch:
+    """
+    Compare the address of the clone of a folder with the address of the
+    project in the catalog. Both go through normalize_clone_url first. The
+    path of an address of HTTP, HTTPS or SSH is compared without the case, as
+    GitLab finds a path. The path of a folder of the disk ("file://") is
+    compared as it is.
+
+    SAME is the same scheme, host, port and path. OTHER_ADDRESS is the same
+    host and path by another scheme or port: the clone leads to the same
+    project, but the sending of the commits goes to the address of the
+    session only. Anything else is OTHER_PROJECT.
+    """
+    origin_parts = urlsplit(normalize_clone_url(origin_url))
+    expected_parts = urlsplit(normalize_clone_url(clone_url))
+    is_path_free_of_case = (
+        origin_parts.scheme in _CASE_FREE_SCHEMES
+        and expected_parts.scheme in _CASE_FREE_SCHEMES
+    )
+    origin_path = origin_parts.path
+    expected_path = expected_parts.path
+    if is_path_free_of_case:
+        origin_path = origin_path.casefold()
+        expected_path = expected_path.casefold()
+    if origin_path != expected_path:
+        return AddressMatch.OTHER_PROJECT
+    if (
+        origin_parts.scheme == expected_parts.scheme
+        and origin_parts.netloc == expected_parts.netloc
+    ):
+        return AddressMatch.SAME
+    if (
+        is_path_free_of_case
+        and origin_parts.hostname == expected_parts.hostname
+    ):
+        return AddressMatch.OTHER_ADDRESS
+    return AddressMatch.OTHER_PROJECT
 
 
 def check_folder(
@@ -155,54 +210,31 @@ def check_folder(
     On Windows, a folder whose path is longer than the limit is refused. The
     argument sets another limit (the tests), or none.
     """
-    if max_path_length is None and sys.platform == "win32":
-        max_path_length = WINDOWS_MAX_FOLDER_PATH_LENGTH
-    full_path = os.path.abspath(folder)
-    if max_path_length is not None and len(full_path) > max_path_length:
-        return _refuse(
-            gettext(
-                "The path of the folder is too long (%(length)s characters, "
-                "the limit is %(limit)s). Choose a shorter path."
-            )
-            % {"length": len(full_path), "limit": max_path_length}
-        )
-    if not os.path.exists(full_path):
-        return _refuse(
-            gettext("The folder %(folder)s does not exist.")
-            % {"folder": full_path}
-        )
-    if not os.path.isdir(full_path):
-        return _refuse(
-            gettext("%(folder)s is not a folder.") % {"folder": full_path}
-        )
-    if len(os.listdir(full_path)) == 0:
-        return FolderCheck(FolderStatus.EMPTY)
+    return _check_folder(
+        folder,
+        clone_url,
+        max_path_length=max_path_length,
+        is_clone_required=False,
+    )
 
-    origin_url = _read_origin_url(full_path)
-    if origin_url is not None and has_credentials_in_url(origin_url):
-        # The reason does not show the address: it holds a secret.
-        return _refuse(
-            gettext(
-                "The folder %(folder)s holds a clone whose address has a "
-                "user name or a password. Choose another folder."
-            )
-            % {"folder": full_path}
-        )
-    if origin_url is None:
-        return _refuse(
-            gettext(
-                "The folder %(folder)s is not empty and does not hold this "
-                "project. Choose an empty folder."
-            )
-            % {"folder": full_path}
-        )
-    if normalize_clone_url(origin_url) == normalize_clone_url(clone_url):
-        return FolderCheck(FolderStatus.SAME_REPOSITORY)
-    return _refuse(
-        gettext(
-            "The folder %(folder)s holds the clone of another project: %(url)s."
-        )
-        % {"folder": full_path, "url": normalize_clone_url(origin_url)}
+
+def check_existing_clone(
+    folder: str,
+    clone_url: str,
+    *,
+    max_path_length: Optional[int] = None,
+) -> FolderCheck:
+    """
+    Tell whether a folder holds a clone of the project whose repository has
+    this URL, for a project that changes its folder. It is the check of
+    check_folder, except that an empty folder is refused (the folder must
+    already hold a copy) and that a folder with no clone says so.
+    """
+    return _check_folder(
+        folder,
+        clone_url,
+        max_path_length=max_path_length,
+        is_clone_required=True,
     )
 
 
@@ -258,7 +290,7 @@ def clone_project(
             git_access if git_access is not None else GitAccess(),
         )
     except (GitError, OSError, ValueError) as exception_:
-        _restore_folder(full_path, was_folder_present)
+        restore_folder(full_path, was_folder_present)
         raise WorkspaceError(
             _get_clone_failed_message(_get_error_summary(exception_))
         ) from exception_
@@ -507,6 +539,17 @@ def get_submodule_address(project_folder: str, url: str) -> str:
     return address
 
 
+def restore_folder(full_path: str, was_folder_present: bool) -> None:
+    """Put the folder back in its state before the clone."""
+    if was_folder_present:
+        # A folder that was empty before is emptied, not removed.
+        _empty_folder(full_path)
+    elif os.path.lexists(full_path):
+        # The clone created the folder, and a part of it is there.
+        _make_tree_writable(full_path)
+        shutil.rmtree(full_path, ignore_errors=True)
+
+
 def _has_update_to_apply(repo: Repo) -> bool:
     """True when the branch that is followed has commits that this one lacks."""
     count = repo.git.rev_list("--count", "HEAD..@{upstream}")
@@ -600,17 +643,6 @@ def _clone(clone_url: str, folder: str, git_access: GitAccess) -> List[str]:
     return update_submodules(
         folder, git_access=git_access, timeout_seconds=None
     ).warnings
-
-
-def _restore_folder(full_path: str, was_folder_present: bool) -> None:
-    """Put the folder back in its state before the clone."""
-    if was_folder_present:
-        # A folder that was empty before is emptied, not removed.
-        _empty_folder(full_path)
-    elif os.path.lexists(full_path):
-        # The clone created the folder, and a part of it is there.
-        _make_tree_writable(full_path)
-        shutil.rmtree(full_path, ignore_errors=True)
 
 
 def _get_server_of(url: str) -> str:
@@ -1345,6 +1377,95 @@ def _get_submodule_commit(folder: str) -> Optional[str]:
         return None
     finally:
         repo.close()
+
+
+def _check_folder(
+    folder: str,
+    clone_url: str,
+    *,
+    max_path_length: Optional[int],
+    is_clone_required: bool,
+) -> FolderCheck:
+    if max_path_length is None and sys.platform == "win32":
+        max_path_length = WINDOWS_MAX_FOLDER_PATH_LENGTH
+    full_path = os.path.abspath(folder)
+    if max_path_length is not None and len(full_path) > max_path_length:
+        return _refuse(
+            gettext(
+                "The path of the folder is too long (%(length)s characters, "
+                "the limit is %(limit)s). Choose a shorter path."
+            )
+            % {"length": len(full_path), "limit": max_path_length}
+        )
+    if not os.path.exists(full_path):
+        return _refuse(
+            gettext("The folder %(folder)s does not exist.")
+            % {"folder": full_path}
+        )
+    if not os.path.isdir(full_path):
+        return _refuse(
+            gettext("%(folder)s is not a folder.") % {"folder": full_path}
+        )
+    if len(os.listdir(full_path)) == 0:
+        if is_clone_required:
+            return _refuse(
+                gettext(
+                    "The folder %(folder)s is empty. Choose a folder that "
+                    "holds a copy of this project."
+                )
+                % {"folder": full_path}
+            )
+        return FolderCheck(FolderStatus.EMPTY)
+
+    origin_url = _read_origin_url(full_path)
+    if origin_url is not None and has_credentials_in_url(origin_url):
+        # The reason does not show the address: it holds a secret.
+        return _refuse(
+            gettext(
+                "The folder %(folder)s holds a clone whose address has a "
+                "user name or a password. Choose another folder."
+            )
+            % {"folder": full_path}
+        )
+    if origin_url is None:
+        if is_clone_required:
+            return _refuse(
+                gettext(
+                    "The folder %(folder)s does not hold this project. "
+                    "Choose a folder that holds a copy of it."
+                )
+                % {"folder": full_path}
+            )
+        return _refuse(
+            gettext(
+                "The folder %(folder)s is not empty and does not hold this "
+                "project. Choose an empty folder."
+            )
+            % {"folder": full_path}
+        )
+    address_match = match_project_address(origin_url, clone_url)
+    if address_match is AddressMatch.SAME:
+        return FolderCheck(FolderStatus.SAME_REPOSITORY)
+    if address_match is AddressMatch.OTHER_ADDRESS:
+        return _refuse(
+            gettext(
+                "The folder %(folder)s holds this project, received from "
+                "another address (%(url)s). The application uses "
+                "%(expected)s: choose another copy, or change the address "
+                "of this one."
+            )
+            % {
+                "folder": full_path,
+                "url": normalize_clone_url(origin_url),
+                "expected": clone_url,
+            }
+        )
+    return _refuse(
+        gettext(
+            "The folder %(folder)s holds the clone of another project: %(url)s."
+        )
+        % {"folder": full_path, "url": normalize_clone_url(origin_url)}
+    )
 
 
 def _refuse(reason: str) -> FolderCheck:

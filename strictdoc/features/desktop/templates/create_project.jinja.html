@@ -1,0 +1,129 @@
+{% extends "base.jinja.html" %}
+{#
+  The creation of a project: the form, then the page that sums up what will
+  be created and lists the groups to create in Keycloak.
+  Variables: assets, step ("form" or "confirm"), root (the folder of the
+  projects on the server), path_value, title_value, folder_value, notice
+  (the text that refuses the values, or none), groups (the five groups, for
+  the step "confirm"), has_dialog (the window has a dialog for the folder:
+  "Choose a folder" always opens it again, "Check" keeps the folder shown).
+#}
+
+{% block main_attributes %}data-testid="create-project-page"{% endblock %}
+
+{% block content %}
+  <section class="creation">
+    <h2 class="creation__title">{{ _("Create a project") }}</h2>
+
+    {%- if step == "confirm" %}
+    <dl class="creation__summary" data-testid="creation-summary">
+      <dt>{{ _("Path of the project") }}</dt>
+      <dd>{{ root }}/{{ path_value }}</dd>
+      <dt>{{ _("Title") }}</dt>
+      <dd>{{ title_value }}</dd>
+      <dt>{{ _("Folder") }}</dt>
+      <dd>{{ folder_value }}</dd>
+    </dl>
+
+    <h3 class="creation__subtitle">{{ _("Groups to create in Keycloak") }}</h3>
+    <ul class="creation__groups" data-testid="creation-groups">
+      {%- for group_ in groups %}
+      <li class="creation__group" data-testid="creation-group">{{ group_ }}</li>
+      {%- endfor %}
+    </ul>
+    <p class="creation__help">
+      {{ _("Create these five groups, with their parent groups, then add the members to them. Until then, only the administrators of the platform see the project.") }}
+    </p>
+    <p class="creation__help">
+      {{ _("The server asks you to allow the creation once. The application uses this permission for this creation only, then gives it back.") }}
+    </p>
+
+    <div class="creation__actions">
+      <form method="post" action="/projects/create/confirm">
+        <input type="hidden" name="path" value="{{ path_value }}"/>
+        <input type="hidden" name="title" value="{{ title_value }}"/>
+        <input type="hidden" name="folder" value="{{ folder_value }}"/>
+        <button type="submit" class="folder__submit"
+                data-testid="creation-confirm">
+          {{ _("Create the project") }}
+        </button>
+      </form>
+      <form method="get" action="/projects/create">
+        <input type="hidden" name="path" value="{{ path_value }}"/>
+        <input type="hidden" name="title" value="{{ title_value }}"/>
+        <input type="hidden" name="folder" value="{{ folder_value }}"/>
+        <button type="submit" class="creation__secondary"
+                data-testid="creation-change">
+          {{ _("Change") }}
+        </button>
+      </form>
+    </div>
+    {%- else %}
+    {%- if notice is not none %}
+    <div class="notice" role="alert" data-testid="creation-message">
+      <p>{{ notice }}</p>
+    </div>
+    {%- endif %}
+
+    <form method="post" action="/projects/create/check" class="creation__form">
+      <label class="creation__label" for="creation-path">
+        {{ _("Path of the project") }}
+      </label>
+      <input type="text" id="creation-path" name="path"
+             class="folder__input" data-testid="creation-path"
+             value="{{ path_value }}" autocomplete="off" required/>
+      <p class="creation__help">
+        {{ _('Under %(root)s, names separated by "/", for example Satellites/ISIS-SRS. Letters, digits, "-" and "_".', root=root) }}
+      </p>
+
+      <label class="creation__label" for="creation-title">
+        {{ _("Title of the project") }}
+      </label>
+      <input type="text" id="creation-title" name="title"
+             class="folder__input" data-testid="creation-title"
+             value="{{ title_value }}" autocomplete="off" required/>
+
+      {%- if has_dialog %}
+      <input type="hidden" name="folder" value="{{ folder_value }}"/>
+      {%- if folder_value != "" %}
+      <span class="creation__label">{{ _("Folder on this computer") }}</span>
+      <p class="creation__chosen" data-testid="creation-folder-chosen">
+        {{ folder_value }}
+      </p>
+      {%- endif %}
+      <p class="creation__help">
+        {{ _("A new folder, or an empty one. The application keeps the project there.") }}
+      </p>
+      {%- if folder_value != "" %}
+      <button type="submit" class="folder__submit"
+              data-testid="creation-check">
+        {{ _("Check") }}
+      </button>
+      {%- endif %}
+      <button type="submit" name="choose" value="1"
+              class="{{ 'creation__secondary' if folder_value != '' else 'folder__submit' }}"
+              data-testid="creation-choose">
+        {{ _("Choose a folder") }}
+      </button>
+      {%- else %}
+      <label class="creation__label" for="creation-folder">
+        {{ _("Folder on this computer") }}
+      </label>
+      <input type="text" id="creation-folder" name="folder"
+             class="folder__input" data-testid="creation-folder"
+             value="{{ folder_value }}" autocomplete="off" required/>
+      <p class="creation__help">
+        {{ _("A new folder, or an empty one. The application keeps the project there.") }}
+      </p>
+      <button type="submit" class="folder__submit"
+              data-testid="creation-check">
+        {{ _("Check") }}
+      </button>
+      {%- endif %}
+    </form>
+    {%- endif %}
+    <p><a href="/" data-testid="back-to-catalog">
+      {{ _("Back to the catalog") }}
+    </a></p>
+  </section>
+{% endblock %}

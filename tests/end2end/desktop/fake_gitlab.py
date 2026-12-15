@@ -10,6 +10,12 @@ JWTs whose "groups" claim lists the groups of the user, and the revocation
 point. The groups come from the test or, by default, from the access levels of
 the projects.
 
+It creates folders (groups) and projects too, for the application that creates
+a project: they need a token with the scope "api", which is the one that the
+test gives to a creation and to nothing else. The projects it creates have a
+bare repository on the disk, under repositories_root, so that the first
+sending of the application goes to it.
+
 It follows what the test GitLab does (see D2-0): a registered application, a
 loopback callback address with any port, and, once the user is signed in to
 GitLab, an authorization page that answers 200 with a page whose script sets
@@ -21,6 +27,7 @@ import hashlib
 import html
 import http.client
 import json
+import os
 import re
 import secrets
 import threading
@@ -29,11 +36,16 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Dict, List, Optional, Set, Tuple
 from urllib.parse import parse_qs, unquote, urlencode, urlparse
 
+from git import Repo
+
 CLIENT_ID = "fake-desktop-application"
 USERNAME = "jdupont"
 DISPLAY_NAME = "Jeanne Dupont"
 EMAIL = "jeanne.dupont@example.org"
 USER_ID = 4242
+# The account of a token that another user gave (see other_user_scopes).
+OTHER_USERNAME = "mmartin"
+OTHER_USER_ID = 4343
 CALLBACK_PATH = "/__desktop/oauth/callback"
 # The group of the catalog and its identifier.
 GROUP_PATH = "demo"
@@ -71,6 +83,16 @@ CATALOG_GRANT = "grant"
 CATALOG_UNAVAILABLE = "unavailable"
 # The server refuses the user: 403.
 CATALOG_FORBIDDEN = "forbidden"
+
+# What the creation of a project does.
+CREATE_GRANT = "grant"
+# The server refuses the project: 403. The folders are made.
+CREATE_FORBIDDEN = "forbidden"
+# The server makes the project and its repository, then answers 503.
+CREATE_LOST_ANSWER = "lost_answer"
+# The server makes the project but not its repository: the first sending fails
+# until create_missing_repositories().
+CREATE_MISSING_REPOSITORY = "missing_repository"
 
 # What the revocation endpoint does.
 REVOKE_GRANT = "grant"
@@ -118,6 +140,26 @@ class FakeGitLab:
         # of the group are refused, and counted here.
         self.catalog_mode: str = CATALOG_GRANT
         self.refused_catalog_count: int = 0
+        # The scope of each access token that the server gave.
+        self.token_scopes: Dict[str, str] = {}
+        # The folder where the bare repositories of the created projects are:
+        # the address of a project is file://<folder>/<full path>.git.
+        self.repositories_root: Optional[str] = None
+        # The folders under the root, by their lower-case path, and the path
+        # as it was written, by number.
+        self.groups: Dict[str, int] = {}
+        self._group_paths: Dict[int, str] = {}
+        self._next_id: int = 1000
+        self.creation_mode: str = CREATE_GRANT
+        # For a token whose scope is in this set, /api/v4/user names another
+        # user.
+        self.other_user_scopes: Set[str] = set()
+        # What the creations did, in order.
+        self.created_group_paths: List[str] = []
+        self.created_project_paths: List[str] = []
+        # The tokens that came with a request that creates, accepted or not.
+        self.creation_tokens: List[str] = []
+        self._missing_repositories: List[str] = []
         # The life of the access tokens that the server gives, in seconds.
         self.expires_in: int = 7200
         self.refresh_mode: str = REFRESH_GRANT
@@ -167,19 +209,32 @@ class FakeGitLab:
                     outer.handle_keycloak_authorize(self, query)
                 elif url.path == "/api/v4/user":
                     outer.handle_user(self)
-                elif unquote(url.path).startswith("/api/v4/groups/"):
-                    outer.handle_group(self, unquote(url.path), query)
+                elif url.path.startswith("/api/v4/groups/"):
+                    # The raw path: "/groups/<id>/projects" is not a group
+                    # that is named "projects".
+                    outer.handle_group(self, url.path, query)
+                elif url.path.startswith("/api/v4/projects/"):
+                    outer.handle_project(self, url.path)
                 else:
                     outer.send_text(self, 404, "Not found")
 
             def do_POST(self) -> None:
                 url = urlparse(self.path)
                 length = int(self.headers.get("Content-Length", 0))
+                body = self.rfile.read(length).decode("utf-8")
+                if "application/json" in self.headers.get("Content-Type", ""):
+                    # python-gitlab sends JSON.
+                    payload = json.loads(body) if body != "" else {}
+                    if url.path == "/api/v4/groups":
+                        outer.handle_create_group(self, payload)
+                    elif url.path == "/api/v4/projects":
+                        outer.handle_create_project(self, payload)
+                    else:
+                        outer.send_text(self, 404, "Not found")
+                    return
                 form = {
                     name_: values_[0]
-                    for name_, values_ in parse_qs(
-                        self.rfile.read(length).decode("utf-8")
-                    ).items()
+                    for name_, values_ in parse_qs(body).items()
                 }
                 if url.path == _KEYCLOAK_TOKEN_PATH:
                     outer.handle_keycloak_token(self, form)
@@ -541,6 +596,7 @@ class FakeGitLab:
         self._access_tokens.append(access_token)
         self._refresh_tokens.add(refresh_token)
         self._given.update((access_token, refresh_token))
+        self.token_scopes[access_token] = scope
         return {
             "access_token": access_token,
             "token_type": "Bearer",
@@ -573,6 +629,26 @@ class FakeGitLab:
         }
         self.access_levels[project_id] = access_level
 
+    def add_group(self, path: str) -> int:
+        """
+        A folder of projects under the root, given with its whole path (for
+        example "demo/Satellites"). It returns its number. The server finds a
+        path without the case.
+        """
+        assert path.lower().startswith(GROUP_PATH + "/"), path
+        key = path.lower()
+        if key not in self.groups:
+            self._next_id += 1
+            self.groups[key] = self._next_id
+            self._group_paths[self._next_id] = path
+        return self.groups[key]
+
+    def create_missing_repositories(self) -> None:
+        """Make the bare repositories that the mode left out."""
+        for path_ in self._missing_repositories:
+            self._create_bare_repository(path_)
+        self._missing_repositories.clear()
+
     def handle_group(
         self,
         handler: BaseHTTPRequestHandler,
@@ -581,33 +657,40 @@ class FakeGitLab:
     ) -> None:
         """
         GET /api/v4/groups/<path or id> and /api/v4/groups/<id>/projects, with
-        the filter min_access_level, as python-gitlab asks them.
+        the filter min_access_level, as python-gitlab asks them. The path is
+        the raw one, with its encoded slashes.
         """
         if not self._has_good_token(handler):
             self.send_json(handler, 401, {"message": "401 Unauthorized"})
             return
         if self.catalog_mode != CATALOG_GRANT:
             self.refused_catalog_count += 1
-            if self.catalog_mode == CATALOG_UNAVAILABLE:
-                self.send_json(handler, 503, {"message": "503 Unavailable"})
-            else:
-                self.send_json(handler, 403, {"message": "403 Forbidden"})
+            self._send_catalog_refusal(handler)
             return
-        parts = path[len("/api/v4/groups/") :].split("/projects")
-        if parts[0] not in (GROUP_PATH, str(GROUP_ID)):
+        parts = path[len("/api/v4/groups/") :].split("/")
+        group = self._find_group(unquote(parts[0]))
+        if group is None:
             self.send_json(handler, 404, {"message": "404 Group Not Found"})
             return
         if len(parts) == 1:
             self.send_json(
-                handler, 200, {"id": GROUP_ID, "full_path": GROUP_PATH}
+                handler, 200, {"id": group[0], "full_path": group[1]}
             )
             return
         self.project_request_count += 1
         minimum = int(query.get("min_access_level", "0"))
+        # The root lists every project, as it always did; a folder under it
+        # lists the projects that are inside it.
+        prefix = f"{group[1].lower()}/"
         listed = [
             project_
             for id_, project_ in sorted(self.projects.items())
-            if id_ in self.access_levels and self.access_levels[id_] >= minimum
+            if id_ in self.access_levels
+            and self.access_levels[id_] >= minimum
+            and (
+                group[0] == GROUP_ID
+                or project_["path_with_namespace"].lower().startswith(prefix)
+            )
         ]
         data = json.dumps(listed).encode("utf-8")
         handler.send_response(200)
@@ -619,17 +702,103 @@ class FakeGitLab:
         handler.end_headers()
         handler.wfile.write(data)
 
+    def handle_project(
+        self, handler: BaseHTTPRequestHandler, path: str
+    ) -> None:
+        """GET /api/v4/projects/<path or id>."""
+        if not self._has_good_token(handler):
+            self.send_json(handler, 401, {"message": "401 Unauthorized"})
+            return
+        if self.catalog_mode != CATALOG_GRANT:
+            self._send_catalog_refusal(handler)
+            return
+        project = self._find_project(unquote(path[len("/api/v4/projects/") :]))
+        if project is None:
+            self.send_json(handler, 404, {"message": "404 Project Not Found"})
+            return
+        self.send_json(handler, 200, project)
+
+    def handle_create_group(
+        self, handler: BaseHTTPRequestHandler, payload: Dict[str, Any]
+    ) -> None:
+        """POST /api/v4/groups: a folder of projects."""
+        if not self._accept_creation(handler):
+            return
+        parent = self._find_group(str(payload.get("parent_id", "")))
+        if parent is None:
+            self.send_json(handler, 404, {"message": "404 Group Not Found"})
+            return
+        path = f"{parent[1]}/{payload.get('path', '')}"
+        if path.lower() in self.groups or self._find_project(path) is not None:
+            self._send_taken(handler)
+            return
+        group_id = self.add_group(path)
+        self.created_group_paths.append(path)
+        self.send_json(
+            handler, 201, {"id": group_id, "full_path": path, "name": path}
+        )
+
+    def handle_create_project(
+        self, handler: BaseHTTPRequestHandler, payload: Dict[str, Any]
+    ) -> None:
+        """POST /api/v4/projects: a project, with a bare repository."""
+        if not self._accept_creation(handler):
+            return
+        if self.creation_mode == CREATE_FORBIDDEN:
+            self.send_json(handler, 403, {"message": "403 Forbidden"})
+            return
+        namespace = self._find_group(str(payload.get("namespace_id", "")))
+        if namespace is None:
+            self.send_json(handler, 404, {"message": "404 Namespace Not Found"})
+            return
+        path = f"{namespace[1]}/{payload.get('path', '')}"
+        if self._find_project(path) is not None or path.lower() in self.groups:
+            self._send_taken(handler)
+            return
+        self._next_id += 1
+        project_id = self._next_id
+        if self.repositories_root is not None:
+            address = f"file://{self.repositories_root}/{path}.git"
+        else:
+            address = f"{self.url}/{path}.git"
+        project = {
+            "id": project_id,
+            "name": payload.get("name", ""),
+            "path": payload.get("path", ""),
+            "path_with_namespace": path,
+            "description": "",
+            "http_url_to_repo": address,
+            "archived": False,
+            "creator_id": USER_ID,
+        }
+        self.projects[project_id] = project
+        self.access_levels[project_id] = MAINTAINER
+        self.created_project_paths.append(path)
+        if self.creation_mode == CREATE_MISSING_REPOSITORY:
+            self._missing_repositories.append(path)
+        else:
+            self._create_bare_repository(path)
+        if self.creation_mode == CREATE_LOST_ANSWER:
+            self.send_json(handler, 503, {"message": "503 Unavailable"})
+            return
+        self.send_json(handler, 201, project)
+
     def handle_user(self, handler: BaseHTTPRequestHandler) -> None:
         self.user_request_count += 1
         if not self._has_good_token(handler):
             self.send_json(handler, 401, {"message": "401 Unauthorized"})
             return
+        token = self._get_token(handler)
+        is_other_user = (
+            token is not None
+            and self.token_scopes.get(token, "") in self.other_user_scopes
+        )
         self.send_json(
             handler,
             200,
             {
-                "id": USER_ID,
-                "username": USERNAME,
+                "id": OTHER_USER_ID if is_other_user else USER_ID,
+                "username": OTHER_USERNAME if is_other_user else USERNAME,
                 "name": DISPLAY_NAME,
                 "email": self.user_email,
                 "public_email": self.public_email,
@@ -638,13 +807,86 @@ class FakeGitLab:
         )
 
     def _has_good_token(self, handler: BaseHTTPRequestHandler) -> bool:
+        token = self._get_token(handler)
+        return token is not None and token in self._access_tokens
+
+    @staticmethod
+    def _get_token(handler: BaseHTTPRequestHandler) -> Optional[str]:
         authorization = handler.headers.get("Authorization", "")
-        token: Optional[str] = (
+        return (
             authorization[len("Bearer ") :]
             if authorization.startswith("Bearer ")
             else None
         )
-        return token is not None and token in self._access_tokens
+
+    def _accept_creation(self, handler: BaseHTTPRequestHandler) -> bool:
+        """
+        A request that creates needs a token that this server knows and whose
+        scope holds "api". The token is noted whatever the answer is.
+        """
+        token = self._get_token(handler)
+        if token is not None:
+            self.creation_tokens.append(token)
+        if (
+            token is None
+            or token not in self._access_tokens
+            or "api" not in self.token_scopes.get(token, "").split()
+        ):
+            self.send_json(handler, 403, {"error": "insufficient_scope"})
+            return False
+        return True
+
+    def _send_catalog_refusal(self, handler: BaseHTTPRequestHandler) -> None:
+        if self.catalog_mode == CATALOG_UNAVAILABLE:
+            self.send_json(handler, 503, {"message": "503 Unavailable"})
+        else:
+            self.send_json(handler, 403, {"message": "403 Forbidden"})
+
+    def _send_taken(self, handler: BaseHTTPRequestHandler) -> None:
+        self.send_json(
+            handler, 400, {"message": {"path": ["has already been taken"]}}
+        )
+
+    def _find_group(self, identifier: str) -> Optional[Tuple[int, str]]:
+        """The number and the path of a folder, by its path or its number."""
+        key = identifier.lower()
+        if key in (GROUP_PATH, str(GROUP_ID)):
+            return GROUP_ID, GROUP_PATH
+        if key not in self.groups:
+            for path_ in self._get_namespace_paths():
+                if path_.lower() == key:
+                    self.add_group(path_)
+        if key in self.groups:
+            return self.groups[key], self._group_paths[self.groups[key]]
+        for id_, path_ in self._group_paths.items():
+            if str(id_) == key:
+                return id_, path_
+        return None
+
+    def _get_namespace_paths(self) -> List[str]:
+        """The folders that the paths of the known projects imply."""
+        paths: List[str] = []
+        for project_ in self.projects.values():
+            parts = project_["path_with_namespace"].split("/")
+            for depth_ in range(2, len(parts)):
+                paths.append("/".join(parts[:depth_]))
+        return paths
+
+    def _find_project(self, identifier: str) -> Optional[Dict[str, Any]]:
+        key = identifier.lower()
+        for project_ in self.projects.values():
+            if key in (
+                project_["path_with_namespace"].lower(),
+                str(project_["id"]),
+            ):
+                return project_
+        return None
+
+    def _create_bare_repository(self, path: str) -> None:
+        assert self.repositories_root is not None
+        folder = os.path.join(self.repositories_root, f"{path}.git")
+        os.makedirs(folder, exist_ok=True)
+        Repo.init(folder, bare=True, initial_branch="main").close()
 
     @staticmethod
     def send_json(

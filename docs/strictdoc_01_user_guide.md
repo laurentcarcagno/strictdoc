@@ -4586,6 +4586,109 @@ it. The list of an older version of the application is not read: the first
 launch after an update needs a reading online before it can work offline. Your
 commits wait on your computer, as described below.
 
+**Close, forget, change the folder.** Next to each project whose folder the
+application keeps, the home screen shows that folder and three buttons.
+*Close* stops the server of the project when it runs. The application still
+keeps the folder, the changes that were not sent go on leaving, and opening the
+project again asks for no folder. *Forget* opens a page first. It names the
+folder, says how many changes of that folder are not sent yet and whether a
+choice between your version and a colleague's waits there, and says that the
+folder stays. After you confirm, the application stops the server of the
+project, no longer keeps the folder and sends nothing more from it. The folder
+and its content are not touched, so the changes that were not sent are still in
+it. If you open the project again with the same folder, the application uses it
+as it is, with those changes, and they leave. *Change folder* gives the project
+another folder, to use a copy that already exists, for example one made by
+another tool. The page announces the unsent changes and the waiting choice of
+the current folder. The application stops the server of the old folder, opens
+the project from the new one and keeps the new folder. The old folder stays as
+it is. The new folder must hold a copy of this very project, from the same
+server and with the same project path. The case of the host name and of the
+path, a final `.git` and the default port of the scheme do not matter. The
+application refuses, and says why: a folder that does not exist, a file, an
+empty folder, a folder that holds no copy, the copy of another project (the
+message gives its address), a copy of this project that comes from another
+address, an SSH address for example (the message gives the expected one), a copy
+whose address carries a user name or a password (the message does not show the
+address), the current folder, and the folder of another project of this
+computer. Opening a project from a folder applies
+the same checks. The three actions are refused, with a message and without
+stopping or forgetting anything, while an editor is open in the project and
+while a save or an update of the project does not end. *Forget* and *Change
+folder* are also refused while the project is still opening. A project that
+the application keeps a folder for, and that the catalog no longer lists (your
+rights were removed, for example), shows in a separate list of the home screen,
+"Projects of this computer that the catalog does not list", with its folder,
+*Close* when it is open, and *Forget*.
+
+**Switch project.** In the pages of a project, the sidebar has a *Project*
+selector. It offers the projects of the catalog (the last known list when you
+are offline) that the application keeps a folder for, whose folder still exists,
+open or not, with the project of the page selected. A project that was never
+opened on this computer, or that the catalog does not list, is not offered, and
+the selector is hidden when nothing is offered. Choosing a project shows it in
+the window without going through the home screen. A project whose server runs
+appears at once. A project that is closed is opened from its folder, with the
+checks of the home screen: the catalog and your role, the folder, and the copy
+of this project. The project you leave keeps its server, apart from the limit
+of three kept servers, and its unsent changes still leave. A save or an update
+that is running ends. The change is refused, with a message in the sidebar and
+without leaving the page, while an editor is open in the project of the page. It
+is refused too for a project that you have no access to, that has no folder,
+whose folder is gone or no longer holds that project, that is still opening, or
+that fails to open or takes too long. The pages of the web server are not
+changed.
+
+**Create a project.** A platform administrator (the Keycloak group
+`/strictdoc/_platform/admins`) sees a *Create a project* button on the home
+screen. It shows only when you are signed in to the server and to Keycloak under
+the same account, and the check is made again at each step. Nobody creates
+offline. The form asks for three things.
+
+- The path of the project under the root of the catalog
+  (`gitlab_projects_root`),
+  without the root itself: 1 to 5 names separated by `/`, each of 1 to 64
+  letters,
+  digits, `-` or `_`, starting and ending with a letter or a digit. A name is
+  never `readers`, `reviewers`, `authors`, `publishers` or `admins`, in any
+  case.
+- A title of 1 to 120 characters, with no control character.
+- A folder on this computer: a folder that does not exist yet and whose parent
+  exists, or an empty folder. It must not be inside the folder of another
+  project of this computer, nor contain it.
+
+The application refuses, and says why, when the server already has a project or
+a folder at that path (in any case), a project at a parent path, or when your
+account cannot read the root. A refusal creates nothing on the server, and the
+application never creates a folder above the root. Before it creates anything,
+the screen lists the five Keycloak groups of the project, in this order:
+`/strictdoc/<path>/readers`, `reviewers`, `authors`, `publishers` and `admins`.
+The application creates no group: you create them, with their parent groups,
+and add the members. Until then only the platform administrators see the
+project. The same list comes back at the end.
+
+When you confirm, the server asks you to allow the creation once. The permission
+has the scope `api` and is for this creation only. The application keeps the
+token in memory, uses it only for the calls of the creation, never gives it to
+Git, writes it in no file, keyring, cache, page or log, and revokes it at the
+end, whether the creation succeeded or not. A token that belongs to another
+account is refused. Then the application writes in the folder the skeleton of
+`strictdoc new` with your title, saves it as a first local commit on `main`,
+creates the project on the server (and the missing folders under the root),
+sends that first content, keeps the folder and reads the catalog again, which
+lists the project. *Open the project* then opens it without asking for a folder.
+
+If a step fails before the project exists on the server, the application puts
+the local folder back as it was and says that nothing was created. It names the
+folders of the server that it created and that stay empty: it cannot delete
+them, as that needs the Owner role. Once the project exists, nothing is
+removed. If the first send fails, the application keeps the folder, the screen
+says so, and the send goes on by itself as soon as the server accepts it. If the
+answer of the server is lost, the application reads the project again to know
+where it stands; if it still cannot tell, it keeps the folder and says so. The
+screens and messages of the creation are translated into French and
+never name GitLab or Git.
+
 **Edit and save.** Editing works as in the web version of StrictDoc. Each save
 makes a Git commit under the name of your GitLab account and sends it to the
 server at once. Offline, the commits wait on your computer and leave when the
@@ -4648,6 +4751,27 @@ the page shows the result at once. Two lists change either side, and the page
 has two tabs: the differences of each document, and the changelog. The page
 does not take Git revisions. If no version is published yet, it says so and asks
 you to publish one. Any other choice gets a short message.
+
+**Since you last looked.** Each update that changes the project keeps the state
+of the project just before it, with the date, in your profile and for that
+folder. The cases are a fast-forward, a merge that needs no question, a merge
+done for a reader or a reviewer, and a merge that you resolved. An update that
+brings nothing, waits for a choice, is put off, abandoned, blocked or fails
+keeps what was kept. The state kept is the one before the first update that you
+have not looked at yet: two updates in a row without a visit show both in one
+comparison. The entry *Since you last looked (date)* of the left list compares
+that state with the current state, or with a published version on the right. It
+shows in the lists and in the changelog. The page marks the state as looked at
+when it shows a result against the current state, and then opens again the same
+way until the next update, which keeps a new state. The changes that you saved
+in the meantime are in that comparison too. You also reach it with the link *See
+what changed* in the window *Update the project*, after an update that changed
+the project or after a merge that you resolved. When no state is kept, or when
+the project no longer holds it (the folder was cloned again), the page says so
+in a note and the list has no such entry. This is not an error. The left value
+`previous` reads only that kept state: any other value, a commit identifier or a
+Git expression, or `previous` on the right, gets the same short message as
+before, and the identifier of the commit is in no page.
 
 **Roles.** Your role on a project comes from the Keycloak groups of that
 project. Your access level in GitLab gives no role. Your administrator creates
@@ -4727,6 +4851,8 @@ there, and refuses to add a submodule whose address is on another server.
 ~/.config/StrictDoc/settings.json   settings (no secret)
 ~/.cache/StrictDoc/catalog.json      last list of the projects, with the roles
 ~/.cache/StrictDoc/                  generated pages and index, per project
+                                     (and last_update.json, the state before
+                                     the updates, per project folder)
 ~/.local/share/StrictDoc/webview     profile of the window
 ~/.local/share/StrictDoc/git         Git configuration of the application
 ~/.local/share/StrictDoc/ai_audit    journal of the AI requests
@@ -4759,7 +4885,10 @@ properties:
 - public: not confidential, so there is no client secret (the sign-in uses PKCE
   with the S256 method);
 - trusted, so that GitLab shows no authorization page;
-- scopes `openid read_user read_api read_repository write_repository`;
+- scopes `openid read_user read_api read_repository write_repository api`. The
+  sign-in asks for the first five only. The scope `api` is there for the
+  creation of a project, the only feature that asks for it, once per creation
+  (see below);
 - redirect URI `http://127.0.0.1/__desktop/oauth/callback`.
 
 At each launch the application listens on a free port of 127.0.0.1 and asks for
@@ -4832,6 +4961,26 @@ of the user give a role. It keeps the list for 5 minutes on
 the workstation. The submodules of a project must be on the same GitLab server
 as the project (`gitlab_url`): the application sends its token to that server
 only.
+
+**Creation of projects.** A platform administrator creates projects from the
+home screen. Three things must be in place for it to work:
+
+- the OAuth application allows the scope `api`, as listed above. The
+  application asks for it at the confirmation of each creation, and nowhere
+  else. It keeps that token in memory and revokes it at the end;
+- the GitLab account of the administrator may create projects, and the
+  sub-groups that the path needs, under the root `gitlab_projects_root`. The
+  server decides, and the application shows its refusal as a refusal;
+- the five groups of each new project are created by hand in Keycloak, because
+  the application creates none. After a creation the screen lists them:
+  `/strictdoc/<project path>/{readers,reviewers,authors,publishers,admins}`.
+  Until they exist, only the platform administrators see the project.
+
+One limit: if the application is stopped by force (the process is killed)
+during a creation, it cannot revoke the token. The token then stays valid until
+it expires, and the server sets that delay. A normal quit revokes it. The
+application keeps no journal of a creation, so after a forced stop it does not
+resume it.
 
 **GitLab access level.** Give every user the Developer level on the projects,
 so that they can push. The application applies the roles, and GitLab does not.

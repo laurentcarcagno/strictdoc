@@ -49,9 +49,60 @@
   }
 
   // The project picker of a server with several projects: the projects of
-  // the user, the current one selected; choosing one opens it.
+  // the user, the current one selected; choosing one opens it. In the desktop
+  // application (data-project-picker-mode="desktop"), the options are the
+  // projects of this computer; the choice goes to the server of the page,
+  // which gives the address of the chosen project or the reason to stay.
   const picker = document.querySelector('[data-project-picker]');
   if (picker) {
+    const isDesktop = picker.dataset.projectPickerMode === 'desktop';
+    const notice = document.querySelector('[data-project-picker-notice]');
+    let currentValue = '';
+    const switchProject = (identifier) => {
+      picker.disabled = true;
+      notice.textContent = sdocT('Opening the project...');
+      notice.hidden = false;
+      const showRefusal = (text) => {
+        notice.textContent = text;
+        picker.value = currentValue;
+        picker.disabled = false;
+      };
+      fetch(picker.dataset.switch, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({ identifier }),
+      })
+        .then((response) => response.json().catch(() => ({})))
+        .then((answer) => {
+          if (answer.url) {
+            window.location.assign(answer.url);
+          } else if (answer.refusal) {
+            showRefusal(answer.refusal);
+          } else {
+            throw new Error('no answer');
+          }
+        })
+        .catch(() => {
+          showRefusal(
+            sdocT(
+              'The project could not be opened. Try again, or use the home screen.'
+            )
+          );
+        });
+    };
+    if (isDesktop) {
+      // The page may come back from the cache of the browser after the choice.
+      window.addEventListener('pageshow', (event) => {
+        if (!event.persisted) return;
+        picker.disabled = false;
+        picker.value = currentValue;
+        notice.hidden = true;
+      });
+    }
     fetch(picker.dataset.src, { credentials: 'same-origin' })
       .then((response) => (response.ok ? response.json() : []))
       .then((projects) => {
@@ -66,12 +117,20 @@
         }
         projects.forEach((project) => {
           const option = document.createElement('option');
-          option.value = project.url;
+          option.value = isDesktop ? project.identifier : project.url;
+          if (isDesktop) {
+            option.title = project.path;
+            if (project.current) currentValue = option.value;
+          }
           option.textContent = project.title;
           option.selected = project.current;
           picker.append(option);
         });
         picker.addEventListener('change', () => {
+          if (isDesktop) {
+            if (picker.value) switchProject(picker.value);
+            return;
+          }
           if (picker.value) window.location.assign(picker.value);
         });
         picker.closest('[data-project-picker-box]').hidden = false;

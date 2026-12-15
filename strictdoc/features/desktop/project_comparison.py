@@ -9,6 +9,20 @@ The pages of the web server ("/diff" and "/diff_result") take Git revisions;
 these ones take only the names of the versions (and the current state), and any
 other value gets a message in the words of the user, without the value.
 
+The value "previous" is accepted on the left: it is the state of the project
+before the updates that the user has not looked at yet (last_update.py), and
+the page offers it in the list when that state is kept and still in the
+history of the project. The user finds it by the button "Compare versions" and
+by the link "See what changed" of the window "Update the project". The commit
+comes from the file of the profile and never from the request: it is in no
+page and no message, and no other value reads it. Without a kept state, or
+when the project no longer holds it, the page says so in a notice. The
+comparison also shows the changes that the user committed since that state.
+When its result is shown against the current state, the state is marked as
+looked at: the page opens again the same way, and the next update keeps a new
+state. An update that comes in while the page is built is not in that page, so
+nothing is marked then, and the next comparison shows it.
+
 The files of a version are written in the cache folder of the project, in a
 folder named after the commit of the version (see
 DesktopGitService.write_version_tree), and read by the analysis of the web
@@ -27,6 +41,7 @@ import shutil
 import tempfile
 from copy import deepcopy
 from dataclasses import dataclass
+from enum import Enum
 from pathlib import Path
 from typing import List, Optional, Tuple
 
@@ -36,6 +51,11 @@ from starlette.responses import HTMLResponse, PlainTextResponse, Response
 
 from strictdoc.core.project_config import ProjectConfig
 from strictdoc.features.desktop.git_access import DesktopGitService, GitAccess
+from strictdoc.features.desktop.last_update import (
+    LastUpdate,
+    mark_viewed,
+    read_last_update,
+)
 from strictdoc.features.desktop.paths import get_project_cache_dir
 from strictdoc.features.desktop.project_gate import get_project_gate
 from strictdoc.features.diff_and_changelog.change_generator import (
@@ -57,6 +77,10 @@ logger = logging.getLogger(__name__)
 # The value of the current state in a form and in an address.
 CURRENT_STATE = "current"
 
+# The value of the state before the updates, on the left of a form and in an
+# address.
+PREVIOUS_STATE = "previous"
+
 # The name that the web server gives to the current state. The application
 # accepts it on the right, and never shows it.
 WEB_SERVER_CURRENT_STATE = "HEAD+"
@@ -71,6 +95,17 @@ TABS = ("diff", "changelog")
 _FRAME_ID = "diff_result"
 
 _COPY_FOLDER_PREFIX = "strictdoc-comparison-"
+
+
+class PreviousState(Enum):
+    """What the application can offer for the value "previous"."""
+
+    # No update is kept on this computer for the project.
+    NOT_RETAINED = "not_retained"
+    # An update is kept, and the project no longer holds its state.
+    GONE = "gone"
+    # The state before the updates is kept and in the history of the project.
+    AVAILABLE = "available"
 
 
 @dataclass(frozen=True)
@@ -153,6 +188,7 @@ def select_versions(
     left_revision: Optional[str],
     right_revision: Optional[str],
     version_names: Optional[List[str]],
+    previous_state: PreviousState = PreviousState.NOT_RETAINED,
 ) -> ComparisonSelection:
     """
     Check the values of an address against the names of the published
@@ -161,6 +197,12 @@ def select_versions(
     right. The current state is only accepted on the right. Without a version,
     a request with no left side gets the notice that none is published. The
     error message never holds the value.
+
+    The value "previous" is accepted on the left only, and only when the
+    state before the updates is available: then a right side with no value
+    is the current state. When that state is not kept, or no longer in the
+    history, the answer is a notice. "previous" on the right is refused like
+    any value that is not a version.
     """
     if version_names is None:
         return ComparisonSelection(
@@ -175,6 +217,14 @@ def select_versions(
     right = right_revision if right_revision is not None else ""
     if right == WEB_SERVER_CURRENT_STATE:
         right = CURRENT_STATE
+    if right == PREVIOUS_STATE:
+        return ComparisonSelection(
+            left if left in version_names else "",
+            "",
+            error_message=_get_choice_error_text(),
+        )
+    if left == PREVIOUS_STATE:
+        return _select_previous(right, version_names, previous_state)
     if left == "" and len(version_names) == 0:
         return ComparisonSelection(
             "",
@@ -193,10 +243,7 @@ def select_versions(
     return ComparisonSelection(
         left if is_left_valid else "",
         right if is_right_valid else "",
-        error_message=gettext(
-            "Choose published versions of the project: a version on the "
-            "left, and a version or the current state on the right."
-        ),
+        error_message=_get_choice_error_text(),
     )
 
 
@@ -231,19 +278,31 @@ def create_comparison_routes(
                 _get_unknown_tab_text(), status_code=HTTP_UNPROCESSABLE_ENTITY
             )
         versions = _read_versions(service, input_path)
+        previous_state, previous = _read_previous(service, input_path)
         selection = select_versions(
             left_revision,
             right_revision,
             _get_version_names(versions),
+            previous_state,
         )
+        left_versions = [
+            ComparisonChoice(tag_.name, _get_version_label(tag_))
+            for tag_ in (versions if versions is not None else [])
+        ]
         view_object = ComparisonScreenViewObject(
             project_config=project_config,
             selection=selection,
             tab=tab if tab is not None else TABS[0],
-            left_choices=[
-                ComparisonChoice(tag_.name, _get_version_label(tag_))
-                for tag_ in (versions if versions is not None else [])
-            ],
+            left_choices=(
+                [
+                    ComparisonChoice(
+                        PREVIOUS_STATE, _get_previous_text(previous)
+                    ),
+                    *left_versions,
+                ]
+                if previous is not None
+                else left_versions
+            ),
             right_choices=[
                 ComparisonChoice(CURRENT_STATE, _get_current_state_text()),
                 *[
@@ -268,10 +327,14 @@ def create_comparison_routes(
                 _get_unknown_tab_text(), HTTP_UNPROCESSABLE_ENTITY
             )
         versions = await run_in_threadpool(_read_versions, service, input_path)
+        previous_state, previous = await run_in_threadpool(
+            _read_previous, service, input_path
+        )
         selection = select_versions(
             left_revision,
             right_revision,
             _get_version_names(versions),
+            previous_state,
         )
         if selection.error_message is not None:
             return _create_frame(
@@ -281,15 +344,24 @@ def create_comparison_routes(
             # The page tells that no version is published.
             return _create_frame(None, 200)
         try:
-            output = await _compare(
+            output, copied_head = await _compare(
                 project_config,
                 context,
                 service,
                 selection,
                 tab if tab is not None else TABS[0],
+                previous,
             )
         except ComparisonError as error:
             return _create_frame(error.message, HTTP_UNPROCESSABLE_ENTITY)
+        if (
+            previous is not None
+            and selection.left_revision == PREVIOUS_STATE
+            and selection.right_revision == CURRENT_STATE
+        ):
+            await run_in_threadpool(
+                _mark_viewed, service, input_path, previous, copied_head
+            )
         return HTMLResponse(content=output)
 
     return router
@@ -312,6 +384,72 @@ def _read_versions(
         return None
 
 
+def _read_previous(
+    service: Optional[DesktopGitService], input_path: Optional[str]
+) -> Tuple[PreviousState, Optional[LastUpdate]]:
+    """
+    The state before the updates, as the file of the profile keeps it, and
+    whether the project still holds it. The record is given only when the
+    state is available.
+    """
+    if service is None or input_path is None:
+        return PreviousState.NOT_RETAINED, None
+    record = read_last_update(service.project_root)
+    if record is None:
+        return PreviousState.NOT_RETAINED, None
+    try:
+        is_in_history = service.is_in_history(input_path, record.commit)
+    except (GitServiceError, OSError) as error:
+        logger.warning(
+            "The kept state of the project cannot be read: %s", error
+        )
+        return PreviousState.GONE, None
+    if not is_in_history:
+        logger.info("The state before the updates is not in the history.")
+        return PreviousState.GONE, None
+    return PreviousState.AVAILABLE, record
+
+
+def _select_previous(
+    right: str,
+    version_names: List[str],
+    previous_state: PreviousState,
+) -> ComparisonSelection:
+    """The selection of a request whose left side is "previous"."""
+    if previous_state is PreviousState.NOT_RETAINED:
+        return ComparisonSelection(
+            "",
+            "",
+            notice=gettext(
+                "No update of the project is recorded on this computer "
+                "yet. Come back after the next update to see what it "
+                "brought."
+            ),
+        )
+    if previous_state is PreviousState.GONE:
+        return ComparisonSelection(
+            "",
+            "",
+            notice=gettext(
+                "The project as you last saw it is no longer on this "
+                "computer. Come back after the next update."
+            ),
+        )
+    side = right if right != "" else CURRENT_STATE
+    if side == CURRENT_STATE or side in version_names:
+        return ComparisonSelection(PREVIOUS_STATE, side)
+    return ComparisonSelection(
+        PREVIOUS_STATE, "", error_message=_get_choice_error_text()
+    )
+
+
+def _get_choice_error_text() -> str:
+    return gettext(
+        "Choose published versions of the project: a version on the "
+        "left, and a version or the current state on the right."
+    )
+
+
 def _get_version_names(
     versions: Optional[List[TagInfo]],
 ) -> Optional[List[str]]:
@@ -326,10 +464,13 @@ async def _compare(
     service: DesktopGitService,
     selection: ComparisonSelection,
     tab: str,
-) -> str:
+    previous: Optional[LastUpdate],
+) -> Tuple[str, Optional[str]]:
     """
     The frame of the result: the two sides, the analysis, then the template of
-    the tab. A failure of Git or of the analysis ends as a ComparisonError.
+    the tab, and the commit that the project was at when the current state was
+    copied (None when the right side is a version, or when Git cannot say). A
+    failure of Git or of the analysis ends as a ComparisonError.
 
     The gate of the project is held to copy the current state, and never while
     the analysis runs. The side of a version never takes it: the trees of the
@@ -344,12 +485,14 @@ async def _compare(
         project_folder,
         selection.left_revision,
         None if is_current_state else selection.right_revision,
+        previous,
     )
     copy_folder: Optional[str] = None
+    copied_head: Optional[str] = None
     try:
         if is_current_state:
             copy_folder = tempfile.mkdtemp(prefix=_COPY_FOLDER_PREFIX)
-            rhs_folder = await _copy_current_state(
+            rhs_folder, copied_head = await _copy_current_state(
                 service, project_folder, copy_folder
             )
         else:
@@ -363,8 +506,9 @@ async def _compare(
             lhs_folder,
             rhs_folder,
             tab,
+            previous,
         )
-        return output
+        return output, copied_head
     finally:
         if copy_folder is not None:
             shutil.rmtree(copy_folder, ignore_errors=True)
@@ -372,11 +516,12 @@ async def _compare(
 
 async def _copy_current_state(
     service: DesktopGitService, project_folder: str, copy_folder: str
-) -> str:
+) -> Tuple[str, Optional[str]]:
     """
     Copy the folder of the project in the temporary folder, and give the
-    folder of the copy. The gate of the project is taken by a wait that looks
-    at it, so that no thread of the server waits for a save to end.
+    folder of the copy with the commit that the project is at while the gate
+    is held. The gate of the project is taken by a wait that looks at it, so
+    that no thread of the server waits for a save to end.
     """
     # The copy has the name of the folder of the project: the analysis names
     # the documents with it.
@@ -386,9 +531,48 @@ async def _copy_current_state(
     await gate.acquire_by_polling()
     try:
         await run_in_threadpool(_copy_folder, project_folder, destination)
+        head = await run_in_threadpool(
+            _read_head_or_none, service, project_folder
+        )
     finally:
         gate.release()
-    return destination
+    return destination, head
+
+
+def _read_head_or_none(
+    service: DesktopGitService, project_folder: str
+) -> Optional[str]:
+    """The commit that the project is at, None when Git cannot say."""
+    try:
+        return service.read_head(project_folder)
+    except Exception as error:  # noqa: BLE001
+        # Whatever Git or the disk say, the comparison goes on without it.
+        logger.warning("The commit of the project cannot be read: %s", error)
+        return None
+
+
+def _mark_viewed(
+    service: DesktopGitService,
+    input_path: Optional[str],
+    previous: LastUpdate,
+    copied_head: Optional[str],
+) -> None:
+    """
+    Mark the kept state as looked at, only when no update came in while the
+    page was built: the commit of the project is the one of the copy that the
+    page shows. An update that came in is shown by the next comparison.
+    """
+
+    def is_head_unchanged() -> bool:
+        if copied_head is None or input_path is None:
+            return False
+        return _read_head_or_none(service, input_path) == copied_head
+
+    mark_viewed(
+        service.project_root,
+        previous.commit,
+        is_head_unchanged=is_head_unchanged,
+    )
 
 
 def _copy_folder(source: str, destination: str) -> None:
@@ -414,6 +598,7 @@ def _render_comparison(
     lhs_folder: str,
     rhs_folder: str,
     tab: str,
+    previous: Optional[LastUpdate],
 ) -> str:
     """The analysis of the two folders, then the template of the tab."""
     is_current_state = selection.right_revision == CURRENT_STATE
@@ -435,7 +620,12 @@ def _render_comparison(
             document_tree_rhs=change_container.traceability_index_rhs.document_tree,
             documents_iterator_lhs=change_container.documents_iterator_lhs,
             documents_iterator_rhs=change_container.documents_iterator_rhs,
-            left_revision=_get_version_text(selection.left_revision),
+            left_revision=(
+                _get_previous_text(previous)
+                if previous is not None
+                and selection.left_revision == PREVIOUS_STATE
+                else _get_version_text(selection.left_revision)
+            ),
             right_revision=(
                 _get_current_state_text()
                 if is_current_state
@@ -468,23 +658,34 @@ def _write_version_trees(
     project_folder: str,
     left_version: str,
     right_version: Optional[str],
+    previous: Optional[LastUpdate],
 ) -> Tuple[str, Optional[str]]:
     """
     The folders of the projects of the versions, after the trees that no
-    version needs any more are removed. The right side is None for the
-    current state.
+    version needs any more are removed (the tree of the state before the
+    updates stays). The right side is None for the current state. The left
+    side is the state before the updates when it is "previous".
     """
     cache_folder = (
         get_project_cache_dir(project_folder) / COMPARISON_FOLDER_NAME
     )
     try:
-        service.remove_stale_version_trees(project_folder, cache_folder)
+        service.remove_stale_version_trees(
+            project_folder,
+            cache_folder,
+            kept_commits=(previous.commit,) if previous is not None else (),
+        )
     except (GitServiceError, OSError) as error:
         # A cache that stays larger does not stop a comparison.
         logger.warning("The old versions cannot be removed: %s", error)
-    lhs_folder = _write_version_tree(
-        service, project_folder, cache_folder, left_version
-    )
+    if left_version == PREVIOUS_STATE:
+        lhs_folder = _write_previous_tree(
+            service, project_folder, cache_folder, previous
+        )
+    else:
+        lhs_folder = _write_version_tree(
+            service, project_folder, cache_folder, left_version
+        )
     rhs_folder = (
         _write_version_tree(
             service, project_folder, cache_folder, right_version
@@ -508,6 +709,26 @@ def _write_version_tree(
         raise ComparisonError(
             gettext("The files of version %(version)s cannot be read.")
             % {"version": version}
+        ) from None
+
+
+def _write_previous_tree(
+    service: DesktopGitService,
+    project_folder: str,
+    cache_folder: Path,
+    previous: Optional[LastUpdate],
+) -> str:
+    """The folder of the state before the updates, without its commit."""
+    try:
+        if previous is None:
+            raise GitServiceError("read failed: no state is kept.")
+        return service.write_commit_tree(
+            project_folder, previous.commit, cache_folder
+        )
+    except GitServiceError as error:
+        logger.warning("The files of the kept state cannot be read: %s", error)
+        raise ComparisonError(
+            gettext("The project as you last saw it cannot be read.")
         ) from None
 
 
@@ -535,6 +756,13 @@ def _get_version_label(tag: TagInfo) -> str:
 
 def _get_version_text(version: str) -> str:
     return gettext("Version %(version)s") % {"version": version}
+
+
+def _get_previous_text(record: LastUpdate) -> str:
+    # The date is the one of the first update that the user has not looked at.
+    return gettext("Since you last looked (%(date)s)") % {
+        "date": record.get_date_text()
+    }
 
 
 def _get_current_state_text() -> str:

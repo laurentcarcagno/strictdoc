@@ -4,6 +4,7 @@ from typing import Iterator
 
 import pytest
 
+from strictdoc.features.desktop.catalog_cache import CatalogReading
 from strictdoc.features.desktop.home_app import (
     build_catalog_tree,
     render_home,
@@ -222,3 +223,104 @@ def test_010_the_mark_is_in_french_when_the_language_is_french(
     ).body.decode("utf-8")
 
     assert "modifications non envoyées" in page
+
+
+def test_011_projects_that_the_catalog_does_not_list_are_shown_apart(
+    catalog_path: str,
+) -> None:
+    settings = DesktopSettings(
+        catalog_provider="fake",
+        fake_catalog_path=catalog_path,
+        project_folders={
+            "demo/isis": "/data/isis",
+            "demo/removed": "/data/removed",
+        },
+    )
+
+    page = render_home(
+        settings, running_identifiers={"demo/removed"}
+    ).body.decode("utf-8")
+    listed_part = page.split('data-testid="computer-projects"')[0]
+    other_part = page.split('data-testid="computer-projects"')[1]
+
+    assert page.count('data-testid="computer-project"') == 1
+    assert "demo/removed" in other_part
+    assert "Folder: /data/removed" in other_part
+    assert "Forget" in other_part
+    assert 'data-testid="catalog-project-close"' in other_part
+    assert 'data-testid="catalog-project-change-folder"' not in other_part
+    assert "Folder: /data/isis" in listed_part
+    assert "demo/isis" not in other_part
+
+
+def test_012_no_list_apart_when_the_catalog_is_not_read(
+    catalog_path: str,
+) -> None:
+    folders = {"demo/removed": "/data/removed"}
+    settings = DesktopSettings(
+        catalog_provider="fake",
+        fake_catalog_path="/missing.json",
+        project_folders=folders,
+    )
+    read_settings = DesktopSettings(
+        catalog_provider="fake",
+        fake_catalog_path=catalog_path,
+        project_folders=folders,
+    )
+
+    with_error = render_home(settings).body.decode("utf-8")
+    with_sign_in = render_home(
+        settings,
+        catalog_reading=CatalogReading([], is_sign_in_required=True),
+    ).body.decode("utf-8")
+    with_catalog = render_home(read_settings).body.decode("utf-8")
+
+    assert 'data-testid="catalog-error"' in with_error
+    assert 'data-testid="computer-projects"' not in with_error
+    assert 'data-testid="computer-projects"' not in with_sign_in
+    # The same folders give the list once the catalog is read.
+    assert 'data-testid="computer-projects"' in with_catalog
+    assert "Folder: /data/removed" in with_catalog
+
+
+def test_012b_list_apart_follows_the_last_known_catalog_when_offline(
+    catalog_path: str,
+) -> None:
+    settings = DesktopSettings(
+        catalog_provider="fake",
+        fake_catalog_path=catalog_path,
+        project_folders={
+            "demo/isis": "/data/isis",
+            "demo/removed": "/data/removed",
+        },
+    )
+    last_known = CatalogReading(
+        [_create_project("demo/isis", "ISIS")],
+        is_last_known=True,
+        saved_at=1_700_000_000.0,
+    )
+
+    page = render_home(settings, catalog_reading=last_known).body.decode(
+        "utf-8"
+    )
+    other_part = page.split('data-testid="computer-projects"')[1]
+
+    assert 'data-testid="catalog-last-known"' in page
+    assert page.count('data-testid="computer-project"') == 1
+    assert "Folder: /data/removed" in other_part
+    assert "/data/isis" not in other_part
+
+
+def test_013_list_apart_is_in_french(catalog_path: str) -> None:
+    settings = DesktopSettings(
+        catalog_provider="fake",
+        fake_catalog_path=catalog_path,
+        project_folders={"demo/removed": "/data/removed"},
+    )
+    i18n.set_language("fr")
+
+    page = render_home(settings).body.decode("utf-8")
+
+    assert "Projets de cet ordinateur absents du catalogue" in page
+    assert "Dossier : /data/removed" in page
+    assert "Oublier" in page

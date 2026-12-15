@@ -16,6 +16,14 @@ revision, the watcher of the files and the index: ProjectRuntime.apply_update).
 The commit of a merge is sent by the queue of the sending, never by the
 synchronization itself.
 
+An update that changes the files keeps the state of the project just before
+it, in the profile of the user (last_update.py): after a fast-forward, after a
+merge that needs no question, and when the user has resolved a merge. The
+comparison page then shows what the updates brought. An update that brings
+nothing, that waits for a choice, that is put off, abandoned, held back or
+dropped keeps nothing. A state that the user has not looked at yet stays: the
+next update does not replace it.
+
 What it never does:
 
 - nothing while a merge waits for the user (the user decides first), and
@@ -71,6 +79,7 @@ from starlette.responses import HTMLResponse, Response
 
 from strictdoc.features.desktop.commit_author import CommitAuthorError
 from strictdoc.features.desktop.git_access import DesktopGitService, GitAccess
+from strictdoc.features.desktop.last_update import remember_update
 from strictdoc.features.desktop.permissions import (
     can_resolve,
     can_send,
@@ -100,6 +109,7 @@ from strictdoc.features.git_sync.merge3 import (
 )
 from strictdoc.features.git_sync.sync_service import (
     CONFLICTS,
+    MERGED,
     SyncResult,
     SyncService,
 )
@@ -238,6 +248,18 @@ class DesktopSyncService(SyncService):
                 )
                 return False
         return True
+
+    def complete(self) -> SyncResult:
+        """
+        Commit the merge when every document is resolved, and keep the state
+        of the project before the update. While a merge is in progress, the
+        commit that the project is at is still the one before the update.
+        """
+        head = _read_head(self.desktop_service, self.root)
+        result = super().complete()
+        if result.status == MERGED and head is not None:
+            _remember_update(self.desktop_service, self.root, head)
+        return result
 
     def _push(self, result: SyncResult) -> None:
         # The queue sends it: the same way, the same checks, as every commit.
@@ -433,6 +455,7 @@ def create_sync_routes(
                 if merged
                 else ""
             ),
+            show_changes=merged,
         )
         return HTMLResponse(
             content=output,
@@ -451,6 +474,7 @@ def create_sync_routes(
         # Nobody signed in: the update is refused, as every commit is (409).
         committer.author_provider()
         warnings: List[str] = []
+        head_before = _read_head(DesktopGitService(folder, git_access), folder)
         try:
             outcome = synchronize_project(
                 folder,
@@ -488,7 +512,12 @@ def create_sync_routes(
                 "update_blocked", get_update_blocked_text(), warning=warning
             )
         if outcome is SyncOutcome.UPDATED:
-            return _answer("updated", "", warning=warning)
+            return _answer(
+                "updated",
+                "",
+                warning=warning,
+                changes=_read_head(service, folder) != head_before,
+            )
         return _answer(
             "up_to_date",
             gettext("The project is up to date."),
@@ -629,10 +658,19 @@ def get_kept_files_text(kept_files: List[KeptFile]) -> str:
 
 
 def _answer(
-    state: str, message: str, status_code: int = 200, warning: str = ""
+    state: str,
+    message: str,
+    status_code: int = 200,
+    warning: str = "",
+    changes: bool = False,
 ) -> Response:
     return JSONResponse(
-        {"state": state, "message": message, "warning": warning},
+        {
+            "state": state,
+            "message": message,
+            "warning": warning,
+            "changes": changes,
+        },
         status_code=status_code,
         headers={"Cache-Control": "no-store"},
     )
@@ -670,6 +708,30 @@ def _get_git_error_text(error: GitServiceError) -> str:
     return gettext(
         "The choice could not be saved. Nothing was lost: try again."
     )
+
+
+def _remember_update(
+    service: DesktopGitService, folder: str, commit: str
+) -> None:
+    """
+    Keep the state before an update that changed the project (last_update.py).
+    When Git cannot tell whether the state that is already kept is still in
+    the history, it stays. Whatever fails here never stops the update.
+    """
+
+    def is_in_history(kept_commit: str) -> bool:
+        try:
+            return service.is_in_history(folder, kept_commit)
+        except Exception:
+            logger.exception("The kept state of the project cannot be read.")
+            return True
+
+    try:
+        remember_update(folder, commit, is_in_history=is_in_history)
+    except Exception:
+        # The kept state is a help: its failure must not stop the update
+        # that already changed the files.
+        logger.exception("The state before the update could not be kept.")
 
 
 def _read_head(service: DesktopGitService, folder: str) -> Optional[str]:
@@ -731,6 +793,7 @@ def _apply_synchronization(
         except BaseException:
             runtime.release_inhibition(inhibition)
             raise
+        _remember_update(service, folder, head_before)
         runtime.sync_notice_state = ""
         runtime.sync_notice_text = ""
         runtime.apply_update(
@@ -806,6 +869,7 @@ def _merge_and_apply(
                     return _hold_update(service, folder, runtime, sync, heads)
         if not is_waiting:
             service.commit_merge(folder, f"Merge origin/{branch}", author)
+            _remember_update(service, folder, head_before)
             on_commit()
     except BaseException:
         runtime.release_inhibition(sync.inhibition)

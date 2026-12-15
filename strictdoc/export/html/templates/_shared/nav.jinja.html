@@ -24,6 +24,14 @@
         <span class="nav__picker_label">{{ _("Project") }}</span>
         <select class="nav__picker_select" data-project-picker data-src="/_projects/mine.json" data-testid="project-picker" aria-label="{{ _("Current project") }}"></select>
       </label>
+{%- elif view_object.project_config.is_running_on_server and desktop_application is defined %}
+
+  {#- The project picker of the desktop application (features/desktop/project_switch.py): nav.js fills it with the projects of this computer. -#}
+      <label class="nav__picker" data-project-picker-box hidden>
+        <span class="nav__picker_label">{{ _("Project") }}</span>
+        <select class="nav__picker_select" data-project-picker data-project-picker-mode="desktop" data-src="/__desktop/projects" data-switch="/__desktop/switch" data-testid="project-picker" aria-label="{{ _("Current project") }}"></select>
+      </label>
+      <p class="nav__picker_notice" data-project-picker-notice data-testid="project-picker-notice" role="status" hidden></p>
 {%- endif %}
 
 {%- if view_object.project_config.is_running_on_server %}

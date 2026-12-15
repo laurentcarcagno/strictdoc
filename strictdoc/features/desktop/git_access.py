@@ -724,61 +724,67 @@ class DesktopGitService(GitService):
         is renamed at the end, so that a tree that was cut short is written
         again.
         """
-        root = self.repository_root(path)
-        relative = os.path.relpath(os.path.realpath(path), root)
-        repo = self._repo(root)
+        repo = self._repo(self.repository_root(path))
         commit = self._read_version_commit(repo, tag)
-        folder = cache_folder / commit
-        project_folder = folder if relative == "." else folder / relative
-        with _version_tree_lock:
-            if folder.is_dir():
-                return str(project_folder)
-            partial_folder = folder.with_name(folder.name + _PARTIAL_SUFFIX)
-            index_path = folder.with_name(folder.name + _INDEX_SUFFIX)
-            try:
-                shutil.rmtree(partial_folder, ignore_errors=True)
-                index_path.unlink(missing_ok=True)
-                partial_folder.mkdir(parents=True)
-                with repo.git.custom_environment(
-                    GIT_INDEX_FILE=str(index_path)
-                ):
-                    if relative == ".":
-                        repo.git.read_tree(commit)
-                    else:
-                        prefix = relative.replace(os.sep, "/")
-                        repo.git.read_tree(
-                            f"--prefix={prefix}/", f"{commit}:{prefix}"
-                        )
-                    repo.git.checkout_index(
-                        "-a", f"--prefix={partial_folder.as_posix()}/"
-                    )
-                partial_project = (
-                    partial_folder
-                    if relative == "."
-                    else partial_folder / relative
-                )
-                if not partial_project.is_dir():
-                    raise GitServiceError(
-                        "read failed: the project has no file in this version."
-                    )
-                os.replace(partial_folder, folder)
-            except (GitCommandError, OSError) as error:
-                raise GitServiceError(f"read failed: {error}") from error
-            finally:
-                shutil.rmtree(partial_folder, ignore_errors=True)
-                index_path.unlink(missing_ok=True)
-        return str(project_folder)
+        return self._write_commit_tree(path, commit, cache_folder)
 
-    def remove_stale_version_trees(self, path: str, cache_folder: Path) -> None:
+    def write_commit_tree(
+        self, path: str, commit: str, cache_folder: Path
+    ) -> str:
+        """
+        Write the files of the project as they were in a commit, the way
+        write_version_tree does for a version. The commit is a full name (40
+        to 64 hexadecimal digits) of a commit that the repository has: a name
+        of a branch, "HEAD" or any expression of a revision is refused, so
+        that no address can make this read something else than the commit
+        that the application itself kept.
+        """
+        if _COMMIT_PATTERN.fullmatch(commit) is None:
+            raise GitServiceError("read failed: the commit is not a name.")
+        repo = self._repo(self.repository_root(path))
+        try:
+            found = str(
+                repo.git.rev_parse(
+                    "--verify", "--quiet", f"{commit}^{{commit}}"
+                )
+            ).strip()
+        except GitCommandError as error:
+            raise GitServiceError(f"read failed: {error}") from error
+        if found != commit:
+            raise GitServiceError("read failed: the commit is not there.")
+        return self._write_commit_tree(path, commit, cache_folder)
+
+    def is_in_history(self, path: str, commit: str) -> bool:
+        """
+        True when the commit is a name that the repository has and the commit
+        that the project is at comes after it (or is it). Nothing goes
+        through the network.
+        """
+        if _COMMIT_PATTERN.fullmatch(commit) is None:
+            return False
+        repo = self._repo(self.repository_root(path))
+        try:
+            repo.git.merge_base("--is-ancestor", commit, "HEAD")
+        except GitCommandError:
+            return False
+        return True
+
+    def remove_stale_version_trees(
+        self,
+        path: str,
+        cache_folder: Path,
+        kept_commits: Sequence[str] = (),
+    ) -> None:
         """
         Remove from the cache folder what is not the tree of a commit that a
-        version tag of the repository marks now: the trees of tags that were
-        deleted or moved, and what a stop left (a folder that was being
-        written, a temporary index).
+        version tag of the repository marks now, or one of the commits that
+        the caller keeps (the state that the application kept before an
+        update): the trees of tags that were deleted or moved, and what a stop
+        left (a folder that was being written, a temporary index).
         """
         root = self.repository_root(path)
         repo = self._repo(root)
-        kept_names = set()
+        kept_names = set(kept_commits)
         for tag_ in self.version_tags_of(path):
             try:
                 kept_names.add(self._read_version_commit(repo, tag_.name))
@@ -1283,6 +1289,54 @@ class DesktopGitService(GitService):
             )
         )
         return repo
+
+    def _write_commit_tree(
+        self, path: str, commit: str, cache_folder: Path
+    ) -> str:
+        """The tree of a commit that is checked, see write_version_tree."""
+        root = self.repository_root(path)
+        relative = os.path.relpath(os.path.realpath(path), root)
+        repo = self._repo(root)
+        folder = cache_folder / commit
+        project_folder = folder if relative == "." else folder / relative
+        with _version_tree_lock:
+            if folder.is_dir():
+                return str(project_folder)
+            partial_folder = folder.with_name(folder.name + _PARTIAL_SUFFIX)
+            index_path = folder.with_name(folder.name + _INDEX_SUFFIX)
+            try:
+                shutil.rmtree(partial_folder, ignore_errors=True)
+                index_path.unlink(missing_ok=True)
+                partial_folder.mkdir(parents=True)
+                with repo.git.custom_environment(
+                    GIT_INDEX_FILE=str(index_path)
+                ):
+                    if relative == ".":
+                        repo.git.read_tree(commit)
+                    else:
+                        prefix = relative.replace(os.sep, "/")
+                        repo.git.read_tree(
+                            f"--prefix={prefix}/", f"{commit}:{prefix}"
+                        )
+                    repo.git.checkout_index(
+                        "-a", f"--prefix={partial_folder.as_posix()}/"
+                    )
+                partial_project = (
+                    partial_folder
+                    if relative == "."
+                    else partial_folder / relative
+                )
+                if not partial_project.is_dir():
+                    raise GitServiceError(
+                        "read failed: the project has no file in this version."
+                    )
+                os.replace(partial_folder, folder)
+            except (GitCommandError, OSError) as error:
+                raise GitServiceError(f"read failed: {error}") from error
+            finally:
+                shutil.rmtree(partial_folder, ignore_errors=True)
+                index_path.unlink(missing_ok=True)
+        return str(project_folder)
 
     @staticmethod
     def _read_version_commit(repo: "Repo", tag: str) -> str:

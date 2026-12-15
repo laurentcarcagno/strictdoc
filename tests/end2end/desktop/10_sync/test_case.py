@@ -6,7 +6,9 @@ opens by itself in the page when both changed the same node.
 The project is shared with a colleague: another clone of the same server. The
 user types in the WYSIWYG Markdown editor of a node; the update that the
 colleague's push causes waits for the end of the typing (see 09_editing), then
-the files are combined.
+the files are combined. After an update that changed the project, the window
+"Update the project" leads to the comparison with the state before the
+updates that the user has not looked at yet.
 """
 
 import os
@@ -57,8 +59,69 @@ INDICATOR_ACTION = '[data-testid="desktop-indicator-action"]'
 DIALOG = '[data-testid="sync-conflict-dialog"]'
 KEEP_LOCAL = '[data-testid="sync-keep-local"]'
 FINISH = '[data-testid="sync-finish"]'
+KEEP_SERVER = '[data-testid="sync-keep-server"]'
 ABORT = '[data-testid="sync-abort"]'
+NOTICE = '[data-testid="desktop-editing-notice"]'
 LATER = '[data-testid="form-cancel-action"]'
+COMPARE_LINK = '[data-testid="project-tree-link-diff"]'
+CHANGES_LINK = '[data-testid="update-changes-link"]'
+LEFT_FIELD = '[data-testid="diff-screen-field-lhs"]'
+RIGHT_FIELD = '[data-testid="diff-screen-field-rhs"]'
+CHANGELOG_TAB = '[data-testid="diff-screen-tab-changelog"]'
+# A synchronous request of the page, with its cookie: the status of the answer.
+GET_STATUS_SCRIPT = (
+    "var request = new XMLHttpRequest();"
+    "request.open('GET', arguments[0], false);"
+    "request.send();"
+    "return request.status;"
+)
+GET_VALUES_SCRIPT = (
+    "return Array.from(document.querySelector(arguments[0]).options)"
+    ".map(function (option) { return option.value; });"
+)
+GET_VALUE_SCRIPT = "return document.querySelector(arguments[0]).value;"
+GET_TEXT_SCRIPT = "return document.body.innerText;"
+# The page marks itself: a reload would erase the mark. The next abandon of
+# a merge gets the refusal that the server gives when Git fails.
+REFUSE_ABORT_SCRIPT = (
+    "window.__merge_marker = true;"
+    "var originalFetch = window.fetch;"
+    "window.fetch = function (input, init) {"
+    "  var url = input instanceof Request ? input.url : String(input);"
+    "  if (url.indexOf('/actions/git/sync/abort') !== -1) {"
+    "    return Promise.resolve(new Response('refused', {status: 422,"
+    "      headers: {'Content-Type': 'text/plain; charset=utf-8'}}));"
+    "  }"
+    "  return originalFetch.apply(window, arguments);"
+    "};"
+)
+# The abandon is slowed down and counted. The count is kept in the session of
+# the tab, which a reload does not erase.
+COUNT_SLOW_ABORT_SCRIPT = (
+    "sessionStorage.setItem('abort_posts', '0');"
+    "var originalFetch = window.fetch;"
+    "window.fetch = function (input, init) {"
+    "  var url = input instanceof Request ? input.url : String(input);"
+    "  var args = arguments;"
+    "  if (url.indexOf('/actions/git/sync/abort') === -1) {"
+    "    return originalFetch.apply(window, args);"
+    "  }"
+    "  sessionStorage.setItem('abort_posts',"
+    "    String(Number(sessionStorage.getItem('abort_posts')) + 1));"
+    "  return new Promise(function (resolve) {"
+    "    window.setTimeout(resolve, 1500);"
+    "  }).then(function () {"
+    "    return originalFetch.apply(window, args);"
+    "  });"
+    "};"
+)
+GET_ABORT_POSTS_SCRIPT = "return sessionStorage.getItem('abort_posts');"
+GET_NOTICE_TEXT_SCRIPT = (
+    "var notice = document.querySelector(arguments[0]);"
+    "return notice === null ? '' : notice.innerText;"
+)
+ASK_RELOAD_SCRIPT = "return window.sdocDesktop.onReload();"
+GET_MARKER_SCRIPT = "return window.__merge_marker === true;"
 WAIT_SECONDS = 40.0
 BANNED_WORDS = re.compile(
     r"\b(git|gitlab|commit|commits|push|pull|branch|merge|rebase|fatal|"
@@ -407,7 +470,214 @@ class Test(DesktopCase):
                 )
                 assert "steer left" in _read_document(workspace)
 
+    def test_006_the_update_window_shows_what_the_update_brought(self) -> None:
+        with tempfile.TemporaryDirectory() as root:
+            remote_url, _ = _create_remote(root)
+            workspace = os.path.join(root, "workspace")
+            os.makedirs(workspace)
+            with self._open_project(remote_url, workspace):
+                project_address = self.get_current_url()
+                Screen_ProjectIndex(self).do_click_on_first_document()
+                document_address = self.get_current_url()
+                self.open(project_address)
+
+                # The button of the bar is there, and the list of the left
+                # side has no state before an update: nothing was updated.
+                self.click(COMPARE_LINK)
+                self.assert_element(LEFT_FIELD)
+                assert "previous" not in self.execute_script(
+                    GET_VALUES_SCRIPT, LEFT_FIELD
+                )
+                self.open(
+                    urllib.parse.urljoin(
+                        project_address, "/diff?left_revision=previous"
+                    )
+                )
+                self.assert_text("No update of the project is recorded")
+                self._assert_no_word_of_git()
+
+                # The colleague changes a node, the user asks for the update.
+                head = self._read_head(workspace)
+                _push_change_of_colleague(
+                    remote_url,
+                    root,
+                    "The system shall steer.",
+                    "The system shall steer left.",
+                )
+                self.open(document_address)
+                TreeContextMenu(self).do_click_action("tree-update-action")
+                _wait_for(
+                    lambda: (
+                        "The project was updated."
+                        in self.get_text('[data-testid="update-message"]')
+                    ),
+                    WAIT_SECONDS,
+                    "The window does not say that the project was updated.",
+                )
+                _wait_for(
+                    lambda: self.is_element_visible(CHANGES_LINK),
+                    WAIT_SECONDS,
+                    "The window does not lead to what changed.",
+                )
+                self.click(CHANGES_LINK)
+
+                # The state before the update is on the left, the current
+                # state on the right, and the change is shown.
+                self.assert_element(LEFT_FIELD)
+                assert (
+                    self.execute_script(GET_VALUE_SCRIPT, LEFT_FIELD)
+                    == "previous"
+                )
+                assert (
+                    self.execute_script(GET_VALUE_SCRIPT, RIGHT_FIELD)
+                    == "current"
+                )
+                self.assert_element("turbo-frame#diff_result .diff")
+                self.assert_element_present('.diff details[modified="right"]')
+                self.click("#diff_right_open")
+                self.assert_text("steer left", ".diff_column[right]")
+                self.click(CHANGELOG_TAB)
+                self.assert_text(
+                    "Since you last looked (", "turbo-frame#diff_result"
+                )
+
+                # The identifier of the state is in no page, and no address
+                # reads another one.
+                assert head not in self.get_page_source()
+                self._assert_no_word_of_git()
+                for path_ in (
+                    f"/diff?left_revision={head}",
+                    f"/diff_result?left_revision={head}",
+                    "/diff?left_revision=previous~1",
+                    "/diff?right_revision=previous",
+                ):
+                    status = self.execute_script(GET_STATUS_SCRIPT, path_)
+                    assert status == 422, (path_, status)
+
+                # A second update has nothing to bring: no link to follow.
+                self.open(document_address)
+                TreeContextMenu(self).do_click_action("tree-update-action")
+                _wait_for(
+                    lambda: (
+                        "The project is up to date."
+                        in self.get_text('[data-testid="update-message"]')
+                    ),
+                    WAIT_SECONDS,
+                    "The window does not say that the project is up to date.",
+                )
+                self.assert_element_not_visible(CHANGES_LINK)
+
+    def test_007_a_resolved_merge_shows_what_changed(self) -> None:
+        with tempfile.TemporaryDirectory() as root:
+            remote_url, _ = _create_remote(root)
+            workspace = os.path.join(root, "workspace")
+            os.makedirs(workspace)
+            with self._open_project(remote_url, workspace) as test_server:
+                form = self._open_editor_and_type(1)
+                _push_change_of_colleague(
+                    remote_url,
+                    root,
+                    "The system shall brake.",
+                    "The system shall brake hard.",
+                )
+                self._trigger_update(test_server)
+                form.do_form_submit()
+                self._wait_for_window()
+
+                # The user takes the text of the colleague. The window of the
+                # update opens before the page reloads, and it leads to the
+                # state before the merge.
+                self.click(KEEP_SERVER)
+                self.click(FINISH)
+                _wait_for(
+                    lambda: self.is_element_visible(CHANGES_LINK),
+                    WAIT_SECONDS,
+                    "The window does not lead to what changed.",
+                )
+                self.click(CHANGES_LINK)
+
+                self.assert_element(LEFT_FIELD)
+                assert (
+                    self.execute_script(GET_VALUE_SCRIPT, LEFT_FIELD)
+                    == "previous"
+                )
+                self.assert_element("turbo-frame#diff_result .diff")
+                self.click("#diff_right_open")
+                self.assert_text("brake hard", ".diff_column[right]")
+
     # ---- What the tests do with the application
+
+    def _read_head(self, workspace: str) -> str:
+        repo = Repo(workspace)
+        try:
+            return str(repo.head.commit.hexsha)
+        finally:
+            repo.close()
+
+    def test_008_a_refused_abandon_keeps_the_page_and_the_window(self) -> None:
+        with tempfile.TemporaryDirectory() as root:
+            remote_url, _ = _create_remote(root)
+            workspace = os.path.join(root, "workspace")
+            os.makedirs(workspace)
+            with self._open_project(remote_url, workspace) as test_server:
+                form = self._open_editor_and_type(1)
+                _push_change_of_colleague(
+                    remote_url,
+                    root,
+                    "The system shall brake.",
+                    "The system shall brake hard.",
+                )
+                self._trigger_update(test_server)
+                form.do_form_submit()
+                self._wait_for_window()
+
+                # The server asked for a reload, and the page waits for the
+                # window. It then refuses the abandon: the merge stays open,
+                # the window stays, and the reload keeps waiting.
+                assert self.execute_script(ASK_RELOAD_SCRIPT) is False
+                self.execute_script(REFUSE_ABORT_SCRIPT)
+                self.click(ABORT)
+                # The note shows the text that the server gave.
+                self.wait_for_text_visible("refused", NOTICE)
+                assert self.execute_script(GET_MARKER_SCRIPT) is True
+                assert self.is_element_visible(DIALOG)
+
+    def test_009_a_double_click_on_abandon_sends_one_request(self) -> None:
+        with tempfile.TemporaryDirectory() as root:
+            remote_url, _ = _create_remote(root)
+            workspace = os.path.join(root, "workspace")
+            os.makedirs(workspace)
+            with self._open_project(remote_url, workspace) as test_server:
+                form = self._open_editor_and_type(1)
+                _push_change_of_colleague(
+                    remote_url,
+                    root,
+                    "The system shall brake.",
+                    "The system shall brake hard.",
+                )
+                self._trigger_update(test_server)
+                form.do_form_submit()
+                self._wait_for_window()
+                self.execute_script(COUNT_SLOW_ABORT_SCRIPT)
+
+                # The button is outside of the form, and the request lasts:
+                # the second click finds the buttons of the window disabled.
+                self.double_click(ABORT)
+                assert self.is_element_enabled(ABORT) is False
+                assert self.is_element_enabled(FINISH) is False
+                _wait_for(
+                    lambda: not self.is_element_visible(DIALOG),
+                    WAIT_SECONDS,
+                    "The window of the merge did not close.",
+                )
+
+                assert self.execute_script(GET_ABORT_POSTS_SCRIPT) == "1"
+                assert self.execute_script(GET_NOTICE_TEXT_SCRIPT, NOTICE) == ""
+
+    def _assert_no_word_of_git(self) -> None:
+        text = self.execute_script(GET_TEXT_SCRIPT)
+        found = BANNED_WORDS.search(text)
+        assert found is None, found
 
     def _wait_for_window(self) -> None:
         _wait_for(

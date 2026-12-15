@@ -43,6 +43,9 @@ A refusal of the server, a protected branch for example, is a refusal.
 
 The queue tries again after a growing wait, up to one minute, and at once
 when the user saves or when a session comes back.
+
+A folder that the application forgets is not read any more. Its commits stay
+in Git, and they go again when the project is opened from that folder.
 """
 
 import logging
@@ -274,6 +277,19 @@ class SendQueue:
                 state.failure_count = 0
         self._wake_event.set()
 
+    def forget_folder(self, folder: str) -> None:
+        """
+        Stop reading a folder: the application forgot it or left it for
+        another one. The caller removes the folder from the settings first,
+        or the next reading would bring it back. Nothing is deleted: the
+        commits that were not sent stay in the folder.
+        """
+        key = _get_key(folder)
+        with self._lock:
+            self._extra_folders.discard(key)
+            self._dirty.discard(key)
+            self._states.pop(key, None)
+
     def wake(self) -> None:
         """Try again now, for every folder: a session came back or went."""
         with self._lock:
@@ -309,6 +325,10 @@ class SendQueue:
             if self._stop_event.is_set():
                 return
             key = _get_key(folder_)
+            if not self._is_tracked(key):
+                # The folder was forgotten, or left for another one, since
+                # the list was read: it is not sent from, due or not.
+                continue
             with self._lock:
                 state = self._states.get(key)
                 is_due = (
@@ -351,6 +371,24 @@ class SendQueue:
         with self._lock:
             folders |= self._extra_folders
         return sorted(folders)
+
+    def _is_tracked(self, key: str) -> bool:
+        """
+        True when the settings keep the folder, or a commit made in it was
+        announced and the folder was not forgotten since. The settings are
+        read before the lock is taken: a slow share must not block `notify`
+        and `get_status`. The settings change before `forget_folder` runs, so
+        a folder forgotten between the two reads is still seen as followed
+        once. The check in `_process_round` and the stopped server of the
+        project bound what that can send.
+        """
+        is_kept = any(
+            _get_key(folder_) == key for folder_ in self._get_folders().values()
+        )
+        if is_kept:
+            return True
+        with self._lock:
+            return key in self._extra_folders
 
     def _process_folder_safely(self, folder: str) -> None:
         """Look at a folder. An error of this folder is its own state."""
@@ -406,6 +444,10 @@ class SendQueue:
         if not gate.acquire(timeout=self._gate_timeout_seconds):
             # The project is busy: the next round, the others go first.
             self._postpone(key)
+            return False
+        if not self._is_tracked(key):
+            # Forgotten while the gate was awaited.
+            gate.release()
             return False
         try:
             decision = self._read_state(service, folder)

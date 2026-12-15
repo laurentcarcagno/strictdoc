@@ -52,6 +52,9 @@
       {% endtrans %}{% endfilter %},
       reloadWaiting: {% filter tojson %}{% trans trimmed %}
         The project was updated. The page reloads when you close the editor.
+      {% endtrans %}{% endfilter %},
+      abandonFailed: {% filter tojson %}{% trans trimmed %}
+        The update could not be cancelled. Nothing was lost: try again.
       {% endtrans %}{% endfilter %}
     };
     var SIGNAL_URL = "/__desktop/editing";
@@ -101,6 +104,7 @@
     var isEditing = false;
     var isPaused = false;
     var isReloadWaiting = false;
+    var isMergeAbandoned = false;
     var renewTimer = null;
     var checkScheduled = false;
 
@@ -351,10 +355,20 @@
       });
     }
 
-    // The window "Update the project" shows what the update did: the page
-    // that the update asks to reload waits until the user closes it.
+    // The window "Update the project" shows what the update did, and the
+    // merge window comes before it: the page that the update asks to reload
+    // waits until the user closes them. An abandoned merge leaves nothing to
+    // show: its window stays on the page until the reload.
     function isUpdateDialogOpen() {
-      return document.querySelector(".desktop-update-dialog") !== null;
+      if (
+        document.querySelector(".desktop-update-dialog") !== null
+      ) {
+        return true;
+      }
+      return (
+        !isMergeAbandoned &&
+        document.querySelector(".gs-dialog--merge") !== null
+      );
     }
 
     function check() {
@@ -451,6 +465,88 @@
         return response;
       });
     };
+
+    // The user abandons the merge: the server asks for the reload as soon
+    // as the files are back, and its window must not hold the reload. The
+    // form is sent here, not by the browser, to know the answer: the flag is
+    // raised only when the server accepted the abandon. A refusal (or a
+    // request that does not arrive) leaves the merge open: its window stays
+    // with the message, and the page does not reload under the choices that
+    // are not sent yet.
+    document.addEventListener(
+      "submit",
+      function (event) {
+        var form = event.target;
+        if (
+          !(form instanceof Element) ||
+          form.getAttribute("action") !== "/actions/git/sync/abort"
+        ) {
+          return;
+        }
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        // The buttons of the form, the ones that belong to it from outside
+        // (the attribute "form"), and the one that finishes the document of
+        // the merge window: none of them may send a second request while
+        // this one runs.
+        var buttons = Array.prototype.slice.call(
+          form.querySelectorAll("button, input[type=submit]")
+        );
+        var candidates = [document.getElementById("gs-finish")];
+        if (form.id !== "") {
+          candidates = candidates.concat(
+            Array.prototype.slice.call(
+              document.querySelectorAll('[form="' + form.id + '"]')
+            )
+          );
+        }
+        candidates.forEach(function (candidate) {
+          if (candidate !== null && buttons.indexOf(candidate) < 0) {
+            buttons.push(candidate);
+          }
+        });
+        // A button can be disabled already (the document is not finished):
+        // it is left as it was after a failure.
+        var wereDisabled = buttons.map(function (button) {
+          return button.disabled;
+        });
+        var setButtonsDisabled = function (isDisabled) {
+          buttons.forEach(function (button, index) {
+            button.disabled = isDisabled ? true : wereDisabled[index];
+          });
+        };
+        setButtonsDisabled(true);
+        window
+          .fetch(form.getAttribute("action"), {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { Accept: "text/html" }
+          })
+          .then(function (response) {
+            if (response.ok) {
+              isMergeAbandoned = true;
+              scheduleCheck();
+              return null;
+            }
+            setButtonsDisabled(false);
+            // Only the text of the route is shown: a refusal of the role is
+            // a page, not a sentence.
+            var contentType = response.headers.get("Content-Type") || "";
+            if (contentType.indexOf("text/plain") !== 0) {
+              showNotice(TEXTS.abandonFailed);
+              return null;
+            }
+            return response.text().then(function (text) {
+              showNotice(text !== "" ? text : TEXTS.abandonFailed);
+            });
+          })
+          .catch(function () {
+            setButtonsDisabled(false);
+            showNotice(TEXTS.abandonFailed);
+          });
+      },
+      true
+    );
 
     new MutationObserver(scheduleCheck).observe(document.documentElement, {
       childList: true,

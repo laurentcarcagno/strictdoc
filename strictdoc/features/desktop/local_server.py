@@ -67,6 +67,7 @@ from strictdoc.features.desktop.project_status import (
     SendState,
     get_project_status,
 )
+from strictdoc.features.desktop.project_switch import give_project_switch
 from strictdoc.features.desktop.project_sync import (
     create_sync_routes,
     get_merge_key,
@@ -386,7 +387,8 @@ def create_project_application(
     Every commit goes to the queue that sends it (send_queue). The gate of the
     project, the commit at the end of a write request, the route of the status
     and the indicator of the pages are the ones of the application only: the
-    web server has none of them.
+    web server has none of them. The same goes for the project picker of the
+    sidebar.
     """
     runtime = _get_runtime_of_config(project_config)
     generation = runtime.get_change_generation() if runtime is not None else 0
@@ -420,6 +422,7 @@ def create_project_application(
         application,
         git_access if git_access is not None else GitAccess(),
     )
+    give_project_switch(application, project_config)
     return application
 
 

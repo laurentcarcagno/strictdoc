@@ -9,10 +9,13 @@ from git import Actor, GitCommandError, Repo
 from strictdoc.features.desktop import workspace
 from strictdoc.features.desktop.git_access import GitAccess
 from strictdoc.features.desktop.workspace import (
+    AddressMatch,
     FolderStatus,
     WorkspaceError,
+    check_existing_clone,
     check_folder,
     clone_project,
+    match_project_address,
     normalize_clone_url,
     pull_project,
 )
@@ -481,3 +484,191 @@ def test_026_a_clone_address_with_credentials_is_refused_in_the_language(
     assert expected in str(exception_info.value)
     assert SECRET not in str(exception_info.value)
     assert not folder.exists()
+
+
+@pytest.mark.parametrize(
+    ("origin_url", "clone_url"),
+    [
+        (CLONE_URL, CLONE_URL),
+        ("https://gitlab.example.org/team/project", CLONE_URL),
+        ("https://GITLAB.example.org/team/project.git", CLONE_URL),
+        ("https://gitlab.example.org/TEAM/Project.git", CLONE_URL),
+        (
+            "ssh://git@gitlab.example.org/team/project.git",
+            "ssh://gitlab.example.org/team/project.git",
+        ),
+        ("file:///data/remote.git", "file:///data/remote"),
+    ],
+)
+def test_027_match_of_two_spellings_of_one_project(
+    origin_url: str, clone_url: str
+) -> None:
+    assert match_project_address(origin_url, clone_url) is AddressMatch.SAME
+
+
+def test_028_ssh_address_of_the_same_project_is_another_address() -> None:
+    match = match_project_address(
+        "git@gitlab.example.org:team/project.git", CLONE_URL
+    )
+
+    assert match is AddressMatch.OTHER_ADDRESS
+
+
+@pytest.mark.parametrize(
+    ("origin_url", "clone_url"),
+    [
+        ("https://gitlab.example.org/team/other.git", CLONE_URL),
+        ("https://other.example.org/team/project.git", CLONE_URL),
+        ("https://gitlab.example.org/project.git", CLONE_URL),
+        ("file:///data/Remote", "file:///data/remote"),
+    ],
+)
+def test_029_other_path_or_host_is_another_project(
+    origin_url: str, clone_url: str
+) -> None:
+    assert (
+        match_project_address(origin_url, clone_url)
+        is AddressMatch.OTHER_PROJECT
+    )
+
+
+def test_030_folder_whose_origin_is_ssh_is_refused_with_the_expected_address(
+    tmp_path: Path,
+) -> None:
+    folder = _create_folder_with_origin(
+        tmp_path, "git@gitlab.example.org:team/project.git"
+    )
+
+    opening_check = check_folder(str(folder), CLONE_URL)
+    existing_check = check_existing_clone(str(folder), CLONE_URL)
+
+    for check_ in (opening_check, existing_check):
+        assert check_.status is FolderStatus.REFUSED
+        assert CLONE_URL in check_.reason
+        assert "ssh://gitlab.example.org/team/project" in check_.reason
+
+
+def test_031_folder_of_the_project_in_another_case_is_accepted(
+    tmp_path: Path,
+) -> None:
+    folder = _create_folder_with_origin(
+        tmp_path, "https://gitlab.example.org/TEAM/Project.git"
+    )
+
+    assert (
+        check_folder(str(folder), CLONE_URL).status
+        is FolderStatus.SAME_REPOSITORY
+    )
+    assert (
+        check_existing_clone(str(folder), CLONE_URL).status
+        is FolderStatus.SAME_REPOSITORY
+    )
+
+
+def test_032_existing_clone_check_refuses_an_empty_folder_and_a_folder_without_the_project(
+    tmp_path: Path,
+) -> None:
+    empty_folder = tmp_path / "empty"
+    empty_folder.mkdir()
+    files_folder = tmp_path / "files"
+    files_folder.mkdir()
+    (files_folder / "notes.txt").write_text("notes")
+    (tmp_path / "clone").mkdir()
+    (tmp_path / "other").mkdir()
+    clone_folder = _create_folder_with_origin(tmp_path / "clone", CLONE_URL)
+    sub_folder = clone_folder / "sub"
+    sub_folder.mkdir()
+    (sub_folder / "file.txt").write_text("x")
+    other_folder = _create_folder_with_origin(
+        tmp_path / "other", "https://gitlab.example.org/team/other.git"
+    )
+
+    empty_check = check_existing_clone(str(empty_folder), CLONE_URL)
+    files_check = check_existing_clone(str(files_folder), CLONE_URL)
+    sub_check = check_existing_clone(str(sub_folder), CLONE_URL)
+    clone_check = check_existing_clone(str(clone_folder), CLONE_URL)
+    other_check = check_existing_clone(str(other_folder), CLONE_URL)
+    opening_check = check_folder(str(empty_folder), CLONE_URL)
+
+    assert empty_check.status is FolderStatus.REFUSED
+    assert "is empty" in empty_check.reason
+    assert files_check.status is FolderStatus.REFUSED
+    assert "does not hold this project" in files_check.reason
+    assert sub_check.status is FolderStatus.REFUSED
+    assert "does not hold this project" in sub_check.reason
+    assert clone_check.status is FolderStatus.SAME_REPOSITORY
+    assert other_check.status is FolderStatus.REFUSED
+    assert "another project" in other_check.reason
+    assert opening_check.status is FolderStatus.EMPTY
+
+
+def test_033_existing_clone_refusals_are_in_french(tmp_path: Path) -> None:
+    empty_folder = tmp_path / "empty"
+    empty_folder.mkdir()
+    (tmp_path / "ssh").mkdir()
+    ssh_folder = _create_folder_with_origin(
+        tmp_path / "ssh", "git@gitlab.example.org:team/project.git"
+    )
+    i18n.set_language("fr")
+
+    empty_check = check_existing_clone(str(empty_folder), CLONE_URL)
+    ssh_check = check_existing_clone(str(ssh_folder), CLONE_URL)
+
+    assert "est vide" in empty_check.reason
+    assert "contient ce projet, reçu depuis une autre adresse" in (
+        ssh_check.reason
+    )
+    assert CLONE_URL in ssh_check.reason
+
+
+@pytest.mark.parametrize(
+    ("origin_url", "clone_url", "expected_match"),
+    [
+        (
+            "https://gitlab.example.org:443/team/project.git",
+            CLONE_URL,
+            AddressMatch.SAME,
+        ),
+        (
+            "http://gitlab.example.org:80/team/project.git",
+            "http://gitlab.example.org/team/project.git",
+            AddressMatch.SAME,
+        ),
+        (
+            "ssh://git@gitlab.example.org:22/team/project.git",
+            "ssh://gitlab.example.org/team/project.git",
+            AddressMatch.SAME,
+        ),
+        (
+            "https://gitlab.example.org:8443/team/project.git",
+            CLONE_URL,
+            AddressMatch.OTHER_ADDRESS,
+        ),
+        (
+            "https://gitlab.example.org:80/team/project.git",
+            CLONE_URL,
+            AddressMatch.OTHER_ADDRESS,
+        ),
+    ],
+)
+def test_034_port_of_the_scheme_is_ignored_in_the_comparison(
+    origin_url: str, clone_url: str, expected_match: AddressMatch
+) -> None:
+    assert match_project_address(origin_url, clone_url) is expected_match
+
+
+def test_034b_folder_whose_origin_has_the_default_port_is_accepted(
+    tmp_path: Path,
+) -> None:
+    folder = _create_folder_with_origin(
+        tmp_path, "https://gitlab.example.org:443/team/project.git"
+    )
+
+    assert (
+        check_folder(str(folder), CLONE_URL).status
+        is FolderStatus.SAME_REPOSITORY
+    )
+    assert (
+        check_existing_clone(str(folder), CLONE_URL).status
+        is FolderStatus.SAME_REPOSITORY
+    )

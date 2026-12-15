@@ -36,6 +36,12 @@ from strictdoc.features.desktop.git_access import (
     DesktopGitService,
     GitAccess,
 )
+from strictdoc.features.desktop.last_update import (
+    LastUpdate,
+    mark_viewed,
+    read_last_update,
+    remember_update,
+)
 from strictdoc.features.desktop.local_server import (
     LocalServer,
     create_desktop_project_config,
@@ -2404,3 +2410,300 @@ def test_073_the_documents_are_read_once_for_a_commenter_with_two_conflicts(
     assert len(reads) == 2
     assert "by the colleague" in project.read(first)
     assert "by the colleague" in project.read(second)
+
+
+# The state of the project that an update leaves behind, in the profile.
+
+
+def _get_head(project: Project) -> str:
+    repo = Repo(project.folder)
+    try:
+        return str(repo.head.commit.hexsha)
+    finally:
+        repo.close()
+
+
+def _read_kept(project: Project) -> Optional[LastUpdate]:
+    return read_last_update(str(project.folder))
+
+
+def _keep_as_looked_at(project: Project) -> LastUpdate:
+    """A state that the user looked at: only an update may replace it."""
+    folder = str(project.folder)
+    head = _get_head(project)
+    remember_update(folder, head)
+    record = read_last_update(folder)
+    assert record is not None
+    mark_viewed(folder, record.commit)
+    record = read_last_update(folder)
+    assert record is not None
+    assert record.viewed is True
+    return record
+
+
+def test_074_a_fast_forward_remembers_the_commit_before(
+    project: Project,
+) -> None:
+    head = _get_head(project)
+    assert _read_kept(project) is None
+    project.colleague_changes("shall steer", "shall steer left")
+
+    assert project.synchronize() is True
+
+    record = _read_kept(project)
+    assert record is not None
+    assert record.commit == head
+    assert record.commit != _get_head(project)
+    assert record.viewed is False
+    assert record.get_date_text() != ""
+
+
+def test_075_a_state_that_was_not_looked_at_stays_through_the_next_updates(
+    project: Project,
+) -> None:
+    first_head = _get_head(project)
+    project.colleague_changes("shall steer", "shall steer left")
+    project.synchronize()
+    first = _read_kept(project)
+    assert first is not None and first.commit == first_head
+
+    # A second update that nobody looked at: both are in the comparison.
+    project.colleague_changes("shall steer left", "shall steer left now")
+    assert project.synchronize() is True
+    assert _read_kept(project) == first
+    # Nothing to bring changes nothing either.
+    assert project.synchronize() is False
+    assert _read_kept(project) == first
+
+    # After a look, the page opens again the same way until the next update.
+    mark_viewed(str(project.folder), first_head)
+    viewed = _read_kept(project)
+    assert viewed is not None and viewed.viewed is True
+    assert project.synchronize() is False
+    assert _read_kept(project) == viewed
+
+    # The next update keeps the state before it, and only it.
+    third_head = _get_head(project)
+    project.colleague_changes("shall steer left now", "shall steer right")
+    assert project.synchronize() is True
+    replaced = _read_kept(project)
+    assert replaced is not None
+    assert replaced.commit == third_head
+    assert replaced.viewed is False
+
+
+def test_076_a_merge_without_a_question_remembers_the_commit_before(
+    project: Project,
+) -> None:
+    project.change_statement("shall brake", "shall brake hard", AUTHOR_ACTOR)
+    head = _get_head(project)
+    project.colleague_changes("shall steer", "shall steer left")
+
+    assert project.synchronize("author") is True
+
+    record = _read_kept(project)
+    assert project.get_parents() == 2
+    assert record is not None
+    assert record.commit == head
+    assert record.commit != _get_head(project)
+
+
+def test_077_a_merge_that_waits_remembers_nothing_until_it_is_resolved(
+    tmp_path: Path,
+) -> None:
+    project = Project(tmp_path)
+    client = TestClient(_create_application(project))
+    runtime = get_project_runtime(str(project.folder))
+    _make_conflict_with_runtime(project, runtime)
+    # While the merge is in progress, HEAD is still the commit of the user.
+    head = _get_head(project)
+    assert _read_kept(project) is None
+    choices = _read_choices(_get_conflict_regions(client))
+
+    answer = client.post(
+        "/actions/git/sync/resolve",
+        data={
+            "file": "doc.sdoc",
+            "texts": json.dumps(
+                {
+                    region_: texts_["server"]
+                    for region_, texts_ in choices.items()
+                }
+            ),
+        },
+    )
+
+    assert answer.status_code == 200, answer.text
+    record = _read_kept(project)
+    assert record is not None
+    assert record.commit == head
+    assert record.commit != _get_head(project)
+    assert record.viewed is False
+    runtime.leases.close()
+
+
+def test_078_an_abandoned_blocked_dropped_or_deferred_update_keeps_the_record(
+    tmp_path: Path,
+) -> None:
+    def create_project(name: str) -> Project:
+        root = tmp_path / name
+        root.mkdir()
+        return Project(root)
+
+    # Abandoned (the model of test_018).
+    abandoned = create_project("abandoned")
+    client = TestClient(_create_application(abandoned))
+    runtime = get_project_runtime(str(abandoned.folder))
+    _make_conflict_with_runtime(abandoned, runtime)
+    kept = _keep_as_looked_at(abandoned)
+    assert client.post("/actions/git/sync/abort").status_code == 200
+    assert _read_kept(abandoned) == kept
+    runtime.leases.close()
+
+    # Blocked (the model of test_058).
+    blocked = create_project("blocked")
+    blocked.colleague_sends(
+        {"doc.sdoc": DOCUMENT + "\n[TEXT]\nSTATEMENT: Intro.\n"}
+    )
+    assert blocked.synchronize("author") is True
+    blocked.change_statement(
+        "STATEMENT: Intro.\n",
+        "STATEMENT: Intro.\n" + _get_comment_block("c0ffee01"),
+        AUTHOR_ACTOR,
+    )
+    blocked.colleague_changes(
+        "STATEMENT: Intro.\n", "STATEMENT: Intro, changed.\n"
+    )
+    kept = _keep_as_looked_at(blocked)
+    assert blocked.synchronize("reader") is False
+    assert blocked.runtime.sync_notice_state == "update_blocked"
+    assert _read_kept(blocked) == kept
+
+    # Dropped, with no guard to ask (the model of test_068).
+    dropped = create_project("dropped")
+    dropped.change_statement(
+        "STATEMENT: The system shall brake.\n",
+        "STATEMENT: The system shall brake.\n"
+        + _get_comment_block("c0ffee09", author="rev"),
+        AUTHOR_ACTOR,
+    )
+    dropped.colleague_changes(
+        "STATEMENT: The system shall brake.\n",
+        "STATEMENT: The system shall brake hard.\nRATIONALE: Wet roads.\n",
+    )
+    kept = _keep_as_looked_at(dropped)
+    assert dropped.synchronize("reader", user="rev", has_guard=False) is False
+    assert _read_kept(dropped) == kept
+
+    # Deferred, with nothing kept before (the model of test_007).
+    deferred = create_project("deferred")
+    deferred.colleague_changes("shall steer", "shall steer left")
+    deferred.runtime.leases.renew("page-1")
+    with pytest.raises(UpdateDeferredError):
+        deferred.synchronize()
+    assert _read_kept(deferred) is None
+    deferred.runtime.leases.close()
+
+
+@pytest.mark.parametrize("role", ["reader", "reviewer"])
+def test_079_a_merge_for_a_commenter_remembers_the_commit_before(
+    project: Project, role: str
+) -> None:
+    project.change_statement("shall brake", "shall brake hard", AUTHOR_ACTOR)
+    project.colleague_changes("shall brake", "shall brake softly")
+    head = _get_head(project)
+
+    assert project.synchronize(role) is True
+
+    assert "brake softly" in project.read()
+    record = _read_kept(project)
+    assert record is not None
+    assert record.commit == head
+    assert record.viewed is False
+
+
+def test_080_the_update_window_offers_what_changed_after_a_change_only(
+    tmp_path: Path,
+) -> None:
+    project = Project(tmp_path)
+    client = TestClient(_create_application(project))
+    runtime = get_project_runtime(str(project.folder))
+    project.colleague_changes("shall steer", "shall steer left")
+
+    changed = client.post("/actions/git/sync")
+    nothing = client.post("/actions/git/sync")
+    asked = client.get("/actions/git/sync_dialog").text
+    resolved = client.get("/actions/git/sync_dialog?merged=1&pushed=0").text
+
+    assert changed.json()["state"] == "updated"
+    assert changed.json()["changes"] is True
+    assert nothing.json()["state"] == "up_to_date"
+    assert nothing.json()["changes"] is False
+    assert re.search(r'data-testid="update-changes"[^>]* hidden', asked)
+    assert not re.search(r'data-testid="update-changes"[^>]* hidden', resolved)
+    assert 'href="/diff?left_revision=previous"' in asked
+    assert 'href="/diff?left_revision=previous"' in resolved
+    for page_ in (asked, resolved):
+        words = BANNED_WORDS.findall(_get_visible_text(page_))
+        assert words == [], words
+        assert "See what changed" in _get_visible_text(page_)
+    runtime.leases.close()
+
+
+def test_081_a_failure_of_the_kept_state_check_never_stops_an_update(
+    project: Project, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project.colleague_changes("shall steer", "shall steer left")
+    project.synchronize()
+    first = _read_kept(project)
+    assert first is not None
+
+    def fail(*_: object) -> bool:
+        raise RuntimeError("Git is gone")
+
+    monkeypatch.setattr(DesktopGitService, "is_in_history", fail)
+    project.colleague_changes("shall steer left", "shall steer right")
+
+    assert project.synchronize() is True
+    assert _read_kept(project) == first
+    assert "shall steer right" in (project.folder / "doc.sdoc").read_text(
+        encoding="utf-8"
+    )
+
+
+def _fail_to_remember(*_: object, **__: object) -> None:
+    raise RuntimeError("The profile cannot be written")
+
+
+def test_082_a_failure_to_keep_the_state_never_stops_a_fast_forward(
+    project: Project, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(project_sync, "remember_update", _fail_to_remember)
+    revision = project.runtime.revision
+    project.colleague_changes("shall steer", "shall steer left")
+
+    assert project.synchronize() is True
+
+    assert "shall steer left" in project.read()
+    assert project.runtime.revision > revision
+    assert project.rebuilt == ["rebuilt"]
+    assert _read_kept(project) is None
+
+
+def test_083_a_failure_to_keep_the_state_never_stops_a_merge(
+    project: Project, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(project_sync, "remember_update", _fail_to_remember)
+    revision = project.runtime.revision
+    project.change_statement("shall brake", "shall brake hard", AUTHOR_ACTOR)
+    project.colleague_changes("shall steer", "shall steer left")
+
+    assert project.synchronize("author") is True
+
+    assert project.get_parents() == 2
+    assert "shall steer left" in project.read()
+    assert "shall brake hard" in project.read()
+    assert project.runtime.revision > revision
+    assert project.rebuilt == ["rebuilt"]
+    assert len(project.queue.notified) == 1
+    assert _read_kept(project) is None

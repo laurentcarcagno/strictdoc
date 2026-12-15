@@ -764,3 +764,19 @@ def test_036_without_a_window_the_sign_out_goes_back_to_the_home_page(
         assert response.headers["location"] == "/"
     finally:
         home.close()
+
+
+def test_037_the_authorization_asks_the_given_scopes() -> None:
+    def get_scope(**options: str) -> str:
+        url = build_authorization_url(
+            gitlab_url="https://gitlab.example.org",
+            client_id="the-client",
+            redirect_uri="http://127.0.0.1:5000/__desktop/oauth/callback",
+            state="the-state",
+            code_challenge=RFC_CHALLENGE,
+            **options,
+        )
+        return parse_qs(urlparse(url).query)["scope"][0]
+
+    assert get_scope() == OAUTH_SCOPES
+    assert get_scope(scopes="api") == "api"

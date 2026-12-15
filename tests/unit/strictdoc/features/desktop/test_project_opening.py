@@ -1,5 +1,6 @@
 import json
 import os
+import threading
 import time
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional
@@ -11,15 +12,19 @@ from starlette.testclient import TestClient
 from strictdoc.features.desktop import window
 from strictdoc.features.desktop.home_app import create_home_app
 from strictdoc.features.desktop.project_opener import ProjectOpener
+from strictdoc.features.desktop.project_runtime import get_project_runtime
 from strictdoc.features.desktop.project_servers import ProjectServerManager
+from strictdoc.features.desktop.send_queue import SendQueue
 from strictdoc.features.desktop.settings import (
     DesktopSettings,
     load_settings,
     save_settings,
 )
+from strictdoc.features.desktop.workspace import normalize_clone_url
 from strictdoc.features.i18n import i18n
 
 IDENTIFIER = "demo/isis"
+ACTOR = Actor("Test", "test@example.org")
 START_URL = "http://127.0.0.1:5999/__desktop/start?code=abc"
 DIRECT_URL = "http://127.0.0.1:5999/"
 
@@ -318,9 +323,7 @@ def test_009_dialog_of_the_window_gives_the_folder(
     folder = tmp_path / "chosen"
     folder.mkdir()
     monkeypatch.setattr(window, "is_window_open", lambda: True)
-    monkeypatch.setattr(
-        window, "choose_folder", lambda _initial_folder: str(folder)
-    )
+    monkeypatch.setattr(window, "choose_folder", lambda _: str(folder))
 
     response = client.post("/projects/open", data={"identifier": IDENTIFIER})
 
@@ -336,7 +339,7 @@ def test_010_cancelled_dialog_goes_back_to_the_catalog(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(window, "is_window_open", lambda: True)
-    monkeypatch.setattr(window, "choose_folder", lambda _initial_folder: None)
+    monkeypatch.setattr(window, "choose_folder", lambda _: None)
 
     response = client.post("/projects/open", data={"identifier": IDENTIFIER})
 
@@ -354,9 +357,7 @@ def test_011_refused_folder_of_the_dialog_offers_the_dialog_again(
     folder.mkdir()
     (folder / "notes.txt").write_text("notes")
     monkeypatch.setattr(window, "is_window_open", lambda: True)
-    monkeypatch.setattr(
-        window, "choose_folder", lambda _initial_folder: str(folder)
-    )
+    monkeypatch.setattr(window, "choose_folder", lambda _: str(folder))
 
     response = client.post("/projects/open", data={"identifier": IDENTIFIER})
 
@@ -416,3 +417,423 @@ def test_015_screens_are_in_french_when_the_language_is_french(
     assert "n&#39;est pas vide" in refused_page.text
     assert "Clonage du projet ISIS" in job_page.text
     assert "Retour au catalogue" in job_page.text
+
+
+def _open_project(
+    client: TestClient, tmp_path: Path, name: str = "workspace"
+) -> Path:
+    """Open the project in a new folder, and wait for its server."""
+    folder = tmp_path / name
+    folder.mkdir()
+    job_url = _post_folder(client, str(folder)).headers["location"]
+    assert _wait_for_job(client, job_url)["state"] == "done"
+    return folder
+
+
+def _commit_locally(folder: Path, name: str) -> None:
+    (folder / name).write_text(name)
+    repo = Repo(folder)
+    repo.index.add([name])
+    repo.index.commit(f"Add {name}", author=ACTOR, committer=ACTOR)
+    repo.close()
+
+
+def _count_commits(folder: Path) -> int:
+    repo = Repo(folder)
+    try:
+        return len(list(repo.iter_commits()))
+    finally:
+        repo.close()
+
+
+def _clone(environment: Environment, folder: Path) -> Path:
+    Repo.clone_from(environment.clone_url, str(folder)).close()
+    return folder
+
+
+def _forget(client: TestClient, folder: Path) -> Any:
+    return client.post(
+        "/projects/forget/confirm",
+        data={"identifier": IDENTIFIER, "folder": str(folder)},
+    )
+
+
+def _change_folder(client: TestClient, folder: Path) -> Any:
+    return client.post(
+        "/projects/change-folder/apply",
+        data={"identifier": IDENTIFIER, "folder": str(folder)},
+    )
+
+
+def test_016_home_shows_the_folder_and_the_actions_of_a_project_on_the_computer(
+    client: TestClient, tmp_path: Path
+) -> None:
+    before = client.get("/").text
+    folder = _open_project(client, tmp_path)
+
+    page = client.get("/").text
+    client.post("/projects/close", data={"identifier": IDENTIFIER})
+    closed_page = client.get("/").text
+
+    assert 'data-testid="catalog-project-folder"' not in before
+    assert 'data-testid="catalog-project-forget"' not in before
+    assert f"Folder: {folder}" in page
+    assert 'data-testid="catalog-project-close"' in page
+    assert 'data-testid="catalog-project-change-folder"' in page
+    assert 'data-testid="catalog-project-forget"' in page
+    assert 'data-testid="catalog-project-close"' not in closed_page
+    assert 'data-testid="catalog-project-forget"' in closed_page
+
+
+def test_017_close_stops_the_server_and_keeps_the_folder(
+    client: TestClient, environment: Environment, tmp_path: Path
+) -> None:
+    folder = _open_project(client, tmp_path)
+
+    response = client.post("/projects/close", data={"identifier": IDENTIFIER})
+
+    assert response.status_code == 303
+    assert response.headers["location"] == "/"
+    assert not environment.servers[0].is_running
+    assert environment.get_project_folders() == {IDENTIFIER: str(folder)}
+    reopening = client.post("/projects/open", data={"identifier": IDENTIFIER})
+    assert reopening.status_code == 303
+    assert reopening.headers["location"].startswith("/jobs/")
+    assert _wait_for_job(client, reopening.headers["location"])["state"] == (
+        "done"
+    )
+    assert len(environment.servers) == 2
+    assert environment.servers[1].is_running
+
+
+def test_018_close_is_refused_while_an_editor_is_open(
+    client: TestClient, environment: Environment, tmp_path: Path
+) -> None:
+    folder = _open_project(client, tmp_path)
+    leases = get_project_runtime(str(folder)).leases
+    leases.renew("page-1")
+    try:
+        response = client.post(
+            "/projects/close", data={"identifier": IDENTIFIER}
+        )
+    finally:
+        leases.release("page-1")
+
+    assert response.status_code == 200
+    assert "An editor is open in this project" in response.text
+    assert environment.servers[0].is_running
+    assert environment.get_project_folders() == {IDENTIFIER: str(folder)}
+
+
+def test_019_forget_page_names_the_folder_and_the_changes_not_sent(
+    client: TestClient, tmp_path: Path
+) -> None:
+    folder = _open_project(client, tmp_path)
+    _commit_locally(folder, "local.txt")
+
+    response = client.post("/projects/forget", data={"identifier": IDENTIFIER})
+
+    assert response.status_code == 200
+    assert 'data-testid="forget-project"' in response.text
+    assert str(folder) in response.text
+    assert 'data-testid="forget-unsent"' in response.text
+    assert "1 change of this folder is not sent yet" in response.text
+    assert 'data-testid="forget-choice-waiting"' not in response.text
+    assert "forgetting it closes it" in response.text
+
+
+def test_020_forget_stops_the_server_and_keeps_the_folder(
+    client: TestClient, environment: Environment, tmp_path: Path
+) -> None:
+    folder = _open_project(client, tmp_path)
+    _commit_locally(folder, "local.txt")
+    commit_count = _count_commits(folder)
+
+    response = _forget(client, folder)
+
+    assert response.status_code == 303
+    assert response.headers["location"] == "/"
+    assert environment.get_project_folders() == {}
+    assert not environment.servers[0].is_running
+    assert (folder / "doc.sdoc").is_file()
+    assert (folder / "local.txt").is_file()
+    assert _count_commits(folder) == commit_count
+
+
+def test_021_forget_with_another_folder_changes_nothing(
+    client: TestClient, environment: Environment, tmp_path: Path
+) -> None:
+    folder = _open_project(client, tmp_path)
+
+    response = _forget(client, tmp_path / "other")
+
+    assert response.status_code == 200
+    assert "changed in the meantime" in response.text
+    assert environment.get_project_folders() == {IDENTIFIER: str(folder)}
+    assert environment.servers[0].is_running
+
+
+def test_022_forget_is_refused_while_the_project_is_being_opened(
+    client: TestClient,
+    environment: Environment,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    is_released = threading.Event()
+    monkeypatch.setattr(
+        FakeProjectServer,
+        "wait_until_ready",
+        lambda _: is_released.wait(20),
+    )
+    folder = tmp_path / "workspace"
+    folder.mkdir()
+    job_url = _post_folder(client, str(folder)).headers["location"]
+    try:
+        # The job remembers the folder before it starts the server.
+        deadline = time.monotonic() + 20
+        while (
+            len(environment.get_project_folders()) == 0
+            and time.monotonic() < deadline
+        ):
+            time.sleep(0.05)
+        assert environment.get_project_folders() == {IDENTIFIER: str(folder)}
+
+        response = _forget(client, folder)
+
+        assert response.status_code == 200
+        assert "The project is being opened" in response.text
+        assert environment.get_project_folders() == {IDENTIFIER: str(folder)}
+    finally:
+        is_released.set()
+        assert _wait_for_job(client, job_url)["state"] == "done"
+
+
+def test_023_forgotten_project_opens_again_from_the_same_folder(
+    client: TestClient, environment: Environment, tmp_path: Path
+) -> None:
+    folder = _open_project(client, tmp_path)
+    _commit_locally(folder, "local.txt")
+    _forget(client, folder)
+
+    asked = client.post("/projects/open", data={"identifier": IDENTIFIER})
+    response = _post_folder(client, str(folder))
+
+    assert 'data-testid="folder-input"' in asked.text
+    assert response.status_code == 303
+    assert (
+        'data-testid="job-opening"'
+        in client.get(response.headers["location"]).text
+    )
+    assert _wait_for_job(client, response.headers["location"])["state"] == (
+        "done"
+    )
+    assert environment.get_project_folders() == {IDENTIFIER: str(folder)}
+    assert (folder / "local.txt").is_file()
+    assert environment.servers[-1].is_running
+
+
+def test_024_change_folder_page_names_the_current_folder(
+    client: TestClient, tmp_path: Path
+) -> None:
+    folder = _open_project(client, tmp_path)
+    _commit_locally(folder, "local.txt")
+
+    response = client.post(
+        "/projects/change-folder", data={"identifier": IDENTIFIER}
+    )
+
+    assert response.status_code == 200
+    assert 'data-testid="change-folder"' in response.text
+    assert f"Current folder: {folder}" in response.text
+    assert 'data-testid="change-folder-unsent"' in response.text
+    assert "1 change of the current folder is not sent yet" in response.text
+    assert "the change of folder closes it" in response.text
+    assert 'data-testid="folder-input"' in response.text
+
+
+def test_025_change_folder_refuses_an_empty_folder(
+    client: TestClient, environment: Environment, tmp_path: Path
+) -> None:
+    folder = _open_project(client, tmp_path)
+    empty_folder = tmp_path / "empty"
+    empty_folder.mkdir()
+
+    response = _change_folder(client, empty_folder)
+
+    assert response.status_code == 200
+    assert 'data-testid="folder-message"' in response.text
+    assert "is empty" in response.text
+    assert environment.get_project_folders() == {IDENTIFIER: str(folder)}
+    assert environment.servers[0].is_running
+    assert os.listdir(empty_folder) == []
+
+
+def test_026_change_folder_refuses_the_clone_of_another_project(
+    client: TestClient, environment: Environment, tmp_path: Path
+) -> None:
+    folder = _open_project(client, tmp_path)
+    other_bare = tmp_path / "other.git"
+    Repo.clone_from(environment.clone_url, str(other_bare), bare=True).close()
+    other_clone = tmp_path / "other"
+    Repo.clone_from(f"file://{other_bare}", str(other_clone)).close()
+
+    response = _change_folder(client, other_clone)
+
+    assert response.status_code == 200
+    assert "another project" in response.text
+    assert normalize_clone_url(f"file://{other_bare}") in response.text
+    assert environment.get_project_folders() == {IDENTIFIER: str(folder)}
+    assert environment.servers[0].is_running
+
+
+def test_027_change_folder_refuses_the_current_folder(
+    client: TestClient, environment: Environment, tmp_path: Path
+) -> None:
+    folder = _open_project(client, tmp_path)
+
+    response = _change_folder(client, folder)
+
+    assert response.status_code == 200
+    assert "already the folder of the project" in response.text
+    assert environment.get_project_folders() == {IDENTIFIER: str(folder)}
+    assert environment.servers[0].is_running
+
+
+def test_028_change_folder_refuses_the_folder_of_another_project(
+    client: TestClient, environment: Environment, tmp_path: Path
+) -> None:
+    folder = _open_project(client, tmp_path)
+    other_clone = _clone(environment, tmp_path / "other")
+    settings = load_settings(environment.settings_path)
+    settings.project_folders["other/project"] = str(other_clone)
+    save_settings(settings, environment.settings_path)
+
+    response = _change_folder(client, other_clone)
+
+    assert response.status_code == 200
+    assert "already used by another project" in response.text
+    assert environment.get_project_folders() == {
+        IDENTIFIER: str(folder),
+        "other/project": str(other_clone),
+    }
+    assert environment.servers[0].is_running
+
+
+def test_029_change_folder_opens_the_project_from_the_new_clone(
+    client: TestClient, environment: Environment, tmp_path: Path
+) -> None:
+    folder = _open_project(client, tmp_path)
+    commit_count = _count_commits(folder)
+    second_clone = _clone(environment, tmp_path / "second")
+    _commit_locally(second_clone, "second.txt")
+
+    response = _change_folder(client, second_clone)
+
+    assert response.status_code == 303
+    assert response.headers["location"].startswith("/jobs/")
+    assert (
+        'data-testid="job-opening"'
+        in client.get(response.headers["location"]).text
+    )
+    assert _wait_for_job(client, response.headers["location"])["state"] == (
+        "done"
+    )
+    assert not environment.servers[0].is_running
+    assert environment.servers[1].folder == str(second_clone)
+    assert environment.servers[1].is_running
+    assert environment.get_project_folders() == {IDENTIFIER: str(second_clone)}
+    assert (folder / "doc.sdoc").is_file()
+    assert _count_commits(folder) == commit_count
+
+
+def test_029b_change_folder_is_in_the_settings_before_the_queue_hears_of_it(
+    client: TestClient,
+    environment: Environment,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    folder = _open_project(client, tmp_path)
+    second_clone = _clone(environment, tmp_path / "second")
+    # What the settings kept when the queue was told about the change.
+    seen_by_the_queue: List[Dict[str, str]] = []
+    original_forget_folder = SendQueue.forget_folder
+    original_wake = SendQueue.wake
+
+    def forget_folder(queue: SendQueue, folder_to_forget: str) -> None:
+        seen_by_the_queue.append(environment.get_project_folders())
+        original_forget_folder(queue, folder_to_forget)
+
+    def wake(queue: SendQueue) -> None:
+        seen_by_the_queue.append(environment.get_project_folders())
+        original_wake(queue)
+
+    monkeypatch.setattr(SendQueue, "forget_folder", forget_folder)
+    monkeypatch.setattr(SendQueue, "wake", wake)
+    # The job of the opening waits: only the route has run.
+    is_released = threading.Event()
+    monkeypatch.setattr(
+        FakeProjectServer,
+        "wait_until_ready",
+        lambda _: is_released.wait(20),
+    )
+    new_state = {IDENTIFIER: str(second_clone)}
+    try:
+        response = _change_folder(client, second_clone)
+    except BaseException:
+        is_released.set()
+        raise
+    try:
+        assert response.status_code == 303
+        assert environment.get_project_folders() == new_state
+        assert seen_by_the_queue == [new_state, new_state]
+    finally:
+        is_released.set()
+    job_url = response.headers["location"]
+    assert _wait_for_job(client, job_url)["state"] == "done"
+    assert (folder / "doc.sdoc").is_file()
+
+
+def test_030_change_folder_is_refused_while_an_editor_is_open(
+    client: TestClient, environment: Environment, tmp_path: Path
+) -> None:
+    folder = _open_project(client, tmp_path)
+    second_clone = _clone(environment, tmp_path / "second")
+    leases = get_project_runtime(str(folder)).leases
+    leases.renew("page-1")
+    try:
+        response = _change_folder(client, second_clone)
+    finally:
+        leases.release("page-1")
+
+    assert response.status_code == 200
+    assert "An editor is open in this project" in response.text
+    assert environment.get_project_folders() == {IDENTIFIER: str(folder)}
+    assert len(environment.servers) == 1
+    assert environment.servers[0].is_running
+
+
+def test_031_screens_of_the_actions_are_in_french(
+    client: TestClient, environment: Environment, tmp_path: Path
+) -> None:
+    folder = _open_project(client, tmp_path)
+    _commit_locally(folder, "local.txt")
+    i18n.set_language("fr")
+    try:
+        home_page = client.get("/")
+        forget_page = client.post(
+            "/projects/forget", data={"identifier": IDENTIFIER}
+        )
+        change_page = client.post(
+            "/projects/change-folder", data={"identifier": IDENTIFIER}
+        )
+        same_folder_page = _change_folder(client, folder)
+    finally:
+        i18n.set_language(i18n.DEFAULT_LANGUAGE)
+
+    assert "Changer de dossier" in home_page.text
+    assert "Oublier" in home_page.text
+    assert "Oublier ce projet" in forget_page.text
+    assert "n'est pas encore envoyée" in forget_page.text
+    assert "Changer le dossier du projet ISIS" in change_page.text
+    assert "Ce dossier est déjà celui du projet." in same_folder_page.text
+    assert environment.servers[0].is_running

@@ -25,6 +25,7 @@ from typing import (
     List,
     Mapping,
     Optional,
+    Tuple,
     Union,
 )
 
@@ -59,8 +60,14 @@ from strictdoc.features.desktop.catalog_cache import (
     read_catalog,
 )
 from strictdoc.features.desktop.commit_author import create_author_provider
-from strictdoc.features.desktop.git_access import create_git_access
-from strictdoc.features.desktop.gitlab_client import is_same_gitlab
+from strictdoc.features.desktop.git_access import (
+    GitAccess,
+    create_git_access,
+)
+from strictdoc.features.desktop.gitlab_client import (
+    create_catalog_client,
+    is_same_gitlab,
+)
 from strictdoc.features.desktop.oauth_gitlab import (
     CALLBACK_PATH,
     GitLabSignIn,
@@ -78,6 +85,24 @@ from strictdoc.features.desktop.oidc_keycloak import (
     is_keycloak_used,
 )
 from strictdoc.features.desktop.paths import get_data_dir
+from strictdoc.features.desktop.project_closing import (
+    close_project,
+    read_folder_work,
+)
+from strictdoc.features.desktop.project_creation import (
+    CreationError,
+    CreationJob,
+    CreationRequest,
+    CreationState,
+    ProjectCreator,
+    check_new_folder,
+    check_project_path,
+    check_project_title,
+    find_collision,
+    get_creation_refusal,
+    get_groups_to_create,
+    get_projects_root,
+)
 from strictdoc.features.desktop.project_opener import (
     JobState,
     ProjectOpener,
@@ -89,6 +114,14 @@ from strictdoc.features.desktop.project_servers import (
     ProjectServerManager,
 )
 from strictdoc.features.desktop.project_status import get_state_text
+from strictdoc.features.desktop.project_switch import (
+    SWITCH_WAIT_SECONDS,
+    ProjectSwitcher,
+    SwitchAnswer,
+    SwitchEntry,
+    clear_project_switcher,
+    set_project_switcher,
+)
 from strictdoc.features.desktop.secret_store import (
     MemorySecretStore,
     SecretStore,
@@ -112,6 +145,7 @@ from strictdoc.features.desktop.settings import (
 from strictdoc.features.desktop.token_store import SignInStatus, TokenKeeper
 from strictdoc.features.desktop.workspace import (
     FolderStatus,
+    check_existing_clone,
     check_folder,
 )
 from strictdoc.features.i18n import i18n
@@ -141,6 +175,9 @@ i18n.install(TEMPLATES)
 
 # Until the connection of the user exists, nobody is identified.
 ANONYMOUS_IDENTITY = DesktopIdentity(username="", display_name="")
+
+# The seconds between two looks at the job that opens a project of the picker.
+SWITCH_POLL_SECONDS = 0.05
 
 
 @dataclass
@@ -291,6 +328,16 @@ def create_home_app(
     # A new Keycloak session, or the end of one, changes the groups: the next
     # reading of the catalog asks the server. The file stays as the fallback.
     keycloak_token_keeper.add_session_listener(cache.expire)
+    # The creation of a project: the platform administrators only.
+    project_creator = ProjectCreator(
+        settings_path=settings_path,
+        keeper=token_keeper,
+        keycloak=keycloak_token_keeper,
+        git_access=git_access,
+        opener=project_opener,
+        send_queue=send_queue,
+        cache=cache,
+    )
     gitlab_sign_in = (
         sign_in
         if sign_in is not None
@@ -302,6 +349,82 @@ def create_home_app(
         else KeycloakSignIn(
             session_listener=keycloak_token_keeper.adopt_sign_in
         )
+    )
+
+    def list_switch_projects(current_folder: str) -> List[SwitchEntry]:
+        # The projects of the catalog that have a folder on this computer. The
+        # roles are left alone: they are set when a project is chosen.
+        settings = load_settings(settings_path)
+        reading = read_catalog(
+            settings,
+            keeper=token_keeper,
+            keycloak=keycloak_token_keeper,
+            cache=cache,
+            identity=_get_identity(token_keeper),
+            is_cache_used=True,
+        )
+        if reading.error is not None or reading.is_sign_in_required:
+            return []
+        entries: List[SwitchEntry] = []
+        for project_ in reading.projects:
+            folder = settings.project_folders.get(project_.identifier)
+            if folder is None or not os.path.isdir(folder):
+                continue
+            entries.append(
+                SwitchEntry(
+                    identifier=project_.identifier,
+                    title=project_.title,
+                    path=project_.display_path,
+                    is_current=_is_same_folder(folder, current_folder),
+                )
+            )
+        entries.sort(
+            key=lambda entry_: (entry_.title.casefold(), entry_.identifier)
+        )
+        return entries
+
+    def switch_to_project(identifier: str) -> SwitchAnswer:
+        settings = load_settings(settings_path)
+        project = _look_up_project(
+            settings,
+            identifier,
+            keeper=token_keeper,
+            keycloak=keycloak_token_keeper,
+            principals=principals,
+            manager=manager,
+            cache=cache,
+        )
+        if isinstance(project, str):
+            return SwitchAnswer(refusal=project)
+        folder = settings.project_folders.get(identifier)
+        if folder is None:
+            return SwitchAnswer(refusal=_get_no_folder_text())
+        if not os.path.isdir(folder):
+            return SwitchAnswer(refusal=_get_folder_gone_text(folder))
+        # The server of the project runs: its address, at once.
+        open_url = manager.get_open_url(identifier, folder)
+        if open_url is not None:
+            return SwitchAnswer(url=open_url)
+        if project_opener.is_job_running(identifier):
+            return SwitchAnswer(refusal=_get_being_opened_text())
+        check = check_folder(folder, project.clone_url)
+        if check.status is FolderStatus.REFUSED:
+            return SwitchAnswer(refusal=check.reason)
+        if check.status is FolderStatus.EMPTY:
+            return SwitchAnswer(refusal=_get_no_copy_text())
+        job = project_opener.start_job(project, folder, is_clone_needed=False)
+        deadline = time.monotonic() + SWITCH_WAIT_SECONDS
+        while job.state is JobState.RUNNING and time.monotonic() < deadline:
+            time.sleep(SWITCH_POLL_SECONDS)
+            job = project_opener.get_job(job.job_id) or job
+        if job.state is JobState.DONE:
+            return SwitchAnswer(url=job.url)
+        if job.state is JobState.FAILED:
+            return SwitchAnswer(refusal=job.message)
+        return SwitchAnswer(refusal=_get_still_opening_text())
+
+    switcher = ProjectSwitcher(
+        list_projects=list_switch_projects, switch=switch_to_project
     )
 
     @asynccontextmanager
@@ -322,7 +445,11 @@ def create_home_app(
             )
         # What waited at the last closing is sent now, project open or not.
         send_queue.start()
+        set_project_switcher(switcher)
         yield
+        clear_project_switcher(switcher)
+        # A creation that still runs gives back its permission to the server.
+        project_creator.close()
         # The closing does not wait for the network: what is not sent is in
         # the working copy, and the next launch reads it.
         send_queue.stop()
@@ -344,7 +471,11 @@ def create_home_app(
     # with the state of a sign-in that this application started and that waits.
     public_paths: Dict[str, PublicPathChecker] = {
         CALLBACK_PATH: lambda query_: _is_callback_expected(
-            gitlab_sign_in.is_valid_state, query_
+            lambda state_: (
+                gitlab_sign_in.is_valid_state(state_)
+                or project_creator.is_valid_state(state_)
+            ),
+            query_,
         ),
         KEYCLOAK_CALLBACK_PATH: lambda query_: _is_callback_expected(
             oidc_sign_in.is_valid_state, query_
@@ -378,6 +509,12 @@ def create_home_app(
                 cache=cache,
                 identity=identity,
                 is_cache_used=True,
+            ),
+            can_create_project=(
+                get_creation_refusal(
+                    settings, token_keeper, keycloak_token_keeper
+                )
+                is None
             ),
         )
 
@@ -622,6 +759,8 @@ def create_home_app(
             }
         )
         state = parameters.get("state", "")
+        if project_creator.is_valid_state(state):
+            return finish_creation_permission(parameters)
         if "error" in parameters:
             # The user refused, or GitLab could not sign the user in.
             gitlab_sign_in.refuse(state)
@@ -703,6 +842,244 @@ def create_home_app(
             return _render_page("message.jinja.html", notice=str(exception_))
         return _render_page("signed_in.jinja.html")
 
+    def refuse_creation() -> Optional[Response]:
+        """The page that refuses the creation to a user who may not create."""
+        refusal = get_creation_refusal(
+            load_settings(settings_path), token_keeper, keycloak_token_keeper
+        )
+        if refusal is None:
+            return None
+        response = _render_page("message.jinja.html", notice=refusal)
+        response.status_code = 403
+        return response
+
+    def render_creation_form(
+        step: str,
+        *,
+        path: str = "",
+        title: str = "",
+        folder: str = "",
+        notice: Optional[str] = None,
+    ) -> HTMLResponse:
+        root = get_projects_root(load_settings(settings_path))
+        return _render_page(
+            "create_project.jinja.html",
+            step=step,
+            root=root,
+            path_value=path,
+            title_value=title,
+            folder_value=folder,
+            notice=notice,
+            groups=get_groups_to_create(path) if step == "confirm" else [],
+            has_dialog=window.is_window_open(),
+        )
+
+    def validate_creation(
+        path: str, title: str, folder: str
+    ) -> _CreationValues:
+        """
+        The cleaned values of the form, with the text that refuses the first
+        one that is not good. The order of the checks: the path, the title,
+        the folder.
+        """
+        settings = load_settings(settings_path)
+        values = _CreationValues(path=path, title=title, folder=folder.strip())
+        values.path, values.refusal = check_project_path(
+            path, get_projects_root(settings)
+        )
+        if values.refusal is None:
+            values.title, values.refusal = check_project_title(title)
+        if values.refusal is None:
+            if len(values.folder) == 0:
+                values.refusal = gettext("Enter the path of a folder.")
+            else:
+                values.folder = os.path.abspath(
+                    os.path.expanduser(values.folder)
+                )
+                values.refusal = check_new_folder(values.folder, settings)
+        return values
+
+    @application.get("/projects/create", response_class=HTMLResponse)
+    def show_creation_form(
+        path: str = "", title: str = "", folder: str = ""
+    ) -> Response:
+        """The form of a new project, for a platform administrator."""
+        refusal_page = refuse_creation()
+        if refusal_page is not None:
+            return refusal_page
+        return render_creation_form(
+            "form", path=path, title=title, folder=folder
+        )
+
+    @application.post("/projects/create/check")
+    def check_creation(
+        path: str = Form(""),
+        title: str = Form(""),
+        folder: str = Form(""),
+        choose: str = Form(""),
+    ) -> Response:
+        """
+        Check the path, the title, the folder and the server, and show what
+        will be created with the groups to create in Keycloak. With the
+        window, the button "Choose a folder" (choose=1) always opens the
+        dialog again, whatever folder was chosen before.
+        """
+        refusal_page = refuse_creation()
+        if refusal_page is not None:
+            return refusal_page
+        if window.is_window_open() and (
+            choose == "1" or len(folder.strip()) == 0
+        ):
+            chosen = window.choose_folder(str(Path.home()))
+            if chosen is None:
+                # The user cancelled the dialog: the form stays as it was.
+                return render_creation_form(
+                    "form", path=path, title=title, folder=folder
+                )
+            folder = chosen
+        values = validate_creation(path, title, folder)
+        if values.refusal is not None:
+            return render_creation_form(
+                "form",
+                path=values.path,
+                title=values.title,
+                folder=values.folder,
+                notice=values.refusal,
+            )
+        path, title, folder = values.path, values.title, values.folder
+        settings = load_settings(settings_path)
+        client = create_catalog_client(settings, token_keeper)
+        try:
+            if client is None:
+                raise CreationError(
+                    gettext(
+                        "The server cannot be reached to check the path: "
+                        "try again."
+                    )
+                )
+            collision = find_collision(
+                client, get_projects_root(settings), path
+            )
+        except CreationError as error:
+            collision = str(error)
+        if collision is not None:
+            return render_creation_form(
+                "form",
+                path=path,
+                title=title,
+                folder=folder,
+                notice=collision,
+            )
+        return render_creation_form(
+            "confirm", path=path, title=title, folder=folder
+        )
+
+    @application.post("/projects/create/confirm")
+    def confirm_creation(
+        request: Request,
+        path: str = Form(""),
+        title: str = Form(""),
+        folder: str = Form(""),
+    ) -> Response:
+        """
+        Ask the server for the permission of the creation. The values of the
+        form are checked again: the hidden fields prove nothing.
+        """
+        refusal_page = refuse_creation()
+        if refusal_page is not None:
+            return refusal_page
+        values = validate_creation(path, title, folder)
+        if values.refusal is not None:
+            return render_creation_form(
+                "form",
+                path=values.path,
+                title=values.title,
+                folder=values.folder,
+                notice=values.refusal,
+            )
+        path, title, folder = values.path, values.title, values.folder
+        if project_creator.is_running():
+            return render_creation_form(
+                "form",
+                path=path,
+                title=title,
+                folder=folder,
+                notice=gettext(
+                    "A project is being created: wait for the end, then "
+                    "try again."
+                ),
+            )
+        port = request.url.port
+        session = token_keeper.session
+        if port is None or session is None:
+            return _render_page(
+                "message.jinja.html",
+                notice=gettext("The address of the home screen is not known."),
+            )
+        try:
+            authorization_url = project_creator.prepare(
+                CreationRequest(
+                    path=path,
+                    title=title,
+                    folder=folder,
+                    username=session.user.username,
+                ),
+                port,
+            )
+        except CreationError as exception_:
+            return _render_page("message.jinja.html", notice=str(exception_))
+        return RedirectResponse(authorization_url, status_code=303)
+
+    @application.get("/projects/create/jobs/{job_id}")
+    def show_creation_job(job_id: str) -> Response:
+        refusal_page = refuse_creation()
+        if refusal_page is not None:
+            return refusal_page
+        creation_job = project_creator.get_job(job_id)
+        if creation_job is None:
+            return RedirectResponse("/", status_code=303)
+        return _render_creation_job(creation_job)
+
+    def finish_creation_permission(parameters: Dict[str, str]) -> Response:
+        """
+        The server called back for the permission of a creation: refuse it
+        when the user may not create, else start the work.
+        """
+        state = parameters.get("state", "")
+        if "error" in parameters:
+            project_creator.refuse(state)
+            if parameters["error"] == "invalid_scope":
+                return _render_page(
+                    "message.jinja.html",
+                    notice=gettext(
+                        "The server does not let the application create "
+                        "projects: ask the administrator of the platform to "
+                        "allow it."
+                    ),
+                )
+            return _render_page(
+                "message.jinja.html",
+                notice=gettext(
+                    "The server did not allow the creation (%(reason)s). "
+                    "Nothing was created."
+                )
+                % {"reason": parameters["error"][:80]},
+            )
+        refusal_page = refuse_creation()
+        if refusal_page is not None:
+            project_creator.refuse(state)
+            return refusal_page
+        try:
+            creation_job = project_creator.complete(
+                state, parameters.get("code", "")
+            )
+        except (CreationError, OAuthError) as exception_:
+            return _render_page("message.jinja.html", notice=str(exception_))
+        return _render_page(
+            "create_project_continue.jinja.html",
+            target=f"/projects/create/jobs/{creation_job.job_id}",
+        )
+
     @application.post("/projects/open")
     def open_project(identifier: str = Form(...)) -> Response:
         settings = load_settings(settings_path)
@@ -762,6 +1139,164 @@ def create_home_app(
             project_opener, project, os.path.abspath(os.path.expanduser(folder))
         )
 
+    @application.post("/projects/close")
+    def close_open_project(identifier: str = Form(...)) -> Response:
+        folder = load_settings(settings_path).project_folders.get(identifier)
+        refusal = close_project(manager, identifier, folder)
+        if refusal is not None:
+            return _render_page("message.jinja.html", notice=refusal)
+        return RedirectResponse("/", status_code=303)
+
+    @application.post("/projects/forget")
+    def ask_forget_project(identifier: str = Form(...)) -> Response:
+        # No reading of the catalog: the action works offline, and for a
+        # project that the user cannot see any more.
+        folder = load_settings(settings_path).project_folders.get(identifier)
+        if folder is None:
+            return _render_page(
+                "message.jinja.html", notice=_get_no_folder_text()
+            )
+        return _render_page(
+            "forget_project.jinja.html",
+            identifier=identifier,
+            folder=folder,
+            work=read_folder_work(folder, git_access),
+            is_open=identifier in manager.get_open_identifiers(),
+        )
+
+    @application.post("/projects/forget/confirm")
+    def forget_project(
+        identifier: str = Form(...), folder: str = Form(...)
+    ) -> Response:
+        kept_folder = load_settings(settings_path).project_folders.get(
+            identifier
+        )
+        if kept_folder != folder:
+            return _render_page(
+                "message.jinja.html", notice=_get_folder_changed_text()
+            )
+        if project_opener.is_job_running(identifier):
+            return _render_page(
+                "message.jinja.html", notice=_get_being_opened_text()
+            )
+        refusal = close_project(manager, identifier, folder)
+        if refusal is not None:
+            return _render_page("message.jinja.html", notice=refusal)
+        if not project_opener.forget_folder(identifier, folder):
+            return _render_page(
+                "message.jinja.html", notice=_get_folder_changed_text()
+            )
+        send_queue.forget_folder(folder)
+        return RedirectResponse("/", status_code=303)
+
+    @application.post("/projects/change-folder")
+    def ask_change_folder(identifier: str = Form(...)) -> Response:
+        settings = load_settings(settings_path)
+        project = _find_project(
+            settings,
+            identifier,
+            keeper=token_keeper,
+            keycloak=keycloak_token_keeper,
+            principals=principals,
+            manager=manager,
+            cache=cache,
+        )
+        if isinstance(project, HTMLResponse):
+            return project
+        current_folder = settings.project_folders.get(identifier)
+        if current_folder is None:
+            return _render_page(
+                "message.jinja.html", notice=_get_no_folder_text()
+            )
+        return _render_change_folder(
+            project, current_folder, manager, git_access
+        )
+
+    @application.post("/projects/change-folder/apply")
+    def change_project_folder(
+        identifier: str = Form(...), folder: str = Form("")
+    ) -> Response:
+        settings = load_settings(settings_path)
+        project = _find_project(
+            settings,
+            identifier,
+            keeper=token_keeper,
+            keycloak=keycloak_token_keeper,
+            principals=principals,
+            manager=manager,
+            cache=cache,
+        )
+        if isinstance(project, HTMLResponse):
+            return project
+        current_folder = settings.project_folders.get(identifier)
+        if current_folder is None:
+            return _render_page(
+                "message.jinja.html", notice=_get_no_folder_text()
+            )
+        folder = folder.strip()
+        if len(folder) == 0:
+            if not window.is_window_open():
+                return _render_change_folder(
+                    project,
+                    current_folder,
+                    manager,
+                    git_access,
+                    notice=gettext("Enter the path of a folder."),
+                )
+            chosen = window.choose_folder(
+                os.path.dirname(current_folder)
+                if os.path.isdir(os.path.dirname(current_folder))
+                else str(Path.home())
+            )
+            if chosen is None:
+                # The user cancelled the dialog: back to the catalog.
+                return RedirectResponse("/", status_code=303)
+            new_folder = os.path.abspath(chosen)
+        else:
+            new_folder = os.path.abspath(os.path.expanduser(folder))
+
+        def refuse(notice: str) -> Response:
+            return _render_change_folder(
+                project,
+                current_folder,
+                manager,
+                git_access,
+                notice=notice,
+                folder_value=new_folder,
+            )
+
+        if _is_same_folder(new_folder, current_folder):
+            return refuse(
+                gettext("This folder is already the folder of the project.")
+            )
+        for (
+            other_identifier_,
+            other_folder_,
+        ) in settings.project_folders.items():
+            if other_identifier_ != identifier and _is_same_folder(
+                new_folder, other_folder_
+            ):
+                return refuse(
+                    gettext(
+                        "This folder is already used by another project of "
+                        "this computer."
+                    )
+                )
+        check = check_existing_clone(new_folder, project.clone_url)
+        if check.status is FolderStatus.REFUSED:
+            return refuse(check.reason)
+        if project_opener.is_job_running(identifier):
+            return refuse(_get_being_opened_text())
+        refusal = close_project(manager, identifier, current_folder)
+        if refusal is not None:
+            return refuse(refusal)
+        job = project_opener.start_job(
+            project, new_folder, is_clone_needed=False
+        )
+        send_queue.forget_folder(current_folder)
+        send_queue.wake()
+        return RedirectResponse(f"/jobs/{job.job_id}", status_code=303)
+
     @application.get("/jobs/{job_id}")
     def show_job(job_id: str) -> Response:
         job = project_opener.get_job(job_id)
@@ -802,6 +1337,7 @@ def render_home(
     identity: DesktopIdentity = ANONYMOUS_IDENTITY,
     unsent_messages: Optional[Mapping[str, str]] = None,
     catalog_reading: Optional[CatalogReading] = None,
+    can_create_project: bool = False,
 ) -> HTMLResponse:
     """
     The home page. A catalog that fails is an error shown in the page. The
@@ -810,10 +1346,19 @@ def render_home(
     user whose access token has ended with no network is told that the
     application is offline.
 
+    Every project whose folder the application keeps shows the folder and the
+    actions on it: close (when it runs), change of folder, forget. The projects
+    whose folder is kept but that the catalog that was read does not list (the
+    rights were removed) are in a list of their own, with close and forget. The
+    list is not shown when the catalog was not read.
+
     The catalog comes from catalog_reading when the caller read it (with the
     cache). Without a reading, the page reads the catalog itself with the
     GitLab client, with no cache. A list that is the last known one, because
     the server is out of reach, carries its date.
+
+    The button that creates a project is shown when can_create_project is
+    True: the caller says it for a platform administrator who is signed in.
     """
     if catalog_reading is None:
         # The catalog of GitLab lists what the user can see: it needs the user.
@@ -837,6 +1382,14 @@ def render_home(
     is_sign_in_offered = _is_sign_in_complete(settings) and (
         user is None or is_sign_in_required
     )
+    other_projects: List[Tuple[str, str]] = []
+    if error is None and not is_sign_in_required:
+        listed_identifiers = {project_.identifier for project_ in projects}
+        other_projects = sorted(
+            (identifier_, folder_)
+            for identifier_, folder_ in settings.project_folders.items()
+            if identifier_ not in listed_identifiers
+        )
     output = TEMPLATES.get_template("home.jinja.html").render(
         assets=ASSETS_URL,
         # The first launch: no project has ever been opened.
@@ -846,6 +1399,8 @@ def render_home(
         project_count=len(projects),
         root=build_catalog_tree(projects),
         running_identifiers=running_identifiers,
+        project_folders=dict(settings.project_folders),
+        other_projects=other_projects,
         user=user,
         is_offline=sign_in_status is SignInStatus.OFFLINE,
         is_sign_in_refused=is_sign_in_refused and user is None,
@@ -854,8 +1409,19 @@ def render_home(
         last_known_date=last_known_date,
         is_refresh_offered=not is_sign_in_required,
         unsent_messages=unsent_messages if unsent_messages is not None else {},
+        can_create_project=can_create_project,
     )
     return HTMLResponse(output, headers={"Cache-Control": "no-store"})
+
+
+@dataclass
+class _CreationValues:
+    """The values of the form of a new project, and what refuses them."""
+
+    path: str
+    title: str
+    folder: str
+    refusal: Optional[str] = None
 
 
 def _clear_cookies_of_window(
@@ -925,6 +1491,33 @@ def _find_project(
 ) -> Union[CatalogProject, HTMLResponse]:
     """
     The project of the catalog, or the page that says it cannot be used.
+    """
+    project = _look_up_project(
+        settings,
+        identifier,
+        keeper=keeper,
+        keycloak=keycloak,
+        principals=principals,
+        manager=manager,
+        cache=cache,
+    )
+    if isinstance(project, str):
+        return _render_page("message.jinja.html", notice=project)
+    return project
+
+
+def _look_up_project(
+    settings: DesktopSettings,
+    identifier: str,
+    *,
+    keeper: TokenKeeper,
+    keycloak: TokenKeeper,
+    principals: ProjectPrincipals,
+    manager: ProjectServerManager,
+    cache: CatalogCache,
+) -> Union[CatalogProject, str]:
+    """
+    The project of the catalog, or the text that says it cannot be used.
 
     The catalog is read at each opening, and the role that it gives goes to the
     server of the project. A project that the user cannot see any more (the
@@ -941,45 +1534,36 @@ def _find_project(
         is_cache_used=False,
     )
     if reading.is_sign_in_required:
-        return _render_page(
-            "message.jinja.html",
-            notice=gettext("Sign in to see your projects.")
+        return (
+            gettext("Sign in to see your projects.")
             if _is_sign_in_complete(settings)
             else gettext(
                 "The sign-in settings are incomplete: the address of the "
                 "server and the OAuth application are needed."
-            ),
+            )
         )
     if reading.error is not None:
-        return _render_page("message.jinja.html", notice=reading.error)
+        return reading.error
     for project_ in reading.projects:
         if project_.identifier == identifier:
             if reading.is_last_known and not _is_on_computer(
                 settings, identifier
             ):
-                return _render_page(
-                    "message.jinja.html",
-                    notice=gettext(
-                        "The server cannot be reached: this project is not "
-                        "on this computer yet. Open it when the network is "
-                        "back."
-                    ),
+                return gettext(
+                    "The server cannot be reached: this project is not "
+                    "on this computer yet. Open it when the network is "
+                    "back."
                 )
             principals.set_role(identifier, project_.role)
             return project_
     if reading.is_last_known:
         # Nothing is known of the rights: no server stops.
-        return _render_page(
-            "message.jinja.html",
-            notice=gettext("The project is not in the catalog."),
-        )
+        return gettext("The project is not in the catalog.")
     principals.set_role(identifier, None)
     manager.stop_project(identifier)
     if identifier in settings.project_folders:
-        notice = gettext("You no longer have access to this project.")
-    else:
-        notice = gettext("The project is not in the catalog.")
-    return _render_page("message.jinja.html", notice=notice)
+        return gettext("You no longer have access to this project.")
+    return gettext("The project is not in the catalog.")
 
 
 def _is_on_computer(settings: DesktopSettings, identifier: str) -> bool:
@@ -1028,6 +1612,77 @@ def _render_ask_folder(
         notice=notice,
         folder_value=folder_value,
         has_dialog=window.is_window_open(),
+    )
+
+
+def _get_no_folder_text() -> str:
+    return gettext("This project has no folder on this computer.")
+
+
+def _get_folder_gone_text(folder: str) -> str:
+    return gettext(
+        "The folder %(folder)s of this project no longer exists. Open the "
+        "project from the home screen to choose another folder."
+    ) % {"folder": folder}
+
+
+def _get_still_opening_text() -> str:
+    return gettext("The project is still opening. Choose it again in a moment.")
+
+
+def _get_no_copy_text() -> str:
+    return gettext(
+        "The folder of this project no longer holds a copy of it. Open the "
+        "project from the home screen."
+    )
+
+
+def _get_folder_changed_text() -> str:
+    return gettext(
+        "The folder of the project changed in the meantime: look at the "
+        "catalog again."
+    )
+
+
+def _get_being_opened_text() -> str:
+    return gettext(
+        "The project is being opened: wait for the end, then try again."
+    )
+
+
+def _is_same_folder(first_folder: str, second_folder: str) -> bool:
+    return os.path.normcase(os.path.realpath(first_folder)) == os.path.normcase(
+        os.path.realpath(second_folder)
+    )
+
+
+def _render_change_folder(
+    project: CatalogProject,
+    current_folder: str,
+    manager: ProjectServerManager,
+    git_access: GitAccess,
+    *,
+    notice: Optional[str] = None,
+    folder_value: str = "",
+) -> HTMLResponse:
+    return _render_page(
+        "change_folder.jinja.html",
+        project=project,
+        current_folder=current_folder,
+        work=read_folder_work(current_folder, git_access),
+        is_open=project.identifier in manager.get_open_identifiers(),
+        notice=notice,
+        folder_value=folder_value,
+        has_dialog=window.is_window_open(),
+    )
+
+
+def _render_creation_job(job: CreationJob) -> HTMLResponse:
+    return _render_page(
+        "create_project_job.jinja.html",
+        job=job,
+        is_running=job.state is CreationState.RUNNING,
+        is_failed=job.state is CreationState.FAILED,
     )
 
 

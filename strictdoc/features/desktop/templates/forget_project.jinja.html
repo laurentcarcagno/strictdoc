@@ -1,0 +1,45 @@
+{% extends "base.jinja.html" %}
+{#
+  The confirmation before the application forgets a project: it names the
+  folder, tells what stays in it and closes the project if it is open.
+  Variables: assets, identifier, folder, work (the changes not sent and the
+  choice that waits in the folder), is_open.
+#}
+
+{% block main_attributes %}data-testid="forget-project"{% endblock %}
+
+{% block content %}
+  <section class="folder">
+    <h2 class="folder__title">{{ _("Forget this project") }}</h2>
+    <p class="folder__help" data-testid="forget-folder">
+      {{ _("The application will no longer open this project from the folder %(folder)s. The folder and everything in it stay on this computer.", folder=folder) }}
+    </p>
+
+    {%- if work.unsent_count > 0 %}
+    <div class="notice" role="status" data-testid="forget-unsent">
+      <p>{{ ngettext("%(count)s change of this folder is not sent yet. It stays in the folder and leaves when you open the project from this folder again.", "%(count)s changes of this folder are not sent yet. They stay in the folder and leave when you open the project from this folder again.", work.unsent_count, count=work.unsent_count) }}</p>
+    </div>
+    {%- endif %}
+    {%- if work.is_choice_waiting %}
+    <div class="notice" role="status" data-testid="forget-choice-waiting">
+      <p>{{ _("A choice between your version and a colleague's waits in this folder. It stays there until you open the project from this folder again.") }}</p>
+    </div>
+    {%- endif %}
+    {%- if is_open %}
+    <p class="folder__help" data-testid="forget-open">
+      {{ _("The project is open: forgetting it closes it.") }}
+    </p>
+    {%- endif %}
+
+    <form method="post" action="/projects/forget/confirm"
+          class="folder__form">
+      <input type="hidden" name="identifier" value="{{ identifier }}"/>
+      <input type="hidden" name="folder" value="{{ folder }}"/>
+      <button type="submit" class="folder__submit"
+              data-testid="forget-confirm">{{ _("Forget") }}</button>
+    </form>
+    <p><a href="/" data-testid="back-to-catalog">
+      {{ _("Back to the catalog") }}
+    </a></p>
+  </section>
+{% endblock %}

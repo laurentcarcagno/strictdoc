@@ -136,13 +136,14 @@ def build_authorization_url(
     redirect_uri: str,
     state: str,
     code_challenge: str,
+    scopes: str = OAUTH_SCOPES,
 ) -> str:
     query = urllib.parse.urlencode(
         {
             "client_id": client_id,
             "redirect_uri": redirect_uri,
             "response_type": "code",
-            "scope": OAUTH_SCOPES,
+            "scope": scopes,
             "state": state,
             "code_challenge": code_challenge,
             "code_challenge_method": "S256",

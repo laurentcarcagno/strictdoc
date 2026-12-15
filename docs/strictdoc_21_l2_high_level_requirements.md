@@ -1541,12 +1541,14 @@ how the comment is treated.
 **UID**: SDOC-SRS-1286 \
 **Status**: Active
 
-**Statement**: The desktop application shall send to the server, without any action of the
+**Statement**: The desktop application shall send to the server, without any
+action of the
 user, the comments that a user with the reviewer role saves, and the merge
 commit that keeps them, so that they reach the clone of another user at the next
 update.
 
-**Rationale**: A comment that stays on one computer helps nobody. The commit guard already
+**Rationale**: A comment that stays on one computer helps nobody. The commit
+guard already
 limits what leaves.
 
 ### Reader named in REVIEWERS
@@ -1555,14 +1557,16 @@ limits what leaves.
 **UID**: SDOC-SRS-1287 \
 **Status**: Active
 
-**Statement**: StrictDoc shall let a user whose project role is reader add, change and delete
+**Statement**: StrictDoc shall let a user whose project role is reader add,
+change and delete
 comments on a document that names the user in `REVIEWERS`, in the page and by
 the route, shall limit the commits of that user like those of a reviewer, and
 shall send them. StrictDoc shall refuse any comment of a reader on another
 document with status 403, in the web server and in the desktop application, and
 a user name in `REVIEWERS` without a project role shall give no right.
 
-**Rationale**: The list of reviewers of a document is a right that the author gave. The project
+**Rationale**: The list of reviewers of a document is a right that the author
+gave. The project
 role stays the floor.
 
 ### Sending a commit that the server does not have
@@ -1571,11 +1575,13 @@ role stays the floor.
 **UID**: SDOC-SRS-1288 \
 **Status**: Active
 
-**Statement**: The desktop application shall send a commit that the server does not have only
+**Statement**: The desktop application shall send a commit that the server does
+not have only
 when it is from the address of the signed-in user, whether the application made
 it or not, and a commit from another address shall block the whole sending.
 
-**Rationale**: The server must not receive a commit under another name. The guard sees only the
+**Rationale**: The server must not receive a commit under another name. The
+guard sees only the
 commits of the application, which is a known limit.
 
 ### Merge of the comments of a node
@@ -1584,12 +1590,14 @@ commits of the application, which is a known limit.
 **UID**: SDOC-SRS-1289 \
 **Status**: Active
 
-**Statement**: StrictDoc shall merge the review comments of a node by their identifier, in
+**Statement**: StrictDoc shall merge the review comments of a node by their
+identifier, in
 `.sdoc` and in Markdown documents, in the web server and in the desktop
 application, so that a change to the comments of a node makes no conflict with a
 change to its text or with the comments of the other side.
 
-**Rationale**: Two people who review the same document must not block each other.
+**Rationale**: Two people who review the same document must not block each
+other.
 
 ### Comment changed on one side and deleted on the other
 
@@ -1597,12 +1605,14 @@ change to its text or with the comments of the other side.
 **UID**: SDOC-SRS-1290 \
 **Status**: Active
 
-**Statement**: When a comment is changed or resolved on one side and deleted on the other, the
+**Statement**: When a comment is changed or resolved on one side and deleted on
+the other, the
 merge shall keep the comment with its change. When both sides change the same
 comment, the merge shall take it field by field and the server shall win on a
 field that both sides changed. A comment without a header shall stay text.
 
-**Rationale**: Losing a review remark without a word is worse than keeping one that somebody
+**Rationale**: Losing a review remark without a word is worse than keeping one
+that somebody
 deleted.
 
 ### Node deleted on one side and commented on the other
@@ -1611,13 +1621,15 @@ deleted.
 **UID**: SDOC-SRS-1291 \
 **Status**: Active
 
-**Statement**: When one side only deletes a node and the other side only comments it, the merge
+**Statement**: When one side only deletes a node and the other side only
+comments it, the merge
 shall keep the node deleted. When the node moved to another document, or when
 the side that deleted it also added or renamed a node, the merge shall report a
 conflict instead. A node with neither MID nor UID that moved to another document
 and changed there is the accepted limit: it counts as a deletion.
 
-**Rationale**: A deletion is a decision. A move is not one, but the merge sees one file at a
+**Rationale**: A deletion is a decision. A move is not one, but the merge sees
+one file at a
 time.
 
 ### Order of the merged comments
@@ -1626,7 +1638,8 @@ time.
 **UID**: SDOC-SRS-1292 \
 **Status**: Active
 
-**Statement**: The merge shall order the comments of a node as follows: the comments of the
+**Statement**: The merge shall order the comments of a node as follows: the
+comments of the
 common base in their order, then the added ones by date and identifier. The
 result shall not depend on which side is the local one, and the comments shall
 keep their place in the node.
@@ -1639,7 +1652,8 @@ keep their place in the node.
 **UID**: SDOC-SRS-1293 \
 **Status**: Active
 
-**Statement**: In the desktop application, a user whose role is below author shall never get a
+**Statement**: In the desktop application, a user whose role is below author
+shall never get a
 merge window or a pending update for an overlap. Where both sides changed the
 text of a node, the application shall take the text of the colleague with the
 comments of both sides and shall send the merge. When the result does not read
@@ -1648,7 +1662,8 @@ abandon the merge and shall set the status of the project to `update_blocked`. A
 real conflict on the text of the same node shall always open the merge window
 for an author.
 
-**Rationale**: A user who may not decide must not be asked to. A refused merge is better than a
+**Rationale**: A user who may not decide must not be asked to. A refused merge
+is better than a
 lost comment.
 
 ### Open comments in the project tree
@@ -1657,13 +1672,15 @@ lost comment.
 **UID**: SDOC-SRS-1294 \
 **Status**: Active
 
-**Statement**: StrictDoc shall show, in the project tree of the web server and of the desktop
+**Statement**: StrictDoc shall show, in the project tree of the web server and
+of the desktop
 application, the number of open comments of each document that has some. A
 comment is open when its status is `open` or when it has no header. A document
 without open comments shall have no badge, and an included document shall count
 its own nodes only.
 
-**Rationale**: The reader sees where the review work is without opening each document.
+**Rationale**: The reader sees where the review work is without opening each
+document.
 
 ### Count of open comments from the index
 
@@ -1671,7 +1688,8 @@ its own nodes only.
 **UID**: SDOC-SRS-1295 \
 **Status**: Active
 
-**Statement**: StrictDoc shall compute the number of open comments from the index in memory,
+**Statement**: StrictDoc shall compute the number of open comments from the
+index in memory,
 without reading the files, and shall count a document again only when its object
 or the stat of its file changed or when a route of the comments changed it.
 
@@ -1683,7 +1701,8 @@ or the stat of its file changed or when a route of the comments changed it.
 **UID**: SDOC-SRS-1296 \
 **Status**: Active
 
-**Statement**: StrictDoc shall update the number of open comments, without reloading the page,
+**Statement**: StrictDoc shall update the number of open comments, without
+reloading the page,
 when a comment is added, resolved, reopened or deleted, and after a
 synchronization it shall count the comments received.
 
@@ -1695,11 +1714,13 @@ synchronization it shall count the comments received.
 **UID**: SDOC-SRS-1297 \
 **Status**: Active
 
-**Statement**: StrictDoc shall give the same number of open comments to every role from reader
+**Statement**: StrictDoc shall give the same number of open comments to every
+role from reader
 to administrator, with the route at the reader threshold. Without the `COMMENTS`
 feature there shall be no route (status 412) and no badge.
 
-**Rationale**: The number is not a secret. The feature switch keeps the other projects
+**Rationale**: The number is not a secret. The feature switch keeps the other
+projects
 unchanged.
 
 ### Translated badge
@@ -1708,10 +1729,542 @@ unchanged.
 **UID**: SDOC-SRS-1298 \
 **Status**: Active
 
-**Statement**: StrictDoc shall translate the tooltip and the accessible name of the badge of
+**Statement**: StrictDoc shall translate the tooltip and the accessible name of
+the badge of
 open comments, with the plural.
 
 **Rationale**: A badge that only one language reads fails the other users.
+
+### Close a project from the home screen
+
+**MID**: 44af483c69ed48788e463f4dfe57cf24 \
+**UID**: SDOC-SRS-1299 \
+**Status**: Active
+
+**Statement**: For each project whose server runs, the home screen of the
+desktop application
+shall offer *Close*. Closing shall stop the server of the project, and the
+application shall keep the folder, go on sending the changes that were not sent,
+and ask for no folder when the project is opened again.
+
+**Rationale**: Closing frees the resources of a project without losing work or
+the folder.
+
+**Comment**: Tests: `test_project_opening.py::test_017`,
+`test_project_closing.py::test_007`,
+`test_008`; end-to-end `18_project_folders::test_001`.
+
+### Refusal of close, forget and change of folder
+
+**MID**: 86f74c243e264cf39cfcbd19f93a6add \
+**UID**: SDOC-SRS-1300 \
+**Status**: Active
+
+**Statement**: The application shall refuse to close a project, forget it or
+change its folder,
+with a message and without stopping or forgetting anything, while an editor is
+open in the project and while a save or an update of the project does not end.
+It shall also refuse to forget it or change its folder while the project is
+being opened.
+
+**Rationale**: Nothing typed, saved or merged may be lost by an action of the
+home screen.
+
+**Comment**: Tests: `test_project_closing.py::test_005`, `test_006`;
+`test_project_opening.py::test_018`, `test_022`, `test_030`.
+
+### Forget a project
+
+**MID**: cc5c727ea6d24129a5680ece6082ead5 \
+**UID**: SDOC-SRS-1301 \
+**Status**: Active
+
+**Statement**: For each project whose folder the application keeps, the home
+screen shall show
+the folder and offer *Forget*. Before it forgets, the application shall show a
+page that names the folder, the number of changes not sent and a pending choice
+between two versions, and says that the folder stays. After confirmation, the
+application shall stop the server of the project, no longer keep the folder, and
+send nothing more from it. The folder and its content shall stay unchanged.
+
+**Rationale**: The user must be able to let go of a project without losing
+anything in its
+folder.
+
+**Comment**: Tests: `test_project_opening.py::test_016`, `test_019`, `test_020`,
+`test_021`;
+`test_project_closing.py::test_001` to `test_004`;
+`test_send_queue.py::test_035`; end-to-end `18_project_folders::test_002`.
+
+### Open again a forgotten project
+
+**MID**: 925b316bacbd48aea8f845def17133b8 \
+**UID**: SDOC-SRS-1302 \
+**Status**: Active
+
+**Statement**: When a forgotten project is opened again with the same folder,
+the application
+shall use that folder as it is, with its changes not sent.
+
+**Rationale**: Forgetting must not destroy the work that was in the folder.
+
+**Comment**: Tests: `test_project_opening.py::test_023`; end-to-end
+`18_project_folders::test_002`.
+
+### Change the folder of a project
+
+**MID**: 49fe310bb39f4750a3fb7f6761f2159c \
+**UID**: SDOC-SRS-1303 \
+**Status**: Active
+
+**Statement**: The application shall accept as the new folder of a project only
+a folder that
+holds a copy of that project: the `origin` remote shall designate the same
+server and the same project path as the address of the catalog, whatever the
+spelling (case of the host and of the path, final `.git`, default port). It
+shall refuse, with the reason, a folder that does not exist, a file, an empty
+folder, a folder that does not hold the project, the copy of another project
+(with its address), a copy of this project from another address such as SSH
+(with the expected address), an address that carries a user name or a password,
+the current folder, and the folder of another project of the computer. The
+opening of a project shall apply the same recognition.
+
+**Rationale**: A folder that looks right but belongs to another project, or
+comes from another
+address, would send changes to the wrong place.
+
+**Comment**: Tests: `test_workspace.py::test_027` to `test_032`;
+`test_project_opening.py::test_025` to `test_028`; end-to-end
+`18_project_folders::test_003`.
+
+### Effect of a change of folder
+
+**MID**: 7028b19eda434783be288dfba6fc7763 \
+**UID**: SDOC-SRS-1304 \
+**Status**: Active
+
+**Statement**: After a change of folder, the application shall stop the server
+of the old
+folder, open the project from the new folder, keep the new folder, and leave the
+old folder as it is. Before the change, the page shall announce the changes not
+sent and the pending choice of the old folder.
+
+**Rationale**: The user must know what stays behind before leaving a folder.
+
+**Comment**: Tests: `test_project_opening.py::test_024`, `test_029`; end-to-end
+`18_project_folders::test_003`.
+
+### Projects kept but not in the catalog
+
+**MID**: 64c23c52abf044c28ad407fd58f5f6c2 \
+**UID**: SDOC-SRS-1305 \
+**Status**: Active
+
+**Statement**: The home screen shall list apart the projects whose folder the
+application keeps
+and that the catalog read does not list, with their folder, *Close* when they
+are open and *Forget*.
+
+**Rationale**: A project whose rights were removed must stay reachable for
+closing and
+forgetting.
+
+**Comment**: Tests: `test_home_app.py::test_011`, `test_012`.
+
+### Translation of the folder actions
+
+**MID**: fb824c230fab42fc9d3449b5b241bce0 \
+**UID**: SDOC-SRS-1306 \
+**Status**: Active
+
+**Statement**: The screens and messages of closing, forgetting and changing the
+folder shall be
+translated into French.
+
+**Rationale**: A screen that one language reads fails the other users.
+
+**Comment**: Tests: `test_workspace.py::test_033`,
+`test_project_opening.py::test_031`,
+`test_home_app.py::test_013`.
+
+### Project selector in the sidebar
+
+**MID**: 1243d9fcbcd64ab09e902c8fecb5e155 \
+**UID**: SDOC-SRS-1307 \
+**Status**: Active
+
+**Statement**: In the pages of a project of the desktop application, the sidebar
+shall show a
+project selector. It shall offer the projects of the catalog read (the last
+known list when offline) whose folder the application keeps and exists, open or
+not, with the project of the page selected. It shall not offer a project never
+opened on this computer or one that the catalog does not list, and it shall be
+hidden when its list is empty.
+
+**Rationale**: Moving between the projects of a computer should not go through
+the home screen.
+
+**Comment**: Tests: `test_project_switch.py::test_001`, `test_002`, `test_009`,
+`test_013`;
+end-to-end `19_project_picker::test_001`.
+
+### Switch project without the home screen
+
+**MID**: 9157abade8eb483c9805fc009ccee45c \
+**UID**: SDOC-SRS-1308 \
+**Status**: Active
+
+**Statement**: Choosing a project in the selector shall show it in the window
+without going
+through the home screen. A project whose server runs shall appear at once, on
+the port of its server. A kept project whose server is stopped shall be opened
+from its folder, with the checks of the opening from the home screen (catalog
+and role, folder present, copy of this project), then shown.
+
+**Rationale**: The checks must not depend on the way the user reaches a project.
+
+**Comment**: Tests: `test_project_switch.py::test_003`, `test_004`, `test_011`;
+end-to-end
+`19_project_picker::test_001`, `test_002`.
+
+### State of the project that is left
+
+**MID**: 2c829bbbc11349b5a9a74ea316ce9f35 \
+**UID**: SDOC-SRS-1309 \
+**Status**: Active
+
+**Statement**: The project that is left shall keep its server, except under the
+rule of the
+number of kept servers. Its changes not sent shall go on leaving, and a running
+update or save shall end.
+
+**Rationale**: Leaving a project must not interrupt what it is doing.
+
+**Comment**: Tests: `test_project_switch.py::test_003`, `test_004`; end-to-end
+`19_project_picker::test_001`; the sending of the changes is covered by the
+existing `test_send_queue.py`, unchanged.
+
+### Refusal of a switch
+
+**MID**: 33817beeb08b45c093ea63ce8b534f1a \
+**UID**: SDOC-SRS-1310 \
+**Status**: Active
+
+**Statement**: The switch shall be refused, with a message in the sidebar and
+without leaving
+the page, while an editor is open in the project of the page, and for a project
+without access, without folder, whose folder is gone or no longer holds the
+project, that is being opened, or whose opening fails or takes too long.
+
+**Rationale**: A refused switch must leave the page and its input as they were.
+
+**Comment**: Tests: `test_project_switch.py::test_005`, `test_006`, `test_007`,
+`test_010`,
+`test_012`; end-to-end `19_project_picker::test_003`.
+
+### Translation of the selector
+
+**MID**: 442f690e2df1444b94a44953e6341de3 \
+**UID**: SDOC-SRS-1311 \
+**Status**: Active
+
+**Statement**: The project selector and its messages shall be translated into
+French.
+
+**Rationale**: A screen that one language reads fails the other users.
+
+**Comment**: Tests: `test_project_switch.py::test_015`.
+
+### Web server pages unchanged by the selector
+
+**MID**: f5acfa028701471b994b2a3c857b929c \
+**UID**: SDOC-SRS-1312 \
+**Status**: Active
+
+**Statement**: The pages of the web server, with or without several projects,
+shall not change.
+
+**Rationale**: The selector belongs to the desktop application only.
+
+**Comment**: Tests: `test_project_switch.py::test_014`; `invoke test-unit-server
+--focus
+47_projects` and end-to-end `projects/page_of_another_project`, unchanged.
+
+### Who creates a project
+
+**MID**: b869e14f17844b25b1c1ffae830da925 \
+**UID**: SDOC-SRS-1313 \
+**Status**: Active
+
+**Statement**: Only a user who is signed in to the server and to Keycloak under
+the same
+account, and whose Keycloak token lists exactly the group
+`/strictdoc/_platform/admins`, shall see *Create a project* on the home screen.
+Every screen and every action of the creation shall refuse any other user (403,
+with a message), offline and with the simulated catalog too, without writing
+anything or asking the server anything.
+
+**Rationale**: Creating a project changes the server for everyone. It is for the
+platform
+administrators.
+
+**Comment**: Tests: `test_project_creation.py::test_006`, `test_012`,
+`test_013`, `test_027`;
+end-to-end `20_create_project::test_002`.
+
+### Rules for the path, the title and the folder of a new project
+
+**MID**: 60d5ef4c44c043989d65e48cfa109165 \
+**UID**: SDOC-SRS-1314 \
+**Status**: Active
+
+**Statement**: The path of the project under the root shall have 1 to 5 names
+separated by `/`,
+each of 1 to 64 letters, digits, `-` or `_`, starting and ending with a letter
+or a digit, none equal (in any case) to `readers`, `reviewers`, `authors`,
+`publishers` or `admins`, and without the root at its head. The title shall have
+1 to 120 characters with no control character. The local folder shall be absent
+with an existing parent, or empty, and shall be neither inside nor around the
+folder of another project of the computer. Each refusal shall give its reason.
+
+**Rationale**: The path becomes the names of the Keycloak groups and of the
+folders of the
+server.
+
+**Comment**: Tests: `test_project_creation.py::test_001` to `test_004`.
+
+### Refusal of a creation by the server state
+
+**MID**: 507a1aadfadc4fbfb43f47f825f1a3b7 \
+**UID**: SDOC-SRS-1315 \
+**Status**: Active
+
+**Statement**: The creation shall be refused, without creating anything, when
+the server
+already has a project or a folder at that path (in any case), a project at a
+parent path, or when the root cannot be read with the account. The application
+shall never create a folder above the root.
+
+**Rationale**: A creation must not take the place of an existing project or
+leave the root.
+
+**Comment**: Tests: `test_project_creation.py::test_008` to `test_011`,
+`test_020`; end-to-
+end `20_create_project::test_003`.
+
+### Keycloak groups of a new project
+
+**MID**: c1675a7d16254b04afc69f3ecb1cd29d \
+**UID**: SDOC-SRS-1316 \
+**Status**: Active
+
+**Statement**: Before the creation, and again at its end, the screen shall give
+the exact list
+of the five Keycloak groups of the project, in this order:
+`/strictdoc/<path>/readers`, `reviewers`, `authors`, `publishers`, `admins`.
+
+**Rationale**: The application creates no group. The administrator must know
+which ones to
+create.
+
+**Comment**: Tests: `test_project_creation.py::test_005`, `test_014`,
+`test_016`; end-to-end
+`20_create_project::test_001`.
+
+### One-time permission for the creation
+
+**MID**: f2dbd917d78047239b4bfd4fe9aa255c \
+**UID**: SDOC-SRS-1317 \
+**Status**: Active
+
+**Statement**: The creation shall ask the server for a permission of the scope
+`api`, for this
+use only, for the account of the session. The token received shall stay in
+memory, serve only the calls of the creation, never be given to Git, be written
+in no file, keyring, cache, page or log, and be revoked at the end, whether the
+creation succeeded or not. A token of another account shall be refused.
+
+**Rationale**: The sign-in holds `read_api` only. The wider permission must be
+short and
+narrow.
+
+**Comment**: Tests: `test_oauth_gitlab.py::test_037`;
+`test_project_creation.py::test_015`,
+`test_017`, `test_018`; end-to-end `20_create_project::test_001`.
+
+### Steps of a successful creation
+
+**MID**: d076492f8ce84095b199e0a50cdf4cf6 \
+**UID**: SDOC-SRS-1318 \
+**Status**: Active
+
+**Statement**: A successful creation shall write in the chosen folder the
+skeleton of
+`strictdoc new` with the title typed, save it as a first local commit on `main`,
+create the project at the given path under the root (and the missing folders
+under the root), send that first content, keep the folder, and have the catalog
+read again, which lists the project. *Open the project* shall open it without
+asking for a folder.
+
+**Rationale**: The user gets a project that is ready to open, with nothing left
+to do on the
+server side.
+
+**Comment**: Tests: `test_project_creation.py::test_007`, `test_016`,
+`test_023`; end-to-end
+`20_create_project::test_001`.
+
+### Failure during a creation
+
+**MID**: 774ee467eb3a4a978e7270e5a2543a0b \
+**UID**: SDOC-SRS-1319 \
+**Status**: Active
+
+**Statement**: A step that fails before the project exists on the server shall
+give the local
+folder back its former state and say that nothing was created, naming the
+folders of the server that were created and stay empty. After the creation of
+the project, nothing shall be deleted: if the first send fails, the folder shall
+be kept, the screen shall say so, and the send shall resume by itself as soon as
+the server accepts it. A lost answer of the server shall be settled by reading
+the project again, and an unknown state shall keep the folder and say so.
+
+**Rationale**: A failure in the middle must neither lose work nor leave the user
+guessing.
+
+**Comment**: Tests: `test_project_creation.py::test_019` to `test_025`;
+end-to-end
+`20_create_project::test_004`.
+
+### Translation of the creation
+
+**MID**: f622acc4c3c7462da85ab4b42b1fa405 \
+**UID**: SDOC-SRS-1320 \
+**Status**: Active
+
+**Statement**: The screens and messages of the creation shall be translated into
+French and
+shall not name GitLab or the words of the version tool.
+
+**Rationale**: The users of the desktop application work in StrictDoc, not in
+GitLab.
+
+**Comment**: Tests: `test_project_creation.py::test_026`; end-to-end
+`20_create_project::test_001`; `11_wording` unchanged and passing.
+
+### State before the updates
+
+**MID**: cd5518174ce04a4ca3b3682f207f5f49 \
+**UID**: SDOC-SRS-1321 \
+**Status**: Active
+
+**Statement**: Each update of the desktop application that changes the project
+shall keep, in
+the profile of the user and for that folder, the state of the project just
+before it, with its date. The cases are a fast-forward, a merge made without a
+question, a merge made for a reader or a reviewer, and a merge resolved by the
+user. An update that brings nothing, waits for a choice, is put off, abandoned,
+blocked, dropped, deferred or fails shall leave the kept state as it is. The
+kept state shall be the one before the first update that the user has not looked
+at yet: a new update shall not replace it while it waits, and a state that was
+looked at shall be replaced by the next update.
+
+**Rationale**: Two updates in a row must show both. A state that was looked at
+must give way to
+the next update.
+
+**Comment**: Tests: `test_last_update.py::test_001`, `test_002`, `test_005`;
+`test_sync.py::test_074` to `test_079`.
+
+### Comparison with the state before the updates
+
+**MID**: c1ca3a442a2d4de495902c3849679aac \
+**UID**: SDOC-SRS-1322 \
+**Status**: Active
+
+**Statement**: The comparison of the desktop application shall accept `previous`
+on the left.
+It shall compare the state before the updates not yet looked at with the current
+state (on the right by default) or with a published version. The label shall
+give the date of the update, in the list and in the changelog. The page shall
+mark the state as looked at when it shows a result against the current state,
+and shall then open again the same way until the next update. The changes that
+the user saved in the meantime shall be part of the comparison.
+
+**Rationale**: The user wants to see what the colleagues changed since the last
+visit.
+
+**Comment**: Tests: `test_comparison.py::test_028`, `test_029`; end-to-end
+`10_sync::test_006`, `test_007`.
+
+### No state to compare
+
+**MID**: 7226f96f020a4ff985d62b401daae233 \
+**UID**: SDOC-SRS-1323 \
+**Status**: Active
+
+**Statement**: Without a kept state, or when the kept state is no longer in the
+history of the
+project, the page shall say so in a note (200, no result). That is not an error
+of the user, and the list shall not offer the entry.
+
+**Rationale**: A missing history is a normal case after a new clone.
+
+**Comment**: Tests: `test_comparison.py::test_028`, `test_030`; end-to-end
+`10_sync::test_006` (step 2).
+
+### Only the kept state for `previous`
+
+**MID**: 56c7182660fa4f8bb784c555cdf70fdb \
+**UID**: SDOC-SRS-1324 \
+**Status**: Active
+
+**Statement**: `previous` shall read only the kept state. Any other value shall
+get the
+existing message (422): a commit identifier, a revision expression, `previous`
+on the right. The identifier shall appear in no page.
+
+**Rationale**: The page must not become a way to read any revision of the
+project.
+
+**Comment**: Tests: `test_comparison.py::test_028`, `test_031`, `test_032`;
+`test_last_update.py::test_002`, `test_003`; end-to-end `10_sync::test_006`
+(step 6).
+
+### Where the user finds the comparison
+
+**MID**: 7cbd737231ca4590a172f0b8d45ebb4c \
+**UID**: SDOC-SRS-1325 \
+**Status**: Active
+
+**Statement**: The user shall find the screen by the button *Compare versions*,
+visible in the
+bar of the project of the desktop application. The user shall also find it by
+the link *See what changed* of the window *Update the project*, after an update
+that changed the project or after a merge that the user resolved.
+
+**Rationale**: The update window is where the question "what changed?" comes up.
+
+**Comment**: Tests: `test_sync.py::test_080`; end-to-end `10_sync::test_006`
+(steps 1 and 4),
+`test_007`.
+
+### Translation of the comparison texts
+
+**MID**: 4bbe6091170a4c68aa1ffb22d1e2f265 \
+**UID**: SDOC-SRS-1326 \
+**Status**: Active
+
+**Statement**: The texts of the state before the updates shall be translated
+into French and
+shall contain no word of Git.
+
+**Rationale**: A screen that one language reads fails the other users.
+
+**Comment**: Tests: `tests/unit/strictdoc/features/i18n/test_i18n.py::test_008`
+(complete
+catalog), `test_comparison.py::test_033`, `test_sync.py::test_080`;
+`BANNED_WORDS` of `10_sync::test_006`.
 
 ## Graph database
 
