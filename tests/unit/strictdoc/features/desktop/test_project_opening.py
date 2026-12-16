@@ -608,6 +608,42 @@ def test_022_forget_is_refused_while_the_project_is_being_opened(
         assert _wait_for_job(client, job_url)["state"] == "done"
 
 
+def test_022b_close_is_refused_while_the_project_is_being_opened(
+    client: TestClient,
+    environment: Environment,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    is_released = threading.Event()
+    monkeypatch.setattr(
+        FakeProjectServer,
+        "wait_until_ready",
+        lambda _: is_released.wait(20),
+    )
+    folder = tmp_path / "workspace"
+    folder.mkdir()
+    job_url = _post_folder(client, str(folder)).headers["location"]
+    try:
+        deadline = time.monotonic() + 20
+        while (
+            len(environment.get_project_folders()) == 0
+            and time.monotonic() < deadline
+        ):
+            time.sleep(0.05)
+        assert environment.get_project_folders() == {IDENTIFIER: str(folder)}
+
+        response = client.post(
+            "/projects/close", data={"identifier": IDENTIFIER}
+        )
+
+        assert response.status_code == 200
+        assert "The project is being opened" in response.text
+    finally:
+        is_released.set()
+        assert _wait_for_job(client, job_url)["state"] == "done"
+    assert environment.servers[0].is_running
+
+
 def test_023_forgotten_project_opens_again_from_the_same_folder(
     client: TestClient, environment: Environment, tmp_path: Path
 ) -> None:

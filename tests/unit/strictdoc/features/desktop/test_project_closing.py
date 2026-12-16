@@ -28,7 +28,9 @@ class FakeProjectServer:
         self.is_bootstrapped: bool = False
         self.start_url: str = "http://127.0.0.1:5999/__desktop/start?code=abc"
         self.direct_url: str = "http://127.0.0.1:5999/"
-        self.was_gate_held_at_stop: bool = False
+        # What a request that reaches the gate while the server stops gets
+        # (uvicorn waits for it, up to its delay).
+        self.was_waiting_request_answered: bool = False
 
     def set_bootstrap_listener(self, listener: Any) -> None:
         del listener
@@ -41,11 +43,19 @@ class FakeProjectServer:
 
     def stop(self) -> None:
         gate = get_project_gate(self.folder)
-        # The gate is free only when nobody holds it.
-        self.was_gate_held_at_stop = not gate.try_acquire()
-        if not self.was_gate_held_at_stop:
-            gate.release()
+        is_answered = threading.Event()
+
+        def run_request() -> None:
+            if gate.acquire(timeout=3.0):
+                gate.release()
+                is_answered.set()
+
+        request = threading.Thread(target=run_request)
+        request.start()
+        self.was_waiting_request_answered = is_answered.wait(timeout=2.0)
         self.is_running = False
+        # The server does not end before its requests do.
+        request.join()
 
 
 class Setup:
@@ -235,7 +245,7 @@ def test_007_close_stops_the_server_and_keeps_the_folder(
     gate.release()
 
 
-def test_007b_close_stops_the_server_while_it_holds_the_gate(
+def test_007b_close_does_not_hold_the_gate_while_the_server_stops(
     setup: Setup,
 ) -> None:
     setup.open_project()
@@ -244,8 +254,9 @@ def test_007b_close_stops_the_server_while_it_holds_the_gate(
 
     assert refusal is None
     assert not setup.servers[0].is_running
-    # No save or update can start between the check and the stop.
-    assert setup.servers[0].was_gate_held_at_stop
+    # A write request that waits for the gate ends: the stop would otherwise
+    # wait for it until the delay of the server, and cancel it.
+    assert setup.servers[0].was_waiting_request_answered
     gate = get_project_gate(str(setup.folder))
     assert gate.try_acquire()
     gate.release()

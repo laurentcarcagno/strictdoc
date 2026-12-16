@@ -1,3 +1,4 @@
+import dataclasses
 import functools
 import html
 import logging
@@ -1073,6 +1074,56 @@ def test_023_a_lost_answer_is_settled_by_reading_the_project(
     assert [head_.name for head_ in bare.heads] == ["main"]
     bare.close()
     assert len(load_settings(environment.settings_path).project_folders) == 1
+
+
+def test_023b_a_lost_answer_without_creator_keeps_the_folder(
+    environment: Environment,
+    client: TestClient,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake_gitlab = environment.fake_gitlab
+    fake_gitlab.creation_mode = CREATE_LOST_ANSWER
+    create_project = fake_gitlab.handle_create_project
+
+    def create_without_creator(handler: Any, payload: Any) -> None:
+        create_project(handler, payload)
+        for project_ in fake_gitlab.projects.values():
+            project_.pop("creator_id", None)
+
+    monkeypatch.setattr(
+        fake_gitlab, "handle_create_project", create_without_creator
+    )
+    folder = tmp_path / "project"
+
+    page = _create_project(client, PATH, TITLE, folder)
+
+    assert 'data-state="done"' not in page
+    assert "which may exist: refresh the catalog" in _get_text(page)
+    assert (folder / "strictdoc_config.py").is_file()
+    assert os.path.isdir(folder / ".git")
+    assert len(load_settings(environment.settings_path).project_folders) == 0
+
+
+def test_023c_a_lost_answer_with_an_unknown_account_keeps_the_folder(
+    environment: Environment, client: TestClient, tmp_path: Path
+) -> None:
+    fake_gitlab = environment.fake_gitlab
+    fake_gitlab.creation_mode = CREATE_LOST_ANSWER
+    session = environment.keeper.session
+    assert session is not None
+    # The session of an account whose number is not known.
+    environment.keeper._session = dataclasses.replace(
+        session, user=dataclasses.replace(session.user, user_id=0)
+    )
+    folder = tmp_path / "project"
+
+    page = _create_project(client, PATH, TITLE, folder)
+
+    assert 'data-state="done"' not in page
+    assert "which may exist: refresh the catalog" in _get_text(page)
+    assert (folder / "strictdoc_config.py").is_file()
+    assert os.path.isdir(folder / ".git")
 
 
 def test_024_unknown_state_or_refused_permission_creates_nothing(

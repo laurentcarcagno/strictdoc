@@ -1142,6 +1142,10 @@ def create_home_app(
     @application.post("/projects/close")
     def close_open_project(identifier: str = Form(...)) -> Response:
         folder = load_settings(settings_path).project_folders.get(identifier)
+        if project_opener.is_job_running(identifier):
+            return _render_page(
+                "message.jinja.html", notice=_get_being_opened_text()
+            )
         refusal = close_project(manager, identifier, folder)
         if refusal is not None:
             return _render_page("message.jinja.html", notice=refusal)

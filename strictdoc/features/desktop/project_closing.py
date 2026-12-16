@@ -104,8 +104,8 @@ def close_project(
     is stopped in that case.
 
     The folder is None for a project that has none in the settings: no editor
-    or gate is then to be found. The requests that are running end before the
-    server stops.
+    or gate is then to be found. The requests that are running, and the ones
+    that wait for the gate, end before the server stops.
     """
     if identifier not in manager.get_open_identifiers():
         return None
@@ -119,14 +119,17 @@ def close_project(
             )
         try:
             # The wait for the gate can be long: an editor may have opened
-            # in the meantime. The server stops with the gate held: no save
-            # or update starts between this check and the stop. The stop
-            # does not ask for the gate.
+            # in the meantime. The gate is held for this check only: the
+            # stop waits for the requests that run, and one that waits for
+            # the gate would never end if the stop held it (uvicorn gives up
+            # after its delay and cancels the request without an answer).
+            # A save that starts after the check ends before the server
+            # stops, with its commit.
             if get_project_runtime(folder).leases.is_editing():
                 return _get_editor_open_text()
-            manager.stop_project(identifier)
         finally:
             gate.release()
+        manager.stop_project(identifier)
         return None
     manager.stop_project(identifier)
     return None

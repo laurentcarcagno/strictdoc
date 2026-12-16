@@ -828,7 +828,11 @@ class ProjectCreator:
         except (GitlabError, OSError) as error:
             self._raise_unknown_state(work, error)
         creator_id = getattr(project, "creator_id", None)
-        if work.user.user_id > 0 and creator_id == work.user.user_id:
+        if creator_id is None or work.user.user_id <= 0:
+            # The server does not tell who made it, or the account is not
+            # known: the project may be ours.
+            self._raise_unknown_state(work, ValueError("creator unknown"))
+        if creator_id == work.user.user_id:
             return project
         self._refuse_cleanly(work, 409)
 
