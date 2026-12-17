@@ -1,3 +1,5 @@
+{%- set is_external_document = view_object.traceability_index.is_external_document(view_object.document) -%}
+{%- if not is_external_document -%}
 <a
   href="/actions/document/edit_grammar?document_mid={{ view_object.document.reserved_mid }}"
   class="dropdown_menu_item"
@@ -7,6 +9,7 @@
   data-testid="document-edit-grammar-action"
   role="menuitem"
 >{% include "icons/ico16_gear.svg" %} Edit grammar</a>
+{%- endif -%}
 
 {%- if view_object.project_config.is_activated_html2pdf() -%}
 <a
@@ -46,6 +49,7 @@
 >{{ _("Configuration management") }}</a>
 {%- endif -%}
 
+{%- if not is_external_document -%}
 <a
   class="dropdown_menu_item"
   href="/actions/document/delete_document?document_mid={{ view_object.document.reserved_mid }}"
@@ -55,3 +59,4 @@
   data-testid="document-delete-action"
   role="menuitem"
 >{{ _("Delete document") }}</a>
+{%- endif -%}

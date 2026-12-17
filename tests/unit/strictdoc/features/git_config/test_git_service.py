@@ -1,4 +1,5 @@
 import os
+import shutil
 import subprocess
 from pathlib import Path
 from typing import List
@@ -232,6 +233,153 @@ def test_owning_repository_of_a_path(super_project: Path) -> None:
     assert service.repository_root(str(super_project / "x.toml")) == str(
         super_project
     )
+
+
+class _Runaway(BaseException):
+    """Raised when the walk up the folders does not end."""
+
+
+def _count_git_lookups(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Stop a walk that looks for ".git" more than 200 times."""
+    exists = os.path.exists
+    lookups: List[str] = []
+
+    def counting_exists(path: str) -> bool:
+        if os.path.basename(path) == ".git":
+            lookups.append(path)
+            if len(lookups) > 200:
+                raise _Runaway(path)
+        return exists(path)
+
+    monkeypatch.setattr(os.path, "exists", counting_exists)
+
+
+def test_repository_root_of_a_folder_that_is_gone_ends(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project = _init(tmp_path / "project")
+    service = GitService(str(project))
+    # The project is gone: the walk used to climb to the root of the disk.
+    shutil.rmtree(project)
+    _count_git_lookups(monkeypatch)
+    with pytest.raises(GitServiceError, match="not in a Git repository"):
+        service.repository_root(str(project))
+    with pytest.raises(GitServiceError, match="not in a Git repository"):
+        service.repository_root(str(project / "docs" / "a.sdoc"))
+
+
+def test_repository_root_of_a_missing_path_is_the_project(
+    tmp_path: Path,
+) -> None:
+    project = _init(tmp_path / "project")
+    service = GitService(str(project))
+    assert service.repository_root(str(project / "docs" / "new")) == str(
+        project
+    )
+
+
+def test_repository_root_ignores_the_repository_above_a_gone_project(
+    tmp_path: Path,
+) -> None:
+    outer = _init(tmp_path / "outer")
+    service = GitService(str(outer / "inner"))
+    with pytest.raises(GitServiceError, match="not in a Git repository"):
+        service.repository_root(str(outer / "inner"))
+
+
+def _tag_commit(repo: Path) -> str:
+    return _git(repo, "rev-parse", "HEAD")
+
+
+def test_write_files_at_commit_writes_the_tree_of_the_commit(
+    tmp_path: Path,
+) -> None:
+    repo = _init(tmp_path / "repo")
+    (repo / "doc.sdoc").write_text("first\n", encoding="utf8")
+    _git(repo, "add", "doc.sdoc")
+    _git(repo, "commit", "-q", "-m", "first")
+    commit = _tag_commit(repo)
+    (repo / "doc.sdoc").write_text("second\n", encoding="utf8")
+    _git(repo, "commit", "-q", "-am", "second")
+    cache = tmp_path / "cache"
+
+    folder = GitService(str(repo)).write_files_at_commit(
+        str(repo), commit, cache
+    )
+
+    assert folder == str(cache / commit)
+    assert (cache / commit / "doc.sdoc").read_text(encoding="utf8") == (
+        "first\n"
+    )
+    assert (repo / "doc.sdoc").read_text(encoding="utf8") == "second\n"
+    assert sorted(entry_.name for entry_ in cache.iterdir()) == [commit]
+
+
+def test_write_files_at_commit_gives_the_folder_of_a_sub_project(
+    tmp_path: Path,
+) -> None:
+    repo = _init(tmp_path / "repo")
+    (repo / "sub").mkdir()
+    (repo / "sub" / "doc.sdoc").write_text("sub\n", encoding="utf8")
+    (repo / "other.txt").write_text("other\n", encoding="utf8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-q", "-m", "files")
+    commit = _tag_commit(repo)
+    cache = tmp_path / "cache"
+
+    folder = GitService(str(repo)).write_files_at_commit(
+        str(repo / "sub"), commit, cache
+    )
+
+    assert folder == str(cache / commit / "sub")
+    assert (Path(folder) / "doc.sdoc").read_text(encoding="utf8") == "sub\n"
+    assert not (cache / commit / "other.txt").exists()
+
+
+def test_write_files_at_commit_uses_a_complete_tree_as_it_is(
+    tmp_path: Path,
+) -> None:
+    repo = _init(tmp_path / "repo")
+    commit = _tag_commit(repo)
+    cache = tmp_path / "cache"
+    (cache / commit).mkdir(parents=True)
+    (cache / commit / "kept.txt").write_text("kept\n", encoding="utf8")
+
+    folder = GitService(str(repo)).write_files_at_commit(
+        str(repo), commit, cache
+    )
+
+    assert (Path(folder) / "kept.txt").is_file()
+    assert not (Path(folder) / "README").exists()
+
+
+def test_write_files_at_commit_writes_again_a_tree_cut_short(
+    tmp_path: Path,
+) -> None:
+    repo = _init(tmp_path / "repo")
+    commit = _tag_commit(repo)
+    cache = tmp_path / "cache"
+    (cache / f"{commit}.partial").mkdir(parents=True)
+    (cache / f"{commit}.partial" / "cut.txt").write_text("cut\n")
+
+    folder = GitService(str(repo)).write_files_at_commit(
+        str(repo), commit, cache
+    )
+
+    assert (Path(folder) / "README").is_file()
+    assert not (Path(folder) / "cut.txt").exists()
+    assert sorted(entry_.name for entry_ in cache.iterdir()) == [commit]
+
+
+@pytest.mark.parametrize("name", ["HEAD", "master", "HEAD~1", "abc", "-x"])
+def test_write_files_at_commit_refuses_what_is_not_a_commit_name(
+    tmp_path: Path, name: str
+) -> None:
+    repo = _init(tmp_path / "repo")
+    cache = tmp_path / "cache"
+    with pytest.raises(GitServiceError, match="not a name"):
+        GitService(str(repo)).write_files_at_commit(str(repo), name, cache)
+    assert not cache.exists()
 
 
 def test_path_outside_the_project_is_refused(

@@ -13,9 +13,11 @@ from starlette.websockets import WebSocket, WebSocketDisconnect
 from strictdoc.features.desktop.local_server import LocalServer
 from strictdoc.features.desktop.session_token import (
     BOOTSTRAP_PATH,
+    START_PAGES,
     DesktopSessionMiddleware,
     SessionCredentials,
     get_session_cookie_name,
+    with_start_page,
 )
 from strictdoc.features.i18n import i18n
 
@@ -465,3 +467,65 @@ def test_018_a_server_gives_the_cookie_again_through_a_new_start_path() -> None:
         assert _get_cookie_of(server.url + restart_path) is None
     finally:
         server.stop()
+
+
+@pytest.mark.parametrize("page", sorted(START_PAGES))
+def test_019_the_start_path_leads_to_a_page_of_the_list(
+    client: TestClient, credentials: SessionCredentials, page: str
+) -> None:
+    response = client.get(
+        f"{_bootstrap_path(credentials)}&page={page}", follow_redirects=False
+    )
+
+    assert response.status_code == 303
+    assert response.headers["location"] == START_PAGES[page]
+    assert COOKIE_NAME in response.headers["set-cookie"]
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "&page=../x",
+        "&page=//other.example",
+        "&page=https://other.example/",
+        "&page=comments&page=versions",
+        "&page=",
+        "&page=%2Fcomments",
+    ],
+)
+def test_020_an_unknown_or_doubled_page_leads_home(
+    client: TestClient, credentials: SessionCredentials, query: str
+) -> None:
+    response = client.get(
+        _bootstrap_path(credentials) + query, follow_redirects=False
+    )
+
+    assert response.status_code == 303
+    assert response.headers["location"] == "/"
+    assert COOKIE_NAME in response.headers["set-cookie"]
+
+
+def test_021_with_start_page_builds_the_address() -> None:
+    start_url = f"http://127.0.0.1:{PORT}{BOOTSTRAP_PATH}?code=abc"
+    direct_url = f"http://127.0.0.1:{PORT}/"
+
+    assert (
+        with_start_page(start_url, "comments") == start_url + "&page=comments"
+    )
+    # A page already in the address is replaced, not doubled.
+    assert (
+        with_start_page(start_url + "&page=versions", "comments")
+        == start_url + "&page=comments"
+    )
+    assert (
+        with_start_page(direct_url, "comments")
+        == f"http://127.0.0.1:{PORT}/comments"
+    )
+    assert (
+        with_start_page(direct_url, "versions")
+        == f"http://127.0.0.1:{PORT}/diff"
+    )
+    assert with_start_page(start_url, "") == start_url
+    assert with_start_page(direct_url, "") == direct_url
+    assert with_start_page(start_url, "../x") == start_url
+    assert with_start_page(direct_url, "//other.example") == direct_url

@@ -120,11 +120,6 @@ EXCLUDE_BLOCK_END = "# END StrictDoc copies of colleagues"
 BYTECODE_BLOCK_BEGIN = "# BEGIN StrictDoc bytecode of Python (do not edit)"
 BYTECODE_BLOCK_END = "# END StrictDoc bytecode of Python"
 BYTECODE_EXCLUDE_PATTERN = f"{_BYTECODE_FOLDER_NAME}/"
-# A tree of a version is written in a folder of this name first, then renamed:
-# a folder of the version that exists is a complete one.
-_PARTIAL_SUFFIX = ".partial"
-# The temporary index that the files of a version are read from.
-_INDEX_SUFFIX = ".index"
 
 _PROFILE_FOLDER_NAME = "git"
 _HOME_FOLDER_NAME = "home"
@@ -1295,49 +1290,8 @@ class DesktopGitService(GitService):
         self, path: str, commit: str, cache_folder: Path
     ) -> str:
         """The tree of a commit that is checked, see write_version_tree."""
-        root = self.repository_root(path)
-        relative = os.path.relpath(os.path.realpath(path), root)
-        repo = self._repo(root)
-        folder = cache_folder / commit
-        project_folder = folder if relative == "." else folder / relative
         with _version_tree_lock:
-            if folder.is_dir():
-                return str(project_folder)
-            partial_folder = folder.with_name(folder.name + _PARTIAL_SUFFIX)
-            index_path = folder.with_name(folder.name + _INDEX_SUFFIX)
-            try:
-                shutil.rmtree(partial_folder, ignore_errors=True)
-                index_path.unlink(missing_ok=True)
-                partial_folder.mkdir(parents=True)
-                with repo.git.custom_environment(
-                    GIT_INDEX_FILE=str(index_path)
-                ):
-                    if relative == ".":
-                        repo.git.read_tree(commit)
-                    else:
-                        prefix = relative.replace(os.sep, "/")
-                        repo.git.read_tree(
-                            f"--prefix={prefix}/", f"{commit}:{prefix}"
-                        )
-                    repo.git.checkout_index(
-                        "-a", f"--prefix={partial_folder.as_posix()}/"
-                    )
-                partial_project = (
-                    partial_folder
-                    if relative == "."
-                    else partial_folder / relative
-                )
-                if not partial_project.is_dir():
-                    raise GitServiceError(
-                        "read failed: the project has no file in this version."
-                    )
-                os.replace(partial_folder, folder)
-            except (GitCommandError, OSError) as error:
-                raise GitServiceError(f"read failed: {error}") from error
-            finally:
-                shutil.rmtree(partial_folder, ignore_errors=True)
-                index_path.unlink(missing_ok=True)
-        return str(project_folder)
+            return self.write_files_at_commit(path, commit, cache_folder)
 
     def _remote_environment(self, repo: "Repo") -> Dict[str, str]:
         # The environment of the remote is the one of _repo: GitAccess.

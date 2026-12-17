@@ -1,0 +1,11 @@
+RUN: %rm %T
+RUN: %mkdir %T/_cache/dependencies/editions/a32748e74e192caaa0cd86da/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+RUN: %cp %S/upstream/system.sdoc %T/_cache/dependencies/editions/a32748e74e192caaa0cd86da/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/system.sdoc
+RUN: %cp %S/upstream/CURRENT %T/_cache/dependencies/editions/a32748e74e192caaa0cd86da/CURRENT
+
+RUN: %strictdoc export %S/input --output-dir %T | filecheck %s --dump-input=fail
+CHECK: warning: The file of the dependencies is not valid: no dependency is loaded.
+CHECK: warning: SW-001: the relation to SYS:REQ-001 is not resolved, because the file of the dependencies is not valid.
+CHECK: Export completed.
+
+RUN: %check_exists --invert "%T/html/_dependencies"

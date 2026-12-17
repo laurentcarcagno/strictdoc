@@ -1,0 +1,31 @@
+{#
+  The confirmation of a dependency: the edition is on this computer, and
+  nothing is written in the file of the dependencies until the user confirms.
+  The content of the screen; _shared/app_screen.jinja.html frames it.
+#}
+{%- if outcome.is_kept %}
+<p data-testid="dependency-kept-message">{{ outcome.message }}</p>
+{%- else %}
+<p data-testid="dependency-ready-message">{{ outcome.message }}</p>
+{%- endif %}
+{%- if is_earlier %}
+<p data-testid="dependency-earlier-message">{{ _("This is an edition earlier than %(current)s.", current=current) }}</p>
+{%- endif %}
+{%- if mode == "edition" %}
+<form action="/actions/dependencies/edition" method="POST" data-turbo="false">
+  <input type="hidden" name="alias" value="{{ dependency.alias }}"/>
+  <input type="hidden" name="edition" value="{{ dependency.edition }}"/>
+  <input type="hidden" name="current" value="{{ current }}"/>
+  <button type="submit" class="action_button" data-testid="dependency-follow-action">{{ _("Follow the edition %(edition)s", edition=dependency.edition) }}</button>
+  <a href="/dependencies" data-turbo="false" data-testid="dependency-cancel-action">{{ _("Cancel") }}</a>
+</form>
+{%- else %}
+<form action="/actions/dependencies/add" method="POST" data-turbo="false">
+  <input type="hidden" name="alias" value="{{ dependency.alias }}"/>
+  <input type="hidden" name="project" value="{{ dependency.project }}"/>
+  <input type="hidden" name="document" value="{{ dependency.document }}"/>
+  <input type="hidden" name="edition" value="{{ dependency.edition }}"/>
+  <button type="submit" class="action_button" data-testid="dependency-add-action">{{ _("Add the dependency %(alias)s", alias=dependency.alias) }}</button>
+  <a href="/dependencies" data-turbo="false" data-testid="dependency-cancel-action">{{ _("Cancel") }}</a>
+</form>
+{%- endif %}

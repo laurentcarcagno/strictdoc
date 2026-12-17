@@ -22,6 +22,12 @@ Commence par la déclaration de conformité à AGENTS.md et au SDG.
 Lis le plan (sections 2, 3 et le lot en cours), puis
 developer/tasks/20261211_desktop_evolutions/Context.md (crée-le s'il
 n'existe pas) et .claude/sprints.json. Reprends au premier lot non terminé.
+À chaque ouverture ou reprise de session, juste après la déclaration :
+vérifie .claude/sprints.json (JSON valide, statuts alignés sur Context.md
+et les commits WIP, étapes de fin de lot présentes), puis réécris-le pour
+que le volet « Sprints » du mod sprint-tracker le recharge. Rappelle à
+l'utilisateur de taper /sprints si le volet n'est pas ouvert : cette
+commande du mod ne peut pas être lancée par l'agent.
 Au lot E0, crée d'abord la branche feature/desktop-evolutions à partir de
 feature/desktop-app et les définitions d'agents de l'annexe de
 developer/design/prompt_evolutions_poste.md.

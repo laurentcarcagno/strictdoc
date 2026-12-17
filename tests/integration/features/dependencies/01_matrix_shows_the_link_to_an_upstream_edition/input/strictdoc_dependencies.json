@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "dependencies": [
+    {
+      "alias": "SYS",
+      "project": "Satellites/SYS",
+      "document": "SYS-SPEC",
+      "edition": "B"
+    }
+  ]
+}

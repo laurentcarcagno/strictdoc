@@ -106,6 +106,9 @@ UNGATED_ROUTES = (
     # The publication of a version reads the server, and sends one tag: it
     # takes the gate for its checks only (project_publish.py).
     ("POST", "/actions/git/version_document"),
+    # The fetch of an edition of a dependency reads the server and writes the
+    # cache only; the writes of the file hold the gate.
+    ("POST", "/actions/dependencies/fetch"),
 )
 
 # The routes of the merge that waits. They are not refused when the index is

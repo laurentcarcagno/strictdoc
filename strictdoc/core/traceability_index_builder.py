@@ -51,6 +51,22 @@ from strictdoc.core.traceability_index import (
     TraceabilityIndex,
 )
 from strictdoc.core.tree_cycle_detector import TreeCycleDetector
+from strictdoc.features.dependencies.dependency_file import get_shown_value
+from strictdoc.features.dependencies.external_documents import (
+    get_failure_reason,
+    get_private_roots,
+    load_external_documents,
+    loads_dependencies,
+    read_unloaded_state,
+    remove_external_document,
+)
+from strictdoc.features.dependencies.index_state import (
+    RELATION_LINK,
+    DependencyProblem,
+    DependencyProblemCode,
+    DependencyState,
+    UnresolvedRelation,
+)
 from strictdoc.helpers.cast import assert_cast
 from strictdoc.helpers.deprecation_engine import DEPRECATION_ENGINE
 from strictdoc.helpers.exception import StrictDocException
@@ -107,6 +123,15 @@ class TraceabilityIndexBuilder:
             project_config=project_config, parallelizer=parallelizer
         )
 
+        # The documents of the dependencies are read from the local cache of
+        # the project: this never opens a connection, see
+        # features/dependencies.
+        dependency_state: DependencyState = (
+            load_external_documents(project_config, document_tree)
+            if loads_dependencies(project_config)
+            else read_unloaded_state(project_config)
+        )
+
         # TODO: This is rather messy, but it is better than it used to be.
         # Currently, the traceability index holds everything that is later used
         # by HTML generators:
@@ -118,6 +143,7 @@ class TraceabilityIndexBuilder:
             TraceabilityIndexBuilder.create_from_document_tree(
                 document_tree,
                 project_config,
+                dependency_state=dependency_state,
             )
         )
         traceability_index.asset_manager = asset_manager
@@ -138,12 +164,28 @@ class TraceabilityIndexBuilder:
                 link_type=GraphLinkType.UID_TO_NODE,
                 lhs_node=inline_link.link,
             ):
-                raise StrictDocException(
-                    "DocumentIndex: "
-                    "the inline link references an object with an UID "
-                    "that does not exist: "
-                    f"{inline_link.link}."
+                # A link to the document of a dependency that is not there
+                # does not stop the project from opening.
+                classified = dependency_state.classify_unavailable(
+                    inline_link.link
                 )
+                if classified is None:
+                    raise StrictDocException(
+                        "DocumentIndex: "
+                        "the inline link references an object with an UID "
+                        "that does not exist: "
+                        f"{inline_link.link}."
+                    )
+                dependency_state.unresolved_relations.append(
+                    UnresolvedRelation(
+                        node_uid=cls._get_link_owner_name(inline_link),
+                        target_uid=inline_link.link,
+                        relation_type=RELATION_LINK,
+                        reason=classified[0],
+                        parameters=classified[1],
+                    )
+                )
+                continue
             traceability_index.create_inline_link(inline_link)
         traceability_index.pending_inline_links.clear()
 
@@ -163,6 +205,9 @@ class TraceabilityIndexBuilder:
                 traceability_index
             )
 
+        for message_ in dependency_state.messages():
+            print("warning: " + message_)  # noqa: T201
+
         return traceability_index
 
     @staticmethod
@@ -170,7 +215,11 @@ class TraceabilityIndexBuilder:
     def create_from_document_tree(
         document_tree: DocumentTree,
         project_config: ProjectConfig,
+        *,
+        dependency_state: Optional[DependencyState] = None,
     ) -> TraceabilityIndex:
+        if dependency_state is None:
+            dependency_state = read_unloaded_state(project_config)
         # FIXME: Too many things going on below. Would be great to simplify this
         # workflow.
         d_01_document_iterators: Dict[SDocDocument, SDocDocumentIterator] = {}
@@ -227,6 +276,7 @@ class TraceabilityIndexBuilder:
         traceability_index.input_documents_editable = (
             project_config.input_documents_editable
         )
+        traceability_index.dependency_state = dependency_state
 
         # It seems to be impossible to accomplish everything in just one for
         # loop. One particular problem that requires two passes: it is not
@@ -261,6 +311,17 @@ class TraceabilityIndexBuilder:
                 print(exc.to_print_message())  # noqa: T201
                 sys.exit(1)
 
+        # The documents of the dependencies are checked first: one that does
+        # not validate is set aside with a message, it does not stop the
+        # project from opening.
+        prepared_documents: Set[SDocDocument] = set()
+        TraceabilityIndexBuilder._check_external_documents(
+            document_tree,
+            project_config,
+            dependency_state,
+            prepared_documents,
+        )
+
         document: SDocDocument
         for document in document_tree.document_list:
             assert document.grammar is not None
@@ -282,58 +343,10 @@ class TraceabilityIndexBuilder:
                     "WARNING: REQUIREMENT_IN_TOC is deprecated. Replace it to NODE_IN_TOC.",
                 )
 
-            #
-            # First, resolve all grammars that are imported from grammar files.
-            #
-            if document.grammar.import_from_file is not None:
-                grammar_path = document.grammar.import_from_file
-                if grammar_path.startswith("@"):
-                    grammar_path = project_config.grammars[grammar_path]
-                else:
-                    grammar_path = posixpath.join(
-                        document.meta.input_doc_dir_rel_path.relative_path_posix,
-                        grammar_path,
-                    )
-                document_grammar: Optional[DocumentGrammar] = (
-                    document_tree.get_grammar_by_filename(grammar_path)
+            if document not in prepared_documents:
+                TraceabilityIndexBuilder._prepare_document(
+                    document, document_tree, project_config
                 )
-                if document_grammar is None:
-                    raise StrictDocException(
-                        "TraceabilityIndex: "
-                        f'the document "{document.reserved_title}" '
-                        "imports a grammar from a file that does not exist: "
-                        f'"{document.grammar.import_from_file}". One known '
-                        f"source of this error is when only a single document "
-                        f"file is provided as input to the export or server "
-                        f"command, rather than the containing folder. To locate "
-                        f"the grammar file, StrictDoc needs to be able to "
-                        f"resolve it relative to the input path."
-                    )
-
-                document.grammar.update_with_elements(document_grammar.elements)
-
-                # This is for the backward compatibility with the existing users.
-                # If the included project grammar has no TEXT element defined,
-                # we add it here automatically.
-                if not document.grammar.has_text_element():
-                    document.grammar.add_element_first(
-                        DocumentGrammar.create_default_text_element(
-                            document.grammar,
-                            enable_mid=document.config.enable_mid is True,
-                        )
-                    )
-
-            # This is important because due to the difference between the
-            # normal grammar vs imported grammar, the parent may not be set at
-            # this point.
-            document.grammar.parent = document
-
-            if document.config.markup == SDocMarkup.MARKDOWN:
-                SDMarkdownReader.fixup_composite_nodes(document)
-            if document.meta.input_doc_full_path.endswith((".md", ".markdown")):
-                # Only the documents that the Markdown reader built: the
-                # fields of an SDoc document are validated in their order.
-                SDMarkdownReader.fixup_field_order(document)
 
             try:
                 SDocValidator.validate_document(document)
@@ -525,6 +538,13 @@ class TraceabilityIndexBuilder:
                             lhs_node=parent_reference.ref_uid,
                         )
                         if parent_requirement is None:
+                            if TraceabilityIndexBuilder._note_unresolved(
+                                dependency_state,
+                                requirement,
+                                parent_reference.ref_uid,
+                                "Parent",
+                            ):
+                                continue
                             raise StrictDocException(
                                 f"[DocumentIndex.create] "
                                 f"Requirement {requirement.reserved_uid} "
@@ -572,6 +592,13 @@ class TraceabilityIndexBuilder:
                             lhs_node=child_reference.ref_uid,
                         )
                         if child_requirement is None:
+                            if TraceabilityIndexBuilder._note_unresolved(
+                                dependency_state,
+                                requirement,
+                                child_reference.ref_uid,
+                                "Child",
+                            ):
+                                continue
                             raise StrictDocException(
                                 f"[DocumentIndex.create] "
                                 f"Requirement {requirement.reserved_uid} "
@@ -747,6 +774,201 @@ class TraceabilityIndexBuilder:
                 )
 
         return traceability_index
+
+    @staticmethod
+    def _prepare_document(
+        document: SDocDocument,
+        document_tree: DocumentTree,
+        project_config: ProjectConfig,
+    ) -> None:
+        """
+        Resolves the grammar that the document imports from a file, sets the
+        parent of its grammar and fixes what the Markdown reader leaves open.
+        Raises StrictDocException for a grammar that is not found.
+        """
+        assert document.grammar is not None
+        assert document.meta is not None
+
+        #
+        # First, resolve all grammars that are imported from grammar files.
+        #
+        if document.grammar.import_from_file is not None:
+            grammar_path = document.grammar.import_from_file
+            if grammar_path.startswith("@"):
+                grammar_path = project_config.grammars[grammar_path]
+            else:
+                grammar_path = posixpath.join(
+                    document.meta.input_doc_dir_rel_path.relative_path_posix,
+                    grammar_path,
+                )
+            document_grammar: Optional[DocumentGrammar] = (
+                document_tree.get_grammar_by_filename(grammar_path)
+            )
+            if document_grammar is None:
+                raise StrictDocException(
+                    "TraceabilityIndex: "
+                    f'the document "{document.reserved_title}" '
+                    "imports a grammar from a file that does not exist: "
+                    f'"{document.grammar.import_from_file}". One known '
+                    f"source of this error is when only a single document "
+                    f"file is provided as input to the export or server "
+                    f"command, rather than the containing folder. To locate "
+                    f"the grammar file, StrictDoc needs to be able to "
+                    f"resolve it relative to the input path."
+                )
+
+            document.grammar.update_with_elements(document_grammar.elements)
+
+            # This is for the backward compatibility with the existing users.
+            # If the included project grammar has no TEXT element defined,
+            # we add it here automatically.
+            if not document.grammar.has_text_element():
+                document.grammar.add_element_first(
+                    DocumentGrammar.create_default_text_element(
+                        document.grammar,
+                        enable_mid=document.config.enable_mid is True,
+                    )
+                )
+
+        # This is important because due to the difference between the
+        # normal grammar vs imported grammar, the parent may not be set at
+        # this point.
+        document.grammar.parent = document
+
+        if document.config.markup == SDocMarkup.MARKDOWN:
+            SDMarkdownReader.fixup_composite_nodes(document)
+        if document.meta.input_doc_full_path.endswith((".md", ".markdown")):
+            # Only the documents that the Markdown reader built: the
+            # fields of an SDoc document are validated in their order.
+            SDMarkdownReader.fixup_field_order(document)
+
+    @staticmethod
+    def _check_external_documents(
+        document_tree: DocumentTree,
+        project_config: ProjectConfig,
+        dependency_state: DependencyState,
+        prepared_documents: Set[SDocDocument],
+    ) -> None:
+        """
+        Prepares and validates the documents of the dependencies, without
+        ever stopping the process: a document that fails is set aside.
+        """
+        for document_ in list(document_tree.document_list):
+            external = dependency_state.get_external(document_)
+            if external is None:
+                continue
+            try:
+                TraceabilityIndexBuilder._prepare_document(
+                    document_, document_tree, project_config
+                )
+                TraceabilityIndexBuilder._validate_external_document(
+                    document_, project_config
+                )
+            except Exception as exception_:  # noqa: BLE001
+                # The document comes from another project and is not trusted:
+                # whatever is wrong with it gives a message.
+                remove_external_document(
+                    document_tree,
+                    dependency_state,
+                    document_,
+                    DependencyProblem(
+                        DependencyProblemCode.DOCUMENT_UNREADABLE,
+                        external.dependency.alias,
+                        {
+                            "alias": external.dependency.alias,
+                            "tag": external.dependency.tag,
+                            "reason": get_failure_reason(
+                                exception_,
+                                get_private_roots(
+                                    project_config, external.tree_path
+                                ),
+                            ),
+                        },
+                    ),
+                )
+                continue
+            prepared_documents.add(document_)
+
+    @staticmethod
+    def _validate_external_document(
+        document: SDocDocument, project_config: ProjectConfig
+    ) -> None:
+        """
+        The checks of the main loop that end the process, for a document that
+        must not: the grammar, the nodes, the UID and the MID.
+        """
+        assert document.meta is not None
+        assert document.grammar is not None
+        SDocValidator.validate_document(document)
+        uids: Set[str] = set()
+        mids: Set[str] = {str(document.reserved_mid)}
+        if document.uid is not None:
+            uids.add(document.uid)
+        for node_, _ in SDocDocumentIterator(document).all_content(
+            print_fragments=False
+        ):
+            if not isinstance(node_, SDocNode):
+                continue
+            SDocValidator.validate_node(
+                node_,
+                document_grammar=document.grammar,
+                path_to_sdoc_file=document.meta.input_doc_full_path,
+                auto_uid_mode=project_config.auto_uid_mode,
+            )
+            if str(node_.reserved_mid) in mids:
+                raise StrictDocException("two nodes have the same MID.")
+            mids.add(str(node_.reserved_mid))
+            node_uids: List[str] = []
+            if node_.reserved_uid is not None:
+                node_uids.append(node_.reserved_uid)
+            for field_ in node_.enumerate_fields():
+                node_uids.extend(
+                    part_.value
+                    for part_ in field_.parts
+                    if isinstance(part_, Anchor)
+                )
+            for uid_ in node_uids:
+                if uid_ in uids:
+                    raise StrictDocException(
+                        f"two nodes have the same UID: {uid_}."
+                    )
+                uids.add(uid_)
+
+    @staticmethod
+    def _note_unresolved(
+        dependency_state: DependencyState,
+        requirement: SDocNode,
+        target_uid: str,
+        relation_type: str,
+    ) -> bool:
+        """
+        Notes a relation to an ALIAS:UID that no node answers and prints
+        nothing. False for a UID that no alias could have written: that
+        relation is an error.
+        """
+        classified = dependency_state.classify_unresolved(target_uid)
+        if classified is None:
+            return False
+        assert requirement.reserved_uid is not None
+        dependency_state.unresolved_relations.append(
+            UnresolvedRelation(
+                node_uid=requirement.reserved_uid,
+                target_uid=target_uid,
+                relation_type=relation_type,
+                reason=classified[0],
+                parameters=classified[1],
+            )
+        )
+        return True
+
+    @staticmethod
+    def _get_link_owner_name(inline_link: InlineLink) -> str:
+        """The UID, or else the title, of the node that holds a link."""
+        owner: Any = inline_link.parent_node()
+        uid = getattr(owner, "reserved_uid", None)
+        if uid is not None:
+            return str(uid)
+        return get_shown_value(str(owner.get_display_title()))
 
     @classmethod
     def _create_filter(

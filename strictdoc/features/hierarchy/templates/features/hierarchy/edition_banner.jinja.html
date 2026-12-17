@@ -1,0 +1,72 @@
+{#
+  The banner of the new editions of the dependencies: the editions that the
+  upstream projects offer, what is wrong with the file of the dependencies,
+  and the dependencies that could not be loaded. A fragment with no frame: the
+  screen of the suspect links includes it, and the script of the pages inserts
+  the answer of GET /dependencies/banner at the top of the main area.
+
+  Every value goes through the escaping of Jinja. The texts say nothing about
+  the tool that stores the files: the desktop application shows them as they
+  are.
+#}
+{%- if banner.is_shown %}
+<div class="dependency_banner" role="status" data-testid="dependency-banner">
+  {%- if banner.file_errors|length > 0 %}
+  <p class="dependency_banner__title" data-testid="dependency-file-invalid">
+    {{ _("The file of the dependencies is invalid: no dependency is loaded until it is corrected.") }}
+  </p>
+  <ul>
+    {%- for error in banner.file_errors %}
+    <li data-testid="dependency-file-error">{{ error }}</li>
+    {%- endfor %}
+  </ul>
+  {%- endif %}
+  {%- for problem in banner.problems %}
+  <p data-testid="dependency-problem">{{ problem }}</p>
+  {%- endfor %}
+  {%- for notice in banner.notices %}
+  <div class="dependency_banner__notice" data-testid="dependency-notice"
+       data-alias="{{ notice.dependency.alias }}"
+       data-edition="{{ notice.next_edition }}">
+    <p data-testid="dependency-notice-text">{{ notice.message }}</p>
+    {%- if banner.can_switch %}
+    <form action="/actions/dependencies/next_edition" method="POST" data-turbo="false">
+      <input type="hidden" name="alias" value="{{ notice.dependency.alias }}"/>
+      <input type="hidden" name="edition" value="{{ notice.next_edition }}"/>
+      <button type="submit" class="action_button" data-testid="dependency-switch-action">{{ notice.action_label }}</button>
+    </form>
+    {%- else %}
+    <p data-testid="dependency-switch-refused">{{ _("Only a publisher or an administrator of the project moves to a new edition.") }}</p>
+    {%- endif %}
+  </div>
+  {%- endfor %}
+  {%- if banner.notices|length > 0 and not banner.marks_links %}
+  <p data-testid="dependency-links-not-marked">{{ _("The project does not follow the suspect links: the links will not be marked.") }}</p>
+  {%- endif %}
+</div>
+<style>
+  .dependency_banner {
+    margin: 0 0 12px 0;
+    padding: 6px 10px;
+    border: 1px solid #c8c8c8;
+    border-radius: 4px;
+    background: #fff8e1;
+    color: #5f4b00;
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  .dependency_banner p {
+    margin: 2px 0;
+  }
+  .dependency_banner ul {
+    margin: 2px 0 2px 18px;
+    padding: 0;
+  }
+  .dependency_banner form {
+    margin: 4px 0;
+  }
+  .dependency_banner__title {
+    font-weight: bold;
+  }
+</style>
+{%- endif %}

@@ -2,7 +2,8 @@
 {#
   The wait while a project is cloned and opened. The script polls the state of
   the job and moves the window to the project when it is done.
-  Variables: assets, job, project_title.
+  Variables: assets, job, project_title, status_url (the address of the state
+  of the job, with the page of the project that the window opens at).
 #}
 
 {% block head %}
@@ -10,7 +11,7 @@
 {% endblock %}
 
 {% block main_attributes %}data-testid="open-job"
-  data-status-url="/jobs/{{ job.job_id }}/status"{% endblock %}
+  data-status-url="{{ status_url }}"{% endblock %}
 
 {% block content %}
   <section class="job" id="job-progress">

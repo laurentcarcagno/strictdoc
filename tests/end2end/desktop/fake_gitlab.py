@@ -30,6 +30,7 @@ import json
 import os
 import re
 import secrets
+import subprocess
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -145,6 +146,11 @@ class FakeGitLab:
         # The folder where the bare repositories of the created projects are:
         # the address of a project is file://<folder>/<full path>.git.
         self.repositories_root: Optional[str] = None
+        # The folder of the bare repositories that the server gives over HTTP
+        # (read only): <folder>/<path>.git is at <url>/<path>.git. None: no
+        # Git over HTTP. The requests that reached the Git part are counted.
+        self.git_root: Optional[str] = None
+        self.git_request_count: int = 0
         # The folders under the root, by their lower-case path, and the path
         # as it was written, by number.
         self.groups: Dict[str, int] = {}
@@ -199,6 +205,9 @@ class FakeGitLab:
 
             def do_GET(self) -> None:
                 url = urlparse(self.path)
+                if outer.git_root is not None and ".git/" in url.path:
+                    outer.handle_git(self)
+                    return
                 query = {
                     name_: values_[0]
                     for name_, values_ in parse_qs(url.query).items()
@@ -220,6 +229,10 @@ class FakeGitLab:
 
             def do_POST(self) -> None:
                 url = urlparse(self.path)
+                if outer.git_root is not None and ".git/" in url.path:
+                    # Before the body is read: it is binary.
+                    outer.handle_git(self)
+                    return
                 length = int(self.headers.get("Content-Length", 0))
                 body = self.rfile.read(length).decode("utf-8")
                 if "application/json" in self.headers.get("Content-Type", ""):
@@ -293,6 +306,74 @@ class FakeGitLab:
 
     def __exit__(self, *arguments: Any) -> None:
         self.stop()
+
+    def handle_git(self, handler: BaseHTTPRequestHandler) -> None:
+        """
+        Git over HTTP, to read: a password that is an access token that the
+        server gave and did not revoke, else 401. A push is refused (403).
+        """
+        assert self.git_root is not None
+        self.git_request_count += 1
+        body = _read_body(handler)
+        header = handler.headers.get("Authorization", "")
+        password = ""
+        if header.startswith("Basic "):
+            try:
+                decoded = base64.b64decode(header[len("Basic ") :]).decode(
+                    "utf-8"
+                )
+            except ValueError:
+                decoded = ""
+            password = decoded.partition(":")[2]
+        if password == "" or password not in self._access_tokens:
+            handler.send_response(401)
+            handler.send_header("WWW-Authenticate", 'Basic realm="git"')
+            handler.send_header("Content-Length", "0")
+            handler.end_headers()
+            return
+        url = urlparse(handler.path)
+        if "git-receive-pack" in url.path or "git-receive-pack" in url.query:
+            self.send_text(handler, 403, "Read only")
+            return
+        environment = {
+            "PATH": os.environ.get("PATH", ""),
+            "GIT_PROJECT_ROOT": self.git_root,
+            "GIT_HTTP_EXPORT_ALL": "1",
+            "REQUEST_METHOD": handler.command,
+            "PATH_INFO": unquote(url.path),
+            "QUERY_STRING": url.query,
+            "CONTENT_TYPE": handler.headers.get("Content-Type", ""),
+            "CONTENT_LENGTH": str(len(body)),
+            "REMOTE_ADDR": "127.0.0.1",
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_CONFIG_GLOBAL": os.devnull,
+        }
+        encoding = handler.headers.get("Content-Encoding")
+        if encoding is not None:
+            environment["HTTP_CONTENT_ENCODING"] = encoding
+        result = subprocess.run(
+            ["git", "http-backend"],
+            input=body,
+            env=environment,
+            capture_output=True,
+            check=False,
+            timeout=60,
+        )
+        raw_headers, _, content = result.stdout.partition(b"\r\n\r\n")
+        status = 200
+        headers: Dict[str, str] = {}
+        for line_ in raw_headers.decode("utf-8").splitlines():
+            name_, _, value_ = line_.partition(":")
+            if name_.lower() == "status":
+                status = int(value_.strip().split(" ", 1)[0])
+            else:
+                headers[name_] = value_.strip()
+        handler.send_response(status)
+        for name_, value_ in headers.items():
+            handler.send_header(name_, value_)
+        handler.send_header("Content-Length", str(len(content)))
+        handler.end_headers()
+        handler.wfile.write(content)
 
     def handle_authorize(
         self, handler: BaseHTTPRequestHandler, query: Dict[str, str]
@@ -974,6 +1055,22 @@ def sign_in_on_keycloak_page(url: str) -> Dict[str, str]:
         return _get_query(response.getheader("Location", ""))
     finally:
         connection.close()
+
+
+def _read_body(handler: BaseHTTPRequestHandler) -> bytes:
+    """The body of a request of Git: binary, and perhaps cut in chunks."""
+    if handler.headers.get("Transfer-Encoding", "").lower() == "chunked":
+        chunks = []
+        while True:
+            size = int(handler.rfile.readline().strip() or b"0", 16)
+            if size == 0:
+                handler.rfile.readline()
+                break
+            chunks.append(handler.rfile.read(size))
+            handler.rfile.readline()
+        return b"".join(chunks)
+    length = int(handler.headers.get("Content-Length", "0"))
+    return handler.rfile.read(length) if length > 0 else b""
 
 
 def _get(url: str) -> Tuple[int, Dict[str, str], str]:

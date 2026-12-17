@@ -4,6 +4,8 @@ conflicts of a merge are solved. See sync_service.py for the logic.
 """
 
 import json
+import logging
+import os
 from typing import Any, Dict, Optional, Tuple
 from urllib.parse import quote
 
@@ -15,6 +17,10 @@ from starlette.responses import Response
 from strictdoc.export.html.document_type import DocumentType
 from strictdoc.export.html.renderers.link_renderer import LinkRenderer
 from strictdoc.export.html.renderers.markup_renderer import MarkupRenderer
+from strictdoc.features.dependencies.edition_updates import (
+    refresh_web_dependencies,
+)
+from strictdoc.features.dependencies.locations import get_project_root_folder
 from strictdoc.features.git_config.git_service import GitServiceError
 from strictdoc.features.git_sync.blocks import (
     split_blocks,
@@ -29,6 +35,7 @@ from strictdoc.features.git_sync.sync_service import (
     CONFLICTS,
     MERGED,
     PULLED,
+    UP_TO_DATE,
     SyncResult,
     SyncService,
 )
@@ -36,6 +43,8 @@ from strictdoc.features.roles.roles import ROLE_ADMINISTRATOR
 from strictdoc.features.roles.router import get_principal
 from strictdoc.helpers.exception import StrictDocException
 from strictdoc.server.project_context import ProjectContext
+
+logger = logging.getLogger(__name__)
 
 HTTP_BAD_REQUEST = 400
 HTTP_PRECONDITION_FAILED = 412
@@ -72,6 +81,28 @@ def create_git_sync_routers(
         except StrictDocException as error:
             return str(error)
         return ""
+
+    def refresh_dependencies() -> Tuple[str, bool]:
+        """
+        Fetches the editions that the project follows and looks for new ones,
+        before the project is read again. The result is what the user should
+        read ("" when there is nothing) and whether a followed edition changed.
+        The desktop application does it in its own update. A failure never
+        stops the synchronization.
+        """
+        project_root = get_project_root_folder(config)
+        if config.auth_mode == "desktop" or project_root is None:
+            return "", False
+        try:
+            refresh = refresh_web_dependencies(
+                project_root, os.path.abspath(config.output_dir), config.git
+            )
+        except Exception:
+            logger.exception(
+                "The dependencies of the project were not updated."
+            )
+            return "", False
+        return " ".join(refresh.messages), refresh.has_changed
 
     def stream(template: str, **values: Any) -> Response:
         output = context.env().render_template_as_markup(
@@ -123,10 +154,21 @@ def create_git_sync_routers(
         context.git_committer.flush()
         service = sync_service()
         result = service.sync()
-        if result.status in (PULLED, MERGED):
-            problem = rebuild()
-            if problem:
-                result.message = (result.message + " " + problem).strip()
+        if result.status in (UP_TO_DATE, PULLED, MERGED):
+            # A synchronization that brought nothing is a good time to look
+            # for a new edition upstream: the project is read again only when
+            # something changed.
+            notice, has_changed = refresh_dependencies()
+            problem = ""
+            if result.status != UP_TO_DATE or has_changed:
+                problem = rebuild()
+            texts = [
+                text_
+                for text_ in (result.message, notice, problem)
+                if len(text_) > 0
+            ]
+            if len(texts) > 0:
+                result.message = " ".join(texts)
         if result.status == CONFLICTS and result.conflicts:
             return conflicts_view(request, result.conflicts[0])
         return dialog(request, result=result)
@@ -211,8 +253,15 @@ def create_git_sync_routers(
             result = service.complete()
         except (StrictDocException, GitServiceError, ValueError) as error:
             return JSONResponse({"error": str(error)}, status_code=422)
+        notice, _ = refresh_dependencies()
         problem = rebuild()
-        note = quote(result.message or problem)
+        note = quote(
+            " ".join(
+                text_
+                for text_ in (result.message, notice, problem)
+                if len(text_) > 0
+            )
+        )
         return JSONResponse(
             {
                 "ok": True,

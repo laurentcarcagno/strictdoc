@@ -4597,3 +4597,971 @@ msgstr "Le document n'est pas dans un dépôt Git."
 #: strictdoc/features/git_config/router.py
 msgid "Unknown kind of version."
 msgstr "Type de version inconnu."
+
+#: strictdoc/features/dependencies/dependency_file.py
+#, python-format
+msgid ""
+"The file %(name)s is not a file of the project folder: it is not read."
+msgstr ""
+"Le fichier %(name)s n'est pas un fichier du dossier du projet : il "
+"n'est pas lu."
+
+#: strictdoc/features/dependencies/dependency_file.py
+#, python-format
+msgid ""
+"The file %(name)s is larger than %(size)s kilobytes: it is not read."
+msgstr ""
+"Le fichier %(name)s dépasse %(size)s kilo-octets : il n'est pas lu."
+
+#: strictdoc/features/dependencies/dependency_file.py
+#, python-format
+msgid "The file %(name)s cannot be read as UTF-8 text."
+msgstr "Le fichier %(name)s ne peut pas être lu comme un texte UTF-8."
+
+#: strictdoc/features/dependencies/dependency_file.py
+#, python-format
+msgid ""
+"The file %(name)s is not valid JSON text at line %(line)s: it is not "
+"read."
+msgstr ""
+"Le fichier %(name)s n'est pas un texte JSON valide à la ligne %(line)s "
+": il n'est pas lu."
+
+#: strictdoc/features/dependencies/dependency_file.py
+#, python-format
+msgid "The file %(name)s repeats the key %(key)s."
+msgstr "Le fichier %(name)s répète la clé %(key)s."
+
+#: strictdoc/features/dependencies/dependency_file.py
+#, python-format
+msgid ""
+"The file %(name)s must hold one object with the keys version and "
+"dependencies, and no other key."
+msgstr ""
+"Le fichier %(name)s doit contenir un objet avec les clés version et "
+"dependencies, et aucune autre clé."
+
+#: strictdoc/features/dependencies/dependency_file.py
+#, python-format
+msgid ""
+"The file %(name)s has the format %(version)s; this application reads "
+"the format 1. Update the application."
+msgstr ""
+"Le fichier %(name)s est au format %(version)s ; cette application lit "
+"le format 1. Mettez l'application à jour."
+
+#: strictdoc/features/dependencies/dependency_file.py
+#, python-format
+msgid ""
+"The key dependencies must be a list of at most %(count)s dependencies."
+msgstr ""
+"La clé dependencies doit être une liste d'au plus %(count)s dépendances."
+
+#: strictdoc/features/dependencies/dependency_file.py
+#, python-format
+msgid ""
+"Dependency %(number)s must be an object with the keys alias, project, "
+"document and edition, each a text, and no other key."
+msgstr ""
+"La dépendance %(number)s doit être un objet avec les clés alias, "
+"project, document et edition, chacune un texte, et aucune autre clé."
+
+#: strictdoc/features/dependencies/dependency_file.py
+#, python-format
+msgid ""
+"Dependency %(number)s: the alias %(alias)s is not valid: use 1 to 16 "
+"capital letters, digits or underscores, starting with a letter."
+msgstr ""
+"Dépendance %(number)s : l'alias %(alias)s n'est pas valide : utilisez "
+"de 1 à 16 lettres majuscules, chiffres ou tirets bas, en commençant par "
+"une lettre."
+
+#: strictdoc/features/dependencies/dependency_file.py
+#, python-format
+msgid ""
+"Dependency %(number)s: another dependency already has the alias "
+"%(alias)s."
+msgstr ""
+"Dépendance %(number)s : une autre dépendance a déjà l'alias %(alias)s."
+
+#: strictdoc/features/dependencies/dependency_file.py
+#, python-format
+msgid ""
+"Dependency %(number)s: the project path %(project)s is not valid: use 1 "
+"to 5 names separated by \"/\", each of 1 to 64 letters, digits, \"-\" or "
+"\"_\", starting and ending with a letter or a digit."
+msgstr ""
+"Dépendance %(number)s : le chemin de projet %(project)s n'est pas "
+"valide : utilisez de 1 à 5 noms séparés par « / », chacun de 1 à 64 "
+"lettres, chiffres, « - » ou « _ », qui commence et finit par une lettre "
+"ou un chiffre."
+
+#: strictdoc/features/dependencies/dependency_file.py
+#, python-format
+msgid ""
+"Dependency %(number)s: the name %(name)s is kept for the groups of the "
+"roles and cannot be part of a project path."
+msgstr ""
+"Dépendance %(number)s : le nom %(name)s est réservé aux groupes des "
+"rôles et ne peut pas faire partie d'un chemin de projet."
+
+#: strictdoc/features/dependencies/dependency_file.py
+#, python-format
+msgid ""
+"Dependency %(number)s: the project %(project)s is this project; a "
+"project cannot depend on itself."
+msgstr ""
+"Dépendance %(number)s : le projet %(project)s est ce projet-ci ; un "
+"projet ne peut pas dépendre de lui-même."
+
+#: strictdoc/features/dependencies/dependency_file.py
+#, python-format
+msgid "Dependency %(number)s has no document identifier (UID)."
+msgstr ""
+"La dépendance %(number)s n'a pas d'identifiant de document (UID)."
+
+#: strictdoc/features/dependencies/dependency_file.py
+#, python-format
+msgid ""
+"Dependency %(number)s: the document identifier %(uid)s cannot name a "
+"version: use at most 128 letters without accents, digits, dots, dashes "
+"and underscores, and begin with a letter or a digit."
+msgstr ""
+"Dépendance %(number)s : l'identifiant de document %(uid)s ne peut pas "
+"nommer une version : utilisez au plus 128 lettres sans accent, "
+"chiffres, points, tirets et tirets bas, et commencez par une lettre ou "
+"un chiffre."
+
+#: strictdoc/features/dependencies/dependency_file.py
+#, python-format
+msgid ""
+"Dependency %(number)s: %(edition)s is not an edition: write it as A1, "
+"A, B1 or B."
+msgstr ""
+"Dépendance %(number)s : %(edition)s n'est pas une édition : écrivez-la "
+"comme A1, A, B1 ou B."
+
+#: strictdoc/features/dependencies/dependency_file.py
+#, python-format
+msgid ""
+"Dependency %(number)s: the document %(uid)s of the project %(project)s "
+"is already the dependency %(alias)s."
+msgstr ""
+"Dépendance %(number)s : le document %(uid)s du projet %(project)s est "
+"déjà la dépendance %(alias)s."
+
+#: strictdoc/features/dependencies/dependency_file.py
+#, python-format
+msgid "No dependency has the alias %(alias)s."
+msgstr "Aucune dépendance n'a l'alias %(alias)s."
+
+#: strictdoc/features/dependencies/dependency_file.py
+msgid ""
+"The server address in the settings cannot fetch a dependency: give an "
+"https or http address without a user name, password, query or fragment."
+msgstr ""
+"L'adresse du serveur dans les réglages ne permet pas de récupérer une "
+"dépendance : donnez une adresse https ou http sans nom d'utilisateur, "
+"mot de passe, requête ni fragment."
+
+#: strictdoc/features/dependencies/edition_fetch.py
+#, python-format
+msgid ""
+"The project %(project)s cannot be found on GitLab, or you have no access "
+"to it: the dependency %(alias)s is not shown."
+msgstr ""
+"Le projet %(project)s est introuvable sur GitLab, ou vous n'y avez pas "
+"accès : la dépendance %(alias)s n'est pas affichée."
+
+#: strictdoc/features/dependencies/edition_fetch.py
+#, python-format
+msgid ""
+"The project %(project)s has no edition %(edition)s of the document "
+"%(uid)s: the dependency %(alias)s is not shown."
+msgstr ""
+"Le projet %(project)s n'a pas d'édition %(edition)s du document %(uid)s "
+": la dépendance %(alias)s n'est pas affichée."
+
+#: strictdoc/features/dependencies/edition_fetch.py
+#, python-format
+msgid ""
+"The edition %(edition)s of %(uid)s is larger than %(size)s megabytes or "
+"%(count)s files: the dependency %(alias)s is not shown."
+msgstr ""
+"L'édition %(edition)s de %(uid)s dépasse %(size)s mégaoctets ou "
+"%(count)s fichiers : la dépendance %(alias)s n'est pas affichée."
+
+#: strictdoc/features/dependencies/edition_fetch.py
+#, python-format
+msgid ""
+"GitLab cannot be reached: the dependency %(alias)s shows the edition "
+"%(edition)s of %(uid)s fetched before."
+msgstr ""
+"GitLab ne répond pas : la dépendance %(alias)s montre l'édition "
+"%(edition)s de %(uid)s récupérée auparavant."
+
+#: strictdoc/features/dependencies/edition_fetch.py
+#, python-format
+msgid ""
+"There is no access token for GitLab: the dependency %(alias)s shows the "
+"edition %(edition)s of %(uid)s fetched before."
+msgstr ""
+"Aucun jeton d'accès à GitLab : la dépendance %(alias)s montre l'édition "
+"%(edition)s de %(uid)s récupérée auparavant."
+
+#: strictdoc/features/dependencies/edition_fetch.py
+#, python-format
+msgid ""
+"GitLab refused the access token: the dependency %(alias)s shows the "
+"edition %(edition)s of %(uid)s fetched before."
+msgstr ""
+"GitLab a refusé le jeton d'accès : la dépendance %(alias)s montre "
+"l'édition %(edition)s de %(uid)s récupérée auparavant."
+
+#: strictdoc/features/dependencies/edition_fetch.py
+#, python-format
+msgid ""
+"The settings give no valid GitLab address: the dependency %(alias)s "
+"shows the edition %(edition)s of %(uid)s fetched before."
+msgstr ""
+"Les réglages ne donnent aucune adresse GitLab valide : la dépendance "
+"%(alias)s montre l'édition %(edition)s de %(uid)s récupérée auparavant."
+
+#: strictdoc/features/dependencies/edition_fetch.py
+#, python-format
+msgid ""
+"The cache of the dependency %(alias)s cannot be updated: it shows the "
+"edition %(edition)s of %(uid)s fetched before."
+msgstr ""
+"Le cache de la dépendance %(alias)s ne peut pas être mis à jour : elle "
+"montre l'édition %(edition)s de %(uid)s récupérée auparavant."
+
+#: strictdoc/features/dependencies/edition_fetch.py
+#, python-format
+msgid ""
+"GitLab cannot be reached: the edition %(edition)s of %(uid)s (dependency "
+"%(alias)s) has never been fetched."
+msgstr ""
+"GitLab ne répond pas : l'édition %(edition)s de %(uid)s (dépendance "
+"%(alias)s) n'a jamais été récupérée."
+
+#: strictdoc/features/dependencies/edition_fetch.py
+#, python-format
+msgid ""
+"There is no access token for GitLab: the edition %(edition)s of %(uid)s "
+"(dependency %(alias)s) cannot be fetched."
+msgstr ""
+"Aucun jeton d'accès à GitLab : l'édition %(edition)s de %(uid)s "
+"(dépendance %(alias)s) ne peut pas être récupérée."
+
+#: strictdoc/features/dependencies/edition_fetch.py
+#, python-format
+msgid ""
+"GitLab refused the access token: the edition %(edition)s of %(uid)s "
+"(dependency %(alias)s) cannot be fetched."
+msgstr ""
+"GitLab a refusé le jeton d'accès : l'édition %(edition)s de %(uid)s "
+"(dépendance %(alias)s) ne peut pas être récupérée."
+
+#: strictdoc/features/dependencies/edition_fetch.py
+#, python-format
+msgid ""
+"The settings give no valid GitLab address: the edition %(edition)s of "
+"%(uid)s (dependency %(alias)s) cannot be fetched."
+msgstr ""
+"Les réglages ne donnent aucune adresse GitLab valide : l'édition "
+"%(edition)s de %(uid)s (dépendance %(alias)s) ne peut pas être "
+"récupérée."
+
+#: strictdoc/features/dependencies/edition_fetch.py
+#, python-format
+msgid ""
+"The edition %(edition)s of %(uid)s (dependency %(alias)s) cannot be "
+"written in the cache."
+msgstr ""
+"L'édition %(edition)s de %(uid)s (dépendance %(alias)s) ne peut pas être "
+"écrite dans le cache."
+
+#: strictdoc/features/dependencies/index_state.py
+msgid "The file of the dependencies is not valid: no dependency is loaded."
+msgstr ""
+"Le fichier des dépendances n'est pas valide : aucune dépendance n'est "
+"chargée."
+
+#: strictdoc/features/dependencies/index_state.py
+#, python-format
+msgid "Dependency %(alias)s: the edition %(tag)s has not been fetched yet."
+msgstr "Dépendance %(alias)s : l'édition %(tag)s n'a pas encore été récupérée."
+
+#: strictdoc/features/dependencies/index_state.py
+#, python-format
+msgid ""
+"Dependency %(alias)s: the edition %(tag)s holds no document with the UID "
+"%(document)s."
+msgstr ""
+"Dépendance %(alias)s : l'édition %(tag)s ne contient aucun document d'UID "
+"%(document)s."
+
+#: strictdoc/features/dependencies/index_state.py
+#, python-format
+msgid ""
+"Dependency %(alias)s: the edition %(tag)s holds more than one document "
+"with the UID %(document)s."
+msgstr ""
+"Dépendance %(alias)s : l'édition %(tag)s contient plusieurs documents "
+"d'UID %(document)s."
+
+#: strictdoc/features/dependencies/index_state.py
+#, python-format
+msgid ""
+"Dependency %(alias)s: the document of the edition %(tag)s cannot be read: "
+"%(reason)s"
+msgstr ""
+"Dépendance %(alias)s : le document de l'édition %(tag)s est illisible : "
+"%(reason)s"
+
+#: strictdoc/features/dependencies/index_state.py
+#, python-format
+msgid ""
+"Dependency %(alias)s: the document of the edition %(tag)s cannot be read: "
+"the grammar is not a file of the edition"
+msgstr ""
+"Dépendance %(alias)s : le document de l'édition %(tag)s est illisible : la "
+"grammaire n'est pas un fichier de l'édition"
+
+#: strictdoc/features/dependencies/index_state.py
+#, python-format
+msgid ""
+"Dependency %(alias)s: the document of the edition %(tag)s includes other "
+"files or a grammar of its project, which a dependency cannot load."
+msgstr ""
+"Dépendance %(alias)s : le document de l'édition %(tag)s inclut d'autres "
+"fichiers ou une grammaire de son projet, qu'une dépendance ne peut pas "
+"charger."
+
+#: strictdoc/features/dependencies/index_state.py
+#, python-format
+msgid ""
+"Dependency %(alias)s is not loaded: the project already has the UID "
+"%(uid)s."
+msgstr ""
+"La dépendance %(alias)s n'est pas chargée : le projet a déjà l'UID "
+"%(uid)s."
+
+#: strictdoc/features/dependencies/index_state.py
+#, python-format
+msgid ""
+"No dependency is loaded: the project already has files in the folder "
+"%(folder)s."
+msgstr ""
+"Aucune dépendance n'est chargée : le projet a déjà des fichiers dans le "
+"dossier %(folder)s."
+
+#: strictdoc/features/dependencies/index_state.py
+#, python-format
+msgid ""
+"Dependency %(alias)s: the edition %(tag)s has too many files to search for "
+"the document."
+msgstr ""
+"Dépendance %(alias)s : l'édition %(tag)s a trop de fichiers pour y "
+"chercher le document."
+
+#: strictdoc/features/dependencies/index_state.py
+#, python-format
+msgid ""
+"%(uid)s: the relation to %(target)s is not resolved, because this command "
+"does not load the dependencies."
+msgstr ""
+"%(uid)s : la relation vers %(target)s n'est pas résolue, car cette "
+"commande ne charge pas les dépendances."
+
+#: strictdoc/features/dependencies/index_state.py
+#, python-format
+msgid ""
+"%(uid)s: the relation to %(target)s is not resolved, because the file of "
+"the dependencies is not valid."
+msgstr ""
+"%(uid)s : la relation vers %(target)s n'est pas résolue, car le fichier "
+"des dépendances n'est pas valide."
+
+#: strictdoc/features/dependencies/index_state.py
+#, python-format
+msgid ""
+"%(uid)s: the relation to %(target)s is not resolved, because the project "
+"declares no dependency %(alias)s."
+msgstr ""
+"%(uid)s : la relation vers %(target)s n'est pas résolue, car le projet ne "
+"déclare aucune dépendance %(alias)s."
+
+#: strictdoc/features/dependencies/index_state.py
+#, python-format
+msgid ""
+"%(uid)s: the relation to %(target)s is not resolved, because the "
+"dependency %(alias)s is not loaded."
+msgstr ""
+"%(uid)s : la relation vers %(target)s n'est pas résolue, car la dépendance "
+"%(alias)s n'est pas chargée."
+
+#: strictdoc/features/dependencies/index_state.py
+#, python-format
+msgid ""
+"%(uid)s: the relation to %(target)s is not resolved, because the edition "
+"%(tag)s has no UID %(upstream)s."
+msgstr ""
+"%(uid)s : la relation vers %(target)s n'est pas résolue, car l'édition "
+"%(tag)s n'a pas d'UID %(upstream)s."
+
+#: strictdoc/features/dependencies/index_state.py
+#, python-format
+msgid ""
+"%(uid)s: the link to %(target)s points to a document of another project "
+"that is not available."
+msgstr ""
+"%(uid)s : le lien vers %(target)s mène à un document d'un autre projet qui "
+"n'est pas disponible."
+
+#: strictdoc/features/hierarchy/guard.py
+#, python-format
+msgid ""
+"This document comes from another project (dependency %(alias)s, edition "
+"%(tag)s): it is read-only."
+msgstr ""
+"Ce document vient d'un autre projet (dépendance %(alias)s, édition "
+"%(tag)s) : il est en lecture seule."
+
+#: strictdoc/export/html/renderers/markup_renderer.py
+msgid "target unavailable"
+msgstr "cible indisponible"
+
+#: strictdoc/features/dependencies/edition_banner.py
+#, python-format
+msgid ""
+"New edition %(edition)s of %(document)s (dependency %(alias)s): %(count)s "
+"parent requirement changed."
+msgid_plural ""
+"New edition %(edition)s of %(document)s (dependency %(alias)s): %(count)s "
+"parent requirements changed."
+msgstr[0] ""
+"Nouvelle édition %(edition)s de %(document)s (dépendance %(alias)s) : "
+"%(count)s exigence parente a changé."
+msgstr[1] ""
+"Nouvelle édition %(edition)s de %(document)s (dépendance %(alias)s) : "
+"%(count)s exigences parentes ont changé."
+
+#: strictdoc/features/dependencies/edition_banner.py
+#, python-format
+msgid ""
+"New edition %(edition)s of %(document)s (dependency %(alias)s): the changes "
+"cannot be counted."
+msgstr ""
+"Nouvelle édition %(edition)s de %(document)s (dépendance %(alias)s) : les "
+"changements ne peuvent pas être comptés."
+
+#: strictdoc/features/dependencies/edition_banner.py
+#, python-format
+msgid ""
+"New edition %(edition)s of %(document)s (dependency %(alias)s): the edition "
+"%(current)s is not loaded, its links cannot be compared."
+msgstr ""
+"Nouvelle édition %(edition)s de %(document)s (dépendance %(alias)s) : "
+"l'édition %(current)s n'est pas chargée, ses liens ne peuvent pas être "
+"comparés."
+
+#: strictdoc/features/dependencies/edition_banner.py
+#, python-format
+msgid "Move to edition %(edition)s"
+msgstr "Passer à l'édition %(edition)s"
+
+#: strictdoc/features/hierarchy/templates/features/hierarchy/edition_banner.jinja.html
+msgid ""
+"Only a publisher or an administrator of the project moves to a new edition."
+msgstr ""
+"Seul un publieur ou un administrateur du projet passe à une nouvelle "
+"édition."
+
+#: strictdoc/features/hierarchy/templates/features/hierarchy/edition_banner.jinja.html
+msgid ""
+"The project does not follow the suspect links: the links will not be marked."
+msgstr ""
+"Le projet ne suit pas les liens suspects : les liens ne seront pas marqués."
+
+#: strictdoc/features/hierarchy/templates/features/hierarchy/edition_banner.jinja.html
+msgid ""
+"The file of the dependencies is invalid: no dependency is loaded until it is "
+"corrected."
+msgstr ""
+"Le fichier des dépendances est invalide : aucune dépendance n'est chargée "
+"tant qu'il n'est pas corrigé."
+
+#: strictdoc/features/dependencies/edition_router.py
+msgid "Dependencies"
+msgstr "Dépendances"
+
+#: strictdoc/features/dependencies/edition_switch.py
+msgid "The file of the dependencies is invalid: it is not changed."
+msgstr "Le fichier des dépendances est invalide : il n'est pas modifié."
+
+#: strictdoc/features/dependencies/edition_switch.py
+#, python-format
+msgid "The project has no dependency %(alias)s."
+msgstr "Le projet n'a pas de dépendance %(alias)s."
+
+#: strictdoc/features/dependencies/edition_switch.py
+#, python-format
+msgid ""
+"The edition %(edition)s of %(alias)s is no longer proposed. Reload the page."
+msgstr ""
+"L'édition %(edition)s de %(alias)s n'est plus proposée. Rechargez la page."
+
+#: strictdoc/features/dependencies/edition_switch.py
+#, python-format
+msgid ""
+"The edition %(edition)s of %(alias)s has not been fetched yet. Update the "
+"project, then try again."
+msgstr ""
+"L'édition %(edition)s de %(alias)s n'a pas encore été récupérée. Mettez le "
+"projet à jour, puis réessayez."
+
+#: strictdoc/features/dependencies/edition_switch.py
+msgid ""
+"The reviewed state of the links cannot be read: the edition is not changed."
+msgstr ""
+"L'état revu des liens ne peut pas être lu : l'édition n'est pas changée."
+
+#: strictdoc/features/dependencies/edition_switch.py
+msgid "The change cannot be saved: nothing is changed."
+msgstr "Le changement ne peut pas être enregistré : rien n'est modifié."
+
+#: strictdoc/features/dependencies/edition_switch.py
+msgid ""
+"The change cannot be recorded in the history of the project: nothing is "
+"changed."
+msgstr ""
+"Le changement ne peut pas être inscrit dans l'historique du projet : rien "
+"n'est modifié."
+
+#: strictdoc/features/dependencies/edition_router.py
+msgid ""
+"Moving to a new edition needs the role of publisher or administrator."
+msgstr ""
+"Passer à une nouvelle édition demande le rôle de publieur ou "
+"d'administrateur."
+
+#: strictdoc/features/dependencies/edition_updates.py
+#, python-format
+msgid ""
+"The server of the project %(project)s does not answer: no new edition of "
+"%(alias)s was looked for."
+msgstr ""
+"Le serveur du projet %(project)s ne répond pas : aucune nouvelle édition de "
+"%(alias)s n'a été recherchée."
+
+#: strictdoc/features/dependencies/edition_updates.py
+#, python-format
+msgid ""
+"The access to the project %(project)s was refused: no new edition of "
+"%(alias)s was looked for."
+msgstr ""
+"L'accès au projet %(project)s a été refusé : aucune nouvelle édition de "
+"%(alias)s n'a été recherchée."
+
+#: strictdoc/features/dependencies/edition_updates.py
+#, python-format
+msgid ""
+"No valid server address is set: no new edition of %(alias)s was looked for."
+msgstr ""
+"Aucune adresse de serveur valide n'est réglée : aucune nouvelle édition de "
+"%(alias)s n'a été recherchée."
+
+#: strictdoc/features/desktop/templates/home.jinja.html
+msgid "Your projects on this computer"
+msgstr "Vos projets sur cet ordinateur"
+
+#: strictdoc/features/desktop/templates/home.jinja.html
+msgid "Reading the state of your projects."
+msgstr "Lecture de l'état de vos projets."
+
+#: strictdoc/features/desktop/templates/home.jinja.html
+msgid "The state of your projects cannot be shown."
+msgstr "L'état de vos projets ne peut pas être affiché."
+
+#: strictdoc/features/desktop/templates/home_dashboard.jinja.html
+msgid "Choice waiting"
+msgstr "Choix en attente"
+
+#: strictdoc/features/desktop/templates/home_dashboard.jinja.html
+msgid "Latest edition"
+msgstr "Dernière édition"
+
+#: strictdoc/features/desktop/templates/home_dashboard.jinja.html
+msgid "Open comments"
+msgstr "Commentaires ouverts"
+
+#: strictdoc/features/desktop/templates/home_dashboard.jinja.html
+#, python-format
+msgid "%(num)s change not sent"
+msgid_plural "%(num)s changes not sent"
+msgstr[0] "%(num)s modification non envoyée"
+msgstr[1] "%(num)s modifications non envoyées"
+
+#: strictdoc/features/desktop/templates/home_dashboard.jinja.html
+msgid "Choose which version to keep"
+msgstr "Choisir la version à garder"
+
+#: strictdoc/features/desktop/templates/home_dashboard.jinja.html
+#, python-format
+msgid "%(edition)s of %(date)s"
+msgstr "%(edition)s du %(date)s"
+
+#: strictdoc/features/desktop/templates/home_dashboard.jinja.html
+#, python-format
+msgid "%(edition)s (old version of the project)"
+msgstr "%(edition)s (ancienne version du projet)"
+
+#: strictdoc/features/desktop/templates/home_dashboard.jinja.html
+msgid "No edition yet"
+msgstr "Pas encore d'édition"
+
+#: strictdoc/features/desktop/templates/home_dashboard.jinja.html
+#, python-format
+msgid "Latest editions: %(editions)s"
+msgstr "Dernières éditions : %(editions)s"
+
+#: strictdoc/features/desktop/templates/home_dashboard.jinja.html
+#, python-format
+msgid "New edition %(edition)s of %(document)s (dependency %(alias)s)"
+msgstr "Nouvelle édition %(edition)s de %(document)s (dépendance %(alias)s)"
+
+#: strictdoc/features/desktop/templates/home_dashboard.jinja.html
+msgid "Some files could not be read."
+msgstr "Certains fichiers n'ont pas pu être lus."
+
+#: strictdoc/features/desktop/templates/home_dashboard.jinja.html
+msgid "Unknown"
+msgstr "Inconnu"
+
+#: strictdoc/features/desktop/templates/home_dashboard.jinja.html
+msgid "This information cannot be read."
+msgstr "Cette information ne peut pas être lue."
+
+#: strictdoc/features/desktop/templates/home_dashboard.jinja.html
+#, python-format
+msgid "Folder not found: %(folder)s"
+msgstr "Dossier introuvable : %(folder)s"
+
+#: strictdoc/features/hierarchy/templates/features/hierarchy/dependencies.jinja.html
+msgid ""
+"The documents of other projects that this project follows. Their "
+"requirements can be the parents of the requirements of this project."
+msgstr ""
+"Les documents d'autres projets que ce projet suit. Leurs exigences peuvent "
+"être les parents des exigences de ce projet."
+
+#: strictdoc/features/dependencies/dependency_router.py
+msgid "Managing the dependencies needs the role of administrator."
+msgstr "La gestion des dépendances demande le rôle d'administrateur."
+
+#: strictdoc/features/dependencies/dependency_router.py
+#: strictdoc/features/dependencies/dependency_editor.py
+msgid "The dependencies cannot be managed here."
+msgstr "Les dépendances ne peuvent pas être gérées ici."
+
+#: strictdoc/features/hierarchy/templates/features/hierarchy/dependencies.jinja.html
+msgid "This project has no dependency."
+msgstr "Ce projet n'a aucune dépendance."
+
+#: strictdoc/features/hierarchy/templates/features/hierarchy/dependencies.jinja.html
+#: strictdoc/features/hierarchy/templates/features/hierarchy/dependency_editions.jinja.html
+msgid "Alias"
+msgstr "Alias"
+
+#: strictdoc/features/hierarchy/templates/features/hierarchy/dependencies.jinja.html
+msgid "Edition"
+msgstr "Édition"
+
+#: strictdoc/features/hierarchy/templates/features/hierarchy/dependencies.jinja.html
+msgid "Loaded"
+msgstr "Chargée"
+
+#: strictdoc/features/hierarchy/templates/features/hierarchy/dependencies.jinja.html
+msgid "Change the edition"
+msgstr "Changer d'édition"
+
+#: strictdoc/features/hierarchy/templates/features/hierarchy/dependencies.jinja.html
+msgid "Remove the dependency"
+msgstr "Retirer la dépendance"
+
+#: strictdoc/features/hierarchy/templates/features/hierarchy/dependencies.jinja.html
+msgid "Add a dependency"
+msgstr "Ajouter une dépendance"
+
+#: strictdoc/features/hierarchy/templates/features/hierarchy/dependencies.jinja.html
+msgid "Project path"
+msgstr "Chemin du projet"
+
+#: strictdoc/features/hierarchy/templates/features/hierarchy/dependencies.jinja.html
+msgid ""
+"The path of the project under the root of the projects, for example "
+"Satellites/Platform."
+msgstr ""
+"Le chemin du projet sous la racine des projets, par exemple "
+"Satellites/Plateforme."
+
+#: strictdoc/features/hierarchy/templates/features/hierarchy/dependencies.jinja.html
+msgid "Identifier (UID) of the document"
+msgstr "Identifiant (UID) du document"
+
+#: strictdoc/features/hierarchy/templates/features/hierarchy/dependencies.jinja.html
+msgid "Look for the editions"
+msgstr "Chercher les éditions"
+
+#: strictdoc/features/hierarchy/templates/features/hierarchy/dependency_editions.jinja.html
+#, python-format
+msgid "Editions of %(uid)s in the project %(project)s"
+msgstr "Éditions de %(uid)s dans le projet %(project)s"
+
+#: strictdoc/features/hierarchy/templates/features/hierarchy/dependency_editions.jinja.html
+msgid "(draft)"
+msgstr "(brouillon)"
+
+#: strictdoc/features/hierarchy/templates/features/hierarchy/dependency_editions.jinja.html
+msgid "(followed)"
+msgstr "(suivie)"
+
+#: strictdoc/features/hierarchy/templates/features/hierarchy/dependency_editions.jinja.html
+#, python-format
+msgid ""
+"The alias comes before the identifiers of the upstream requirements in this "
+"project, for example %(alias)s:REQ-001."
+msgstr ""
+"L'alias précède les identifiants des exigences amont dans ce projet, par "
+"exemple %(alias)s:REQ-001."
+
+#: strictdoc/features/hierarchy/templates/features/hierarchy/dependency_editions.jinja.html
+msgid "Get this edition"
+msgstr "Récupérer cette édition"
+
+#: strictdoc/features/dependencies/dependency_editor.py
+#, python-format
+msgid "The edition %(edition)s of %(uid)s is on this computer."
+msgstr "L'édition %(edition)s de %(uid)s est sur ce poste."
+
+#: strictdoc/features/dependencies/dependency_editor.py
+#, python-format
+msgid ""
+"The server of the projects could not be asked: the edition %(edition)s of "
+"%(uid)s already on this computer is used."
+msgstr ""
+"Le serveur des projets n'a pas pu être interrogé : l'édition %(edition)s de "
+"%(uid)s déjà sur ce poste est utilisée."
+
+#: strictdoc/features/hierarchy/templates/features/hierarchy/dependency_confirm.jinja.html
+#, python-format
+msgid "This is an edition earlier than %(current)s."
+msgstr "C'est une édition antérieure à %(current)s."
+
+#: strictdoc/features/hierarchy/templates/features/hierarchy/dependency_confirm.jinja.html
+#, python-format
+msgid "Add the dependency %(alias)s"
+msgstr "Ajouter la dépendance %(alias)s"
+
+#: strictdoc/features/hierarchy/templates/features/hierarchy/dependency_confirm.jinja.html
+#, python-format
+msgid "Follow the edition %(edition)s"
+msgstr "Suivre l'édition %(edition)s"
+
+#: strictdoc/features/dependencies/dependency_editor.py
+#, python-format
+msgid "The dependency %(alias)s is added."
+msgstr "La dépendance %(alias)s est ajoutée."
+
+#: strictdoc/features/dependencies/dependency_editor.py
+#, python-format
+msgid "The dependency %(alias)s is removed."
+msgstr "La dépendance %(alias)s est retirée."
+
+#: strictdoc/features/dependencies/dependency_editor.py
+#, python-format
+msgid "The dependency %(alias)s now follows the edition %(edition)s."
+msgstr "La dépendance %(alias)s suit maintenant l'édition %(edition)s."
+
+#: strictdoc/features/hierarchy/templates/features/hierarchy/dependency_remove.jinja.html
+#, python-format
+msgid "Remove the dependency %(alias)s?"
+msgstr "Retirer la dépendance %(alias)s ?"
+
+#: strictdoc/features/hierarchy/templates/features/hierarchy/dependency_remove.jinja.html
+#, python-format
+msgid "%(count)s relation of this project points to %(alias)s."
+msgid_plural "%(count)s relations of this project point to %(alias)s."
+msgstr[0] "%(count)s relation de ce projet pointe vers %(alias)s."
+msgstr[1] "%(count)s relations de ce projet pointent vers %(alias)s."
+
+#: strictdoc/features/hierarchy/templates/features/hierarchy/dependency_remove.jinja.html
+msgid ""
+"They stay written in the documents and are shown as unavailable until the "
+"dependency is added again."
+msgstr ""
+"Elles restent écrites dans les documents et paraissent comme indisponibles "
+"tant que la dépendance n'est pas ajoutée de nouveau."
+
+#: strictdoc/features/hierarchy/templates/features/hierarchy/dependency_remove.jinja.html
+msgid ""
+"A requirement that keeps one of these relations can be saved only once the "
+"relation is removed, or once the dependency is back."
+msgstr ""
+"Une exigence qui garde une de ces relations ne pourra être enregistrée "
+"qu'après le retrait de la relation, ou le retour de la dépendance."
+
+#: strictdoc/features/hierarchy/templates/features/hierarchy/dependency_remove.jinja.html
+#, python-format
+msgid "No relation of this project points to %(alias)s."
+msgstr "Aucune relation de ce projet ne pointe vers %(alias)s."
+
+#: strictdoc/features/dependencies/dependency_editor.py
+#, python-format
+msgid ""
+"Links in the text of this project point to %(alias)s. Remove them first: "
+"without the dependency, the project could no longer be opened."
+msgstr ""
+"Des liens du texte de ce projet pointent vers %(alias)s. Retirez-les "
+"d'abord : sans la dépendance, le projet ne pourrait plus s'ouvrir."
+
+#: strictdoc/features/hierarchy/templates/features/hierarchy/dependency_remove.jinja.html
+#, python-format
+msgid "… and %(count)s more."
+msgstr "… et %(count)s autres."
+
+#: strictdoc/features/dependencies/dependency_editor.py
+#: strictdoc/features/hierarchy/templates/features/hierarchy/dependencies.jinja.html
+msgid ""
+"The file of the dependencies is invalid: correct it, or finish the update "
+"that waits, before you change the dependencies."
+msgstr ""
+"Le fichier des dépendances n'est pas valide : corrigez-le, ou terminez la "
+"mise à jour en attente, avant de modifier les dépendances."
+
+#: strictdoc/features/hierarchy/templates/features/hierarchy/dependencies.jinja.html
+msgid ""
+"An update waits for your choices: the dependencies cannot be changed until "
+"it is finished."
+msgstr ""
+"Une mise à jour attend vos choix : les dépendances ne peuvent pas être "
+"modifiées avant qu'elle soit terminée."
+
+#: strictdoc/features/dependencies/dependency_editor.py
+msgid "Choose a project of the list."
+msgstr "Choisissez un projet de la liste."
+
+#: strictdoc/features/dependencies/dependency_editor.py
+#, python-format
+msgid ""
+"A requirement of this project already has an identifier that begins with "
+"%(alias)s: (%(uid)s). Choose another alias."
+msgstr ""
+"Une exigence de ce projet a déjà un identifiant qui commence par %(alias)s: "
+"(%(uid)s). Choisissez un autre alias."
+
+#: strictdoc/features/dependencies/dependency_editor.py
+#, python-format
+msgid "The dependency %(alias)s was changed meanwhile. Reload the page."
+msgstr "La dépendance %(alias)s a été modifiée entre-temps. Rechargez la page."
+
+#: strictdoc/features/dependencies/dependency_editor.py
+#, python-format
+msgid "The dependency %(alias)s already follows the edition %(edition)s."
+msgstr "La dépendance %(alias)s suit déjà l'édition %(edition)s."
+
+#: strictdoc/features/dependencies/dependency_editor.py
+#, python-format
+msgid ""
+"The edition %(edition)s of %(uid)s is no longer on this computer. Get it "
+"again."
+msgstr ""
+"L'édition %(edition)s de %(uid)s n'est plus sur ce poste. Récupérez-la de "
+"nouveau."
+
+#: strictdoc/features/dependencies/dependency_editor.py
+msgid "The reviewed state of the links cannot be read: nothing is changed."
+msgstr "L'état revu des liens ne peut pas être lu : rien n'est changé."
+
+#: strictdoc/features/dependencies/dependency_editor.py
+msgid "The project cannot be read with this change: nothing is changed."
+msgstr ""
+"Le projet ne peut pas être lu avec cette modification : rien n'est changé."
+
+#: strictdoc/features/dependencies/dependency_editor.py
+msgid ""
+"The server of the projects does not answer. Try again when the network is "
+"back."
+msgstr ""
+"Le serveur des projets ne répond pas. Réessayez quand le réseau sera revenu."
+
+#: strictdoc/features/dependencies/dependency_editor.py
+msgid ""
+"No access to the server of the projects is set up: sign in again, or ask "
+"the administrator of the server."
+msgstr ""
+"Aucun accès au serveur des projets n'est configuré : reconnectez-vous, ou "
+"demandez-le à l'administrateur du serveur."
+
+#: strictdoc/features/dependencies/dependency_editor.py
+msgid "The server of the projects refused the access. Sign in again."
+msgstr "Le serveur des projets a refusé l'accès. Reconnectez-vous."
+
+#: strictdoc/features/dependencies/dependency_editor.py
+msgid "No valid address of the server of the projects is set."
+msgstr "Aucune adresse valide du serveur des projets n'est réglée."
+
+#: strictdoc/features/dependencies/dependency_editor.py
+#, python-format
+msgid "The project %(project)s cannot be found, or you have no access to it."
+msgstr "Le projet %(project)s est introuvable, ou vous n'y avez pas accès."
+
+#: strictdoc/features/dependencies/dependency_editor.py
+#, python-format
+msgid ""
+"The project %(project)s has no published edition of the document %(uid)s."
+msgstr "Le projet %(project)s n'a aucune édition publiée du document %(uid)s."
+
+#: strictdoc/features/dependencies/dependency_editor.py
+#, python-format
+msgid ""
+"The project %(project)s has no edition %(edition)s of the document %(uid)s."
+msgstr ""
+"Le projet %(project)s n'a pas d'édition %(edition)s du document %(uid)s."
+
+#: strictdoc/features/dependencies/dependency_editor.py
+#, python-format
+msgid ""
+"The edition %(edition)s of %(uid)s is larger than %(size)s megabytes or "
+"%(count)s files."
+msgstr ""
+"L'édition %(edition)s de %(uid)s dépasse %(size)s mégaoctets ou %(count)s "
+"fichiers."
+
+#: strictdoc/features/dependencies/dependency_editor.py
+msgid "The edition cannot be written on this computer."
+msgstr "L'édition ne peut pas être écrite sur ce poste."
+
+#: strictdoc/features/dependencies/edition_updates.py
+#, python-format
+msgid ""
+"The new edition %(edition)s of %(uid)s is larger than %(size)s megabytes or "
+"%(count)s files: it is not offered for the dependency %(alias)s."
+msgstr ""
+"La nouvelle édition %(edition)s de %(uid)s dépasse %(size)s mégaoctets ou "
+"%(count)s fichiers : elle n'est pas proposée pour la dépendance %(alias)s."
+
+#: strictdoc/features/dependencies/edition_updates.py
+#, python-format
+msgid ""
+"The new edition %(edition)s of %(uid)s could not be fetched: it is not "
+"offered for the dependency %(alias)s."
+msgstr ""
+"La nouvelle édition %(edition)s de %(uid)s n'a pas pu être récupérée : "
+"elle n'est pas proposée pour la dépendance %(alias)s."
+
+#: strictdoc/features/dependencies/dependency_router.py
+msgid "A value is too long."
+msgstr "Une valeur est trop longue."

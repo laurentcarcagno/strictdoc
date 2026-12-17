@@ -1,0 +1,15 @@
+[DOCUMENT]
+TITLE: Software specification
+
+[REQUIREMENT]
+UID: SRS:001
+TITLE: First requirement
+STATEMENT: The software shall work.
+
+[REQUIREMENT]
+UID: SRS:002
+TITLE: Second requirement
+STATEMENT: The software shall stay.
+RELATIONS:
+- TYPE: Parent
+  VALUE: SRS:010

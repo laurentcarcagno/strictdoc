@@ -1,0 +1,32 @@
+{#
+  The banner of the new editions of the dependencies, in the pages of a
+  project of the desktop application. project_indicator.jinja.html includes
+  it, so every page of the project has it. The page asks /dependencies/banner
+  once when it loads and inserts the answer at the top of the main area,
+  unless the answer is empty or the page has the banner already (the screen of
+  the suspect links). An error changes nothing. The banner is built by the
+  project server and shows no word of the tool that stores the files. The
+  script is plain ES5 like the indicator.
+#}
+<script>
+  (function () {
+    var SELECTOR = '[data-testid="dependency-banner"]';
+    var main = document.querySelector("main.layout_main");
+    if (main === null || document.querySelector(SELECTOR) !== null) {
+      return;
+    }
+    if (typeof fetch !== "function") {
+      return;
+    }
+    fetch("/dependencies/banner", {cache: "no-store", credentials: "same-origin"})
+      .then(function (response) {
+        return response.status === 200 ? response.text() : "";
+      })
+      .then(function (text) {
+        if (text.trim().length > 0 && document.querySelector(SELECTOR) === null) {
+          main.insertAdjacentHTML("afterbegin", text);
+        }
+      })
+      .catch(function () {});
+  })();
+</script>

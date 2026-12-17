@@ -1,0 +1,11 @@
+{#
+  The answer of the actions on the dependencies that end on a page: what was
+  refused. The content of the
+  screen; _shared/app_screen.jinja.html frames it.
+#}
+<ul>
+  {%- for message in messages %}
+  <li data-testid="dependency-result-message">{{ message }}</li>
+  {%- endfor %}
+</ul>
+<p><a href="/">{{ _("Back to the project") }}</a></p>

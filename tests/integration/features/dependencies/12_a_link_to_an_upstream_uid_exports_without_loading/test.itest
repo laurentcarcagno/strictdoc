@@ -1,0 +1,15 @@
+RUN: %rm %T
+
+RUN: %strictdoc export %S/input --formats json --output-dir %T/json | filecheck %s --dump-input=fail
+CHECK: warning: SW-001: the link to SYS:REQ-001 points to a document of another project that is not available.
+CHECK-NOT: error:
+
+RUN: %cat "%T/json/json/index.json" | filecheck %s --dump-input=fail --check-prefix CHECK-JSON
+CHECK-JSON: see [LINK: SYS:REQ-001].
+
+RUN: %strictdoc export %S/input --formats sdoc --output-dir %T/sdoc | filecheck %s --dump-input=fail --check-prefix CHECK-SDOC-OUT
+CHECK-SDOC-OUT: warning: SW-001: the link to SYS:REQ-001 points to a document of another project that is not available.
+CHECK-SDOC-OUT-NOT: error:
+
+RUN: %cat "%T/sdoc/sdoc/software.sdoc" | filecheck %s --dump-input=fail --check-prefix CHECK-SDOC-FILE
+CHECK-SDOC-FILE: see [LINK: SYS:REQ-001].

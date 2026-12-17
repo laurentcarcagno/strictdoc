@@ -17,9 +17,11 @@ from dataclasses import dataclass
 from typing import (
     TYPE_CHECKING,
     Any,
+    Callable,
     Dict,
     Iterator,
     List,
+    Mapping,
     Optional,
     Sequence,
     Tuple,
@@ -194,6 +196,51 @@ def baseline_all(
         )
         count += 1
     return count
+
+
+def record_links(
+    traceability_index: Any,
+    baseline: Baseline,
+    fields: Sequence[str],
+    is_wanted_parent: Callable[[SDocNode], bool],
+) -> int:
+    """
+    Take the links to the wanted parents as reviewed when they have no entry.
+
+    An entry that exists is never replaced: a link that is already suspect
+    stays so. Returns the number of entries that were added.
+    """
+    count = 0
+    for child_, parent_ in iter_links(traceability_index):
+        if not is_wanted_parent(parent_):
+            continue
+        key = link_key(uid_of(child_), uid_of(parent_))
+        if key in baseline.entries:
+            continue
+        baseline.entries[key] = content_hash(parent_, fields)
+        count += 1
+    return count
+
+
+def changed_parents(
+    traceability_index: Any,
+    hashes: Mapping[str, str],
+    fields: Sequence[str],
+    is_wanted_parent: Callable[[SDocNode], bool],
+) -> List[str]:
+    """
+    The UIDs of the wanted parents of the links that differ from the given
+    hashes (by UID): their hash is not the same, or the hashes have no such
+    UID. Each UID is given once, in order.
+    """
+    changed = set()
+    for _, parent_ in iter_links(traceability_index):
+        if not is_wanted_parent(parent_):
+            continue
+        uid = uid_of(parent_)
+        if hashes.get(uid) != content_hash(parent_, fields):
+            changed.add(uid)
+    return sorted(changed)
 
 
 def impact_of(

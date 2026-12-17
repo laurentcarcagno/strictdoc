@@ -32,6 +32,10 @@ from strictdoc.core.transforms.validation_error import (
 )
 from strictdoc.core.tree_cycle_detector import TreeCycleDetector
 from strictdoc.core.validation_index import ValidationIndex
+from strictdoc.features.dependencies.index_state import (
+    DependencyState,
+    ExternalDocument,
+)
 from strictdoc.features.hierarchy.levels import is_input_document
 from strictdoc.features.roles.principal import CURRENT_ROLE
 from strictdoc.features.roles.roles import ROLE_ADMINISTRATOR
@@ -71,6 +75,9 @@ class TraceabilityIndex:
         self.pending_inline_links: List[InlineLink] = []
         # Set by the builder from the project options (features/hierarchy).
         self.input_documents_editable: bool = False
+        # The documents that come from the dependencies of the project, and
+        # the relations and links that no document answers.
+        self.dependency_state: DependencyState = DependencyState.not_loaded()
 
         self.index_last_updated = datetime.datetime.today()
         self.contains_included_documents = False
@@ -130,6 +137,28 @@ class TraceabilityIndex:
                 return False
         return True
 
+    def is_external_document(self, document: SDocDocument) -> bool:
+        """True for a document that comes from a dependency: read-only."""
+        return self.dependency_state.is_external(document)
+
+    def get_external_document(
+        self, document: SDocDocument
+    ) -> Optional[ExternalDocument]:
+        return self.dependency_state.get_external(document)
+
+    def mark_document_for_regeneration(self, document: SDocDocument) -> None:
+        """
+        Sets the date of the file of a document to now, so that its HTML is
+        generated again. The file of a document of a dependency is in the cache
+        of the dependencies and is never touched.
+        """
+        if self.is_external_document(document):
+            return
+        assert document.meta is not None
+        set_file_modification_time(
+            document.meta.input_doc_full_path, datetime.datetime.today()
+        )
+
     def can_edit_document(self, document: SDocDocument) -> bool:
         assert isinstance(document, SDocDocument), document
         return not document.autogen and self.input_allows_edit(document)
@@ -146,6 +175,8 @@ class TraceabilityIndex:
         also in an input document that is read-only for editing.
         """
         assert isinstance(node, (SDocDocument, SDocNode)), node
+        if self.is_external_document(_document_of(node)):
+            return False
         if isinstance(node, SDocDocument):
             return not node.autogen
 
@@ -157,8 +188,11 @@ class TraceabilityIndex:
     def input_allows_edit(self, document: SDocDocument) -> bool:
         """
         An input document (KIND: input) is read-only, unless the project allows
-        its editing and the current user is an administrator.
+        its editing and the current user is an administrator. A document of a
+        dependency is read-only for everyone.
         """
+        if self.is_external_document(document):
+            return False
         if not is_input_document(document):
             return True
         return (
@@ -238,6 +272,8 @@ class TraceabilityIndex:
 
     def can_move_node(self, node: Union[SDocDocument, SDocNode]) -> bool:
         assert isinstance(node, (SDocDocument, SDocNode)), node
+        if self.is_external_document(_document_of(node)):
+            return False
         if isinstance(node, SDocDocument):
             return not node.autogen
 
@@ -900,16 +936,9 @@ class TraceabilityIndex:
         )
 
         # Mark document and parent document (if different) for re-generation.
-        assert document.meta is not None
-        set_file_modification_time(
-            document.meta.input_doc_full_path, datetime.datetime.today()
-        )
+        self.mark_document_for_regeneration(document)
         if parent_requirement_document != document:
-            assert parent_requirement_document.meta is not None
-            set_file_modification_time(
-                parent_requirement_document.meta.input_doc_full_path,
-                datetime.datetime.today(),
-            )
+            self.mark_document_for_regeneration(parent_requirement_document)
 
     def update_node_mid(self, node: SDocNode, new_mid: str) -> None:
         """
@@ -1040,16 +1069,9 @@ class TraceabilityIndex:
         )
 
         # Mark document and parent document (if different) for re-generation.
-        assert document.meta is not None
-        set_file_modification_time(
-            document.meta.input_doc_full_path, datetime.datetime.today()
-        )
+        self.mark_document_for_regeneration(document)
         if child_requirement_document != document:
-            assert child_requirement_document.meta is not None
-            set_file_modification_time(
-                child_requirement_document.meta.input_doc_full_path,
-                datetime.datetime.today(),
-            )
+            self.mark_document_for_regeneration(child_requirement_document)
 
     def update_with_anchor(self, anchor: Anchor) -> None:
         # By this time, we know that the validations have passed just before.
@@ -1185,10 +1207,16 @@ class TraceabilityIndex:
         assert isinstance(parent_uid, str), parent_uid
         assert role is None or len(role) > 0, role
 
-        parent_requirement: SDocNode = self.graph_database.get_link_value(
-            link_type=GraphLinkType.UID_TO_NODE,
-            lhs_node=parent_uid,
+        parent_requirement: Optional[SDocNode] = (
+            self.graph_database.get_link_value_weak(
+                link_type=GraphLinkType.UID_TO_NODE,
+                lhs_node=parent_uid,
+            )
         )
+        if parent_requirement is None:
+            # A relation to a document of a dependency that is not there:
+            # there is no link to remove.
+            return
 
         self.graph_database.delete_link(
             link_type=GraphLinkType.NODE_TO_PARENT_NODES,
@@ -1216,16 +1244,9 @@ class TraceabilityIndex:
             )
 
         # Mark document and parent document (if different) for re-generation.
-        assert document.meta is not None
-        set_file_modification_time(
-            document.meta.input_doc_full_path, datetime.datetime.today()
-        )
+        self.mark_document_for_regeneration(document)
         if parent_requirement_document != document:
-            assert parent_requirement_document.meta is not None
-            set_file_modification_time(
-                parent_requirement_document.meta.input_doc_full_path,
-                datetime.datetime.today(),
-            )
+            self.mark_document_for_regeneration(parent_requirement_document)
 
     def remove_requirement_child_uid(
         self, requirement: SDocNode, child_uid: str, role: Optional[str]
@@ -1234,10 +1255,16 @@ class TraceabilityIndex:
         assert isinstance(child_uid, str), child_uid
         assert role is None or len(role) > 0, role
 
-        child_requirement: SDocNode = self.graph_database.get_link_value(
-            link_type=GraphLinkType.UID_TO_NODE,
-            lhs_node=child_uid,
+        child_requirement: Optional[SDocNode] = (
+            self.graph_database.get_link_value_weak(
+                link_type=GraphLinkType.UID_TO_NODE,
+                lhs_node=child_uid,
+            )
         )
+        if child_requirement is None:
+            # A relation to a document of a dependency that is not there:
+            # there is no link to remove.
+            return
         document: SDocDocument = assert_cast(
             requirement.get_document(), SDocDocument
         )
@@ -1266,18 +1293,18 @@ class TraceabilityIndex:
             )
 
         # Mark document and parent document (if different) for re-generation.
-        assert document.meta is not None
-        set_file_modification_time(
-            document.meta.input_doc_full_path, datetime.datetime.today()
-        )
+        self.mark_document_for_regeneration(document)
         if child_requirement_document != document:
-            assert child_requirement_document.meta is not None
-            set_file_modification_time(
-                child_requirement_document.meta.input_doc_full_path,
-                datetime.datetime.today(),
-            )
+            self.mark_document_for_regeneration(child_requirement_document)
 
     def remove_inline_link(self, inline_link: InlineLink) -> None:
+        if not self.graph_database.has_any_link(
+            link_type=GraphLinkType.MID_TO_NODE,
+            lhs_node=inline_link.reserved_mid,
+        ):
+            # A link to the document of a dependency that is not there was
+            # never registered.
+            return
         sections_with_incoming_links = (
             self.graph_database.get_link_values_reverse(
                 link_type=GraphLinkType.NODE_TO_INCOMING_LINKS,

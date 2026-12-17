@@ -59,6 +59,7 @@ ROUTE_ROLES: Dict[RouteKey, str] = {
         "GET /comments/open_counts",
         "GET /suspect_links",
         "GET /hierarchy",
+        "GET /dependencies/banner",
         "GET /llm/drafts",
         "GET /fragments/project_tree",
         "GET /git",
@@ -144,6 +145,21 @@ ROUTE_ROLES: Dict[RouteKey, str] = {
     **_routes(
         ROLE_PUBLISHER,
         "POST /actions/git/tag",
+    ),
+    # The move of a dependency to a new edition (the role of the project, not
+    # OWNERS: the file of the dependencies belongs to the project).
+    **_routes(ROLE_PUBLISHER, "POST /actions/dependencies/next_edition"),
+    # The dependencies of the project: its administrator only, the file
+    # belongs to the project.
+    **_routes(
+        ROLE_ADMINISTRATOR,
+        "GET /dependencies",
+        "GET /dependencies/editions",
+        "GET /dependencies/remove",
+        "POST /actions/dependencies/fetch",
+        "POST /actions/dependencies/add",
+        "POST /actions/dependencies/remove",
+        "POST /actions/dependencies/edition",
     ),
     **_routes(
         ROLE_ADMINISTRATOR,

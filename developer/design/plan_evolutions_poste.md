@@ -197,6 +197,7 @@ Ordre : E0, E1, E2, E9, E3, E4, E5, E6, E7, E8, E10. Les suppressions (E2) passe
 | E7-3 | Chargement en lecture seule, UID préfixés, relations `Parent` vers `ALIAS:UID` résolues dans `traceability_index_builder.py`. | intégration : la matrice montre le lien entre projets |
 | E7-4 | Alerte de nouvelle édition et passage à l'édition suivante (E-13). | end2end : publier C en amont, le bandeau apparaît, le passage marque les liens suspects |
 | E7-5 | Tableau de bord de l'accueil : non envoyés, fusion en attente, dernière édition, nouvelle édition d'une dépendance, commentaires ouverts. | end2end |
+| E7-6 | Écran du poste et du web pour ajouter ou retirer une dépendance (projet amont, document par UID, édition suivie), réservé à l'administrateur du projet ; écrit `strictdoc_dependencies.json` par `with_dependency`/`without_dependency` (ajout approuvé par l'utilisateur le 2026-12-16). | end2end : ajouter puis retirer une dépendance |
 
 ### E8 Base de connaissances (E-11)
 
@@ -235,6 +236,12 @@ Ordre : E0, E1, E2, E9, E3, E4, E5, E6, E7, E8, E10. Les suppressions (E2) passe
 | `strictdoc/export/html/generators/view_objects/document_screen_view_object.py` (UID du document passé à `latest_version_of_file`) et `strictdoc/features/html2pdf/changes.py` (barres de changement par édition de document), approuvés par l'utilisateur le 2026-12-15 | E6 |
 | `strictdoc/features/project_index/` : `sidebar_tree.jinja.html` (menu de publication) et `sidebar_tree.js` (`mayMove` du publieur), et `document_context.jinja` (infobulle de l'en-tête quand le document a une édition), approuvés par l'utilisateur le 2026-12-15 | E6 |
 | `strictdoc/features/git_config/git_service.py` (envoi d'une étiquette par son nom exact, étiquette vers un arbre, environnement Git pour la lecture d'une édition, retrait de `next_*_tag`), approuvé par l'utilisateur le 2026-12-15 | E6 |
+| `strictdoc/core/transforms/update_requirement.py` (retirer une relation dont la cible amont manque), `strictdoc/export/html/renderers/markup_renderer.py` (`[LINK: ALIAS:UID]` vers une cible amont absente montré comme indisponible) et `strictdoc/server/project_context.py` (`write_document_to_file` refuse un document amont), approuvés par l'utilisateur le 2026-12-16 | E7 |
+| `strictdoc/export/html/form_objects/requirement_form_object.py` (cible amont absente acceptée), `strictdoc/features/llm/assist/service.py` (`can_comment_node`), `strictdoc/export/html/templates/screens/document/document/action_list.jinja` (entrées d'écriture cachées sur un document amont) et `strictdoc/server/routers/main_router.py` (date d'un document amont jamais touchée, formulaire de grammaire refusé), approuvés par l'utilisateur le 2026-12-16 | E7 |
+| `strictdoc/features/git_sync/router.py` et `strictdoc/server/app.py` (recherche des nouvelles éditions à l'ouverture et après une synchronisation web), `strictdoc/export/html/templates/base.jinja.html` (bandeau de nouvelle édition sur toutes les pages web), approuvés par l'utilisateur le 2026-12-16 | E7 |
+| `sidebar_tree.jinja.html` (`features/project_index`, entrée « Dépendances » du menu), approuvé aussi pour E7 par l'utilisateur le 2026-12-17 | E7 |
+| `strictdoc/features/git_config/git_service.py` (fin de `repository_root` sur un dossier absent ; lecture publique d'un fichier à une révision, partagée par le poste et le web), approuvé aussi pour E7 par l'utilisateur le 2026-12-17 | E7 |
+| `strictdoc/export/html/templates/components/node/node_controls/index.jinja` (bouton « Réviseurs » caché sur un nœud amont), approuvé par l'utilisateur le 2026-12-17 | E7 |
 
 ## 6. Vérification
 

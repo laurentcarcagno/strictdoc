@@ -397,3 +397,55 @@ body {
 .creation__done {
   margin: 1rem 0;
 }
+
+/* The summary of the projects of this computer. */
+.dashboard {
+  margin: 0 0 2rem;
+  overflow-x: auto;
+}
+
+.dashboard__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.dashboard__table th,
+.dashboard__table td {
+  padding: 0.4rem 0.6rem;
+  border-bottom: 1px solid var(--home-border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.dashboard__form {
+  display: block;
+  margin: 0;
+}
+
+/* A button that opens a project and looks like a link. */
+.dashboard__open {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--home-accent);
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+}
+
+.dashboard__unknown,
+.dashboard__empty,
+.dashboard__detail {
+  color: var(--home-muted);
+}
+
+.dashboard__unknown {
+  font-style: italic;
+}
+
+.dashboard__detail {
+  display: block;
+  font-size: 0.75rem;
+}

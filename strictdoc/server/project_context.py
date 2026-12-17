@@ -25,6 +25,7 @@ from strictdoc.export.html.html_templates import HTMLTemplates, JinjaEnvironment
 from strictdoc.features.export.export_action import ExportAction
 from strictdoc.features.git_config.committer import GitCommitter
 from strictdoc.features.git_config.setup import create_committer
+from strictdoc.helpers.exception import StrictDocException
 from strictdoc.helpers.parallelizer import NullParallelizer
 from strictdoc.server.document_watcher import DocumentWatcher
 from strictdoc.server.helpers.hierarchical_rw_lock_manager import (
@@ -147,6 +148,13 @@ class ProjectContext:
         """
 
         assert isinstance(document, SDocDocument)
+
+        # The last barrier: the document of a dependency is never written,
+        # whatever route asks for it.
+        if self.export_action.traceability_index.is_external_document(document):
+            raise StrictDocException(
+                "A document of a dependency is read-only and is never written."
+            )
 
         # Inhibit before writing so the watcher's debounce always fires into
         # an already-suppressed state — no race window between write and hash.

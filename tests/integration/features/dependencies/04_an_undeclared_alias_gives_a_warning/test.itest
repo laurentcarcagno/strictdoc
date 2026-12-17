@@ -1,0 +1,10 @@
+RUN: %rm %T
+RUN: %mkdir %T/_cache/dependencies/editions/a32748e74e192caaa0cd86da/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+RUN: %cp %S/upstream/system.sdoc %T/_cache/dependencies/editions/a32748e74e192caaa0cd86da/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/system.sdoc
+RUN: %cp %S/upstream/CURRENT %T/_cache/dependencies/editions/a32748e74e192caaa0cd86da/CURRENT
+
+RUN: %strictdoc export %S/input --output-dir %T | filecheck %s --dump-input=fail
+CHECK-NOT: warning: Dependency
+CHECK: warning: SW-001: the relation to OTH:REQ-001 is not resolved, because the project declares no dependency OTH.
+CHECK-NOT: warning:
+CHECK: Export completed.

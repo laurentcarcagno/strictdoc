@@ -27,6 +27,7 @@ depuis, vérifier les chemins cités avant de s'y fier.
 | 10 | [10-donnees-et-persistance.md](10-donnees-et-persistance.md) | fichiers, caches, journaux, navigateur, services externes | « où est stocké X ? », cache, invalidation |
 | 11 | [11-tests-qualite-build.md](11-tests-qualite-build.md) | Invoke, niveaux de test, lint, CI, distribution | lancer ou écrire un test, publier |
 | 12 | [12-conventions-et-recettes.md](12-conventions-et-recettes.md) | règles AGENTS et SDG, Git, pièges, recettes pas à pas | avant de coder ; « comment ajouter... » |
+| 13 | [13-dependances-entre-projets.md](13-dependances-entre-projets.md) | `strictdoc_dependencies.json`, cache miroir, documents amont en lecture seule, nouvelles éditions, écran, tableau de bord du poste | suivre un document d'un autre projet, `ALIAS:UID`, le cache des éditions |
 
 ## Je cherche...
 
@@ -65,6 +66,11 @@ depuis, vérifier les chemins cités avant de s'y fier.
 | Commentaires de relecture | 08 « Commentaires » | `features/comments/`, `features/reviewers/` |
 | Hiérarchie, documents d'entrée, liens suspects | 08 « hiérarchie » | `features/hierarchy/` |
 | Plusieurs projets, portail, membres | 08 « Plusieurs projets » | `features/projects/`, `server/app.py` (`strictdoc_projects_app`) |
+| Dépendances entre projets : fichier, liens `ALIAS:UID`, document amont en lecture seule | 13 « Le fichier des dépendances », « Chargement du document amont » | `features/dependencies/dependency_file.py`, `external_documents.py` |
+| Cache des éditions amont, récupération, 403 et 404, jeton | 13 « Cache miroir », « Récupération d'une édition » ; 10 | `features/dependencies/locations.py`, `edition_fetch.py` |
+| Nouvelle édition d'un document amont : bandeau, passage, écran des dépendances | 13 « Détection des éditions, bandeau, passage », « Écran des dépendances » | `features/dependencies/edition_updates.py`, `edition_switch.py`, `dependency_router.py` |
+| Résumé des projets sur l'accueil du poste | 13 « Tableau de bord de l'accueil du poste » | `features/desktop/home_dashboard.py` |
+| Lire les fichiers d'un dépôt à un commit donné (sans le réseau) | 13 « Lecture à une révision partagée » | `features/git_config/git_service.py` (`write_files_at_commit`) |
 | Commit à l'enregistrement, publication d'une version par document | 08 « Git » | `features/git_config/` (`router.py`, `document_version.py`), `features/desktop/project_publish.py` |
 | Synchronisation et conflits | 08 « Synchronisation » | `features/git_sync/` |
 | SVG et sécurité des images | 08 « SVG » | `features/svg/` |

@@ -1,0 +1,151 @@
+{#
+  The summary of the projects of this computer: one row for each project whose
+  folder the application keeps. A fragment, no page: home.js puts it in the
+  home screen after the page is shown. Every cell that holds something is a
+  button that opens the project, at the page that suits the cell (page: the
+  key of a page of the project, or none for its home). A value that cannot be
+  read is "Unknown" for its cell only.
+  Variables: rows (the DashboardRow of each project).
+#}
+{%- macro render_unknown() -%}
+  <span class="dashboard__unknown"
+        title="{{ _('This information cannot be read.') }}">{{ _("Unknown") }}</span>
+{%- endmacro -%}
+
+{%- macro render_open(identifier, page, label, next_edition="") -%}
+  <form method="post" action="/projects/open" class="dashboard__form">
+    <input type="hidden" name="identifier" value="{{ identifier }}"/>
+    <input type="hidden" name="page" value="{{ page }}"/>
+    <button type="submit" class="dashboard__open"
+            data-testid="dashboard-open"
+            {%- if next_edition != "" %} data-next-edition="{{ next_edition }}"{% endif %}>{{ label }}</button>
+  </form>
+{%- endmacro -%}
+
+{%- macro render_empty() -%}
+  <span class="dashboard__empty">—</span>
+{%- endmacro -%}
+
+<table class="dashboard__table" data-testid="dashboard-table">
+  <thead>
+    <tr>
+      <th scope="col">{{ _("Project") }}</th>
+      <th scope="col">{{ _("Changes not sent") }}</th>
+      <th scope="col">{{ _("Choice waiting") }}</th>
+      <th scope="col">{{ _("Latest edition") }}</th>
+      <th scope="col">{{ _("Dependencies") }}</th>
+      <th scope="col">{{ _("Open comments") }}</th>
+    </tr>
+  </thead>
+  <tbody>
+    {%- for row in rows %}
+    {%- set identifier = row.project.identifier %}
+    <tr data-testid="dashboard-row" data-identifier="{{ identifier }}">
+      <th scope="row" class="dashboard__project">
+        <span class="catalog__project_title">{{ row.project.title }}</span>
+        {%- if row.project.is_open %}
+        <span class="catalog__project_open_mark" data-testid="dashboard-opened">
+          {{ _("opened") }}
+        </span>
+        {%- endif %}
+      </th>
+      {%- if not row.is_folder_present %}
+      <td colspan="5" data-testid="dashboard-folder-missing">
+        {{ _("Folder not found: %(folder)s", folder=row.project.folder) }}
+      </td>
+      {%- else %}
+
+      {#- The changes that are not sent. #}
+      {%- if not row.is_unsent_known %}
+      <td data-testid="dashboard-unsent" data-state="unknown">{{ render_unknown() }}</td>
+      {%- elif row.unsent_count > 0 %}
+      <td data-testid="dashboard-unsent" data-count="{{ row.unsent_count }}"
+          title="{{ row.unsent_text }}">
+        {{ render_open(identifier, "", ngettext("%(num)s change not sent", "%(num)s changes not sent", row.unsent_count)) }}
+      </td>
+      {%- else %}
+      <td data-testid="dashboard-unsent" data-count="0"
+          title="{{ row.unsent_text }}">{{ render_empty() }}</td>
+      {%- endif %}
+
+      {#- The choice between two versions. #}
+      {%- if row.is_choice_waiting is none %}
+      <td data-testid="dashboard-choice" data-waiting="unknown" data-state="unknown">{{ render_unknown() }}</td>
+      {%- elif row.is_choice_waiting %}
+      <td data-testid="dashboard-choice" data-waiting="true">
+        {{ render_open(identifier, "", _("Choose which version to keep")) }}
+      </td>
+      {%- else %}
+      <td data-testid="dashboard-choice" data-waiting="false">{{ render_empty() }}</td>
+      {%- endif %}
+
+      {#- The latest edition. #}
+      {%- if not row.is_edition_known %}
+      <td data-testid="dashboard-edition" data-edition="" data-state="unknown">{{ render_unknown() }}</td>
+      {%- elif row.latest_edition is none %}
+      <td data-testid="dashboard-edition" data-edition="">{{ _("No edition yet") }}</td>
+      {%- else %}
+      {%- set edition = row.latest_edition %}
+      <td data-testid="dashboard-edition" data-edition="{{ edition.name }}">
+        {%- if edition.is_project_version %}
+        {{ render_open(identifier, "versions", _("%(edition)s (old version of the project)", edition=edition.name)) }}
+        {%- elif edition.date != "" %}
+        {{ render_open(identifier, "versions", _("%(edition)s of %(date)s", edition=edition.name, date=edition.date)) }}
+        {%- else %}
+        {{ render_open(identifier, "versions", edition.name) }}
+        {%- endif %}
+        {%- if edition.others|length > 0 %}
+        <span class="dashboard__detail">
+          {{ _("Latest editions: %(editions)s", editions=edition.others|join(", ")) }}
+        </span>
+        {%- endif %}
+      </td>
+      {%- endif %}
+
+      {#- The new editions of the dependencies. #}
+      {%- if row.dependencies is none %}
+      <td data-testid="dashboard-dependency" data-state="unknown">{{ render_unknown() }}</td>
+      {%- elif row.dependencies.errors|length > 0 %}
+      <td data-testid="dashboard-dependency" data-state="invalid">
+        <details>
+          <summary>{{ _("The file of the dependencies is invalid: no dependency is loaded until it is corrected.") }}</summary>
+          <ul data-testid="dashboard-dependency-errors">
+            {%- for message in row.dependencies.errors %}
+            <li>{{ message }}</li>
+            {%- endfor %}
+          </ul>
+        </details>
+        {{ render_open(identifier, "", _("Dependencies")) }}
+      </td>
+      {%- elif row.dependencies.updates|length > 0 %}
+      <td data-testid="dashboard-dependency">
+        {%- for update in row.dependencies.updates %}
+        {{ render_open(identifier, "", _("New edition %(edition)s of %(document)s (dependency %(alias)s)", edition=update.next_edition, document=update.dependency.document, alias=update.dependency.alias), update.next_edition) }}
+        {%- endfor %}
+      </td>
+      {%- else %}
+      <td data-testid="dashboard-dependency">{{ render_empty() }}</td>
+      {%- endif %}
+
+      {#- The open comments. #}
+      {%- if row.open_comments is none %}
+      <td data-testid="dashboard-comments" data-state="unknown">{{ render_unknown() }}</td>
+      {%- else %}
+      {%- set comments = row.open_comments %}
+      <td data-testid="dashboard-comments" data-count="{{ comments.count }}"
+          data-complete="{{ 'true' if comments.is_complete else 'false' }}">
+        {%- if comments.count > 0 %}
+        {{ render_open(identifier, "comments", ngettext("%(count)s open comment", "%(count)s open comments", comments.count, count=comments.count)) }}
+        {%- else %}
+        {{ render_empty() }}
+        {%- endif %}
+        {%- if not comments.is_complete %}
+        <span class="dashboard__detail">{{ _("Some files could not be read.") }}</span>
+        {%- endif %}
+      </td>
+      {%- endif %}
+      {%- endif %}
+    </tr>
+    {%- endfor %}
+  </tbody>
+</table>

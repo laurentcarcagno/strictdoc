@@ -20,6 +20,12 @@ from strictdoc.core.project_config import ProjectConfig
 from strictdoc.export.html.generators.view_objects.app_screen_view_object import (
     render_app_screen,
 )
+from strictdoc.features.dependencies.edition_banner import (
+    build_edition_banner,
+)
+from strictdoc.features.dependencies.edition_router import (
+    create_edition_routers,
+)
 from strictdoc.features.hierarchy.resolve_action import (
     resolve_project_references,
 )
@@ -95,6 +101,16 @@ def create_hierarchy_routers(
 
     read_router = APIRouter()
     write_router = APIRouter()
+    # The new editions of the dependencies: they go through the locks, the
+    # guards and the baseline of the routers of the server like the others.
+    edition_read_router, edition_write_router = create_edition_routers(
+        project_config=project_config,
+        get_index=get_index,
+        env=env,
+        rebuild=rebuild,
+    )
+    read_router.include_router(edition_read_router)
+    write_router.include_router(edition_write_router)
 
     def find_link(child_uid: str, parent_uid: str) -> Tuple[SDocNode, SDocNode]:
         for child_, parent_ in iter_links(get_index()):
@@ -136,6 +152,9 @@ def create_hierarchy_routers(
             has_baseline=has_baseline,
             can_clear=role_allows(role, ROLE_AUTHOR),
             can_baseline=role == "administrator",
+            edition_banner=build_edition_banner(
+                get_index(), project_config, role
+            ),
             count=sum(len(g["children"]) for g in groups.values()),
         )
         return HTMLResponse(content=output, status_code=200)

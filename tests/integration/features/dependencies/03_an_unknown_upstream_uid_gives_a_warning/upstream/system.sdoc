@@ -1,0 +1,8 @@
+[DOCUMENT]
+TITLE: System specification
+UID: SYS-SPEC
+
+[REQUIREMENT]
+UID: REQ-001
+TITLE: System requirement
+STATEMENT: The system shall work.

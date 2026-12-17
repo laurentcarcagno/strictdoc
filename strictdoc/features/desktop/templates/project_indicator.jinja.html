@@ -21,6 +21,9 @@
   (project_comparison.py). The style also styles the message of the project
   picker of the sidebar, which nav.js fills (the picker itself is in
   _shared/nav.jinja.html).
+
+  The banner of the new editions of the dependencies comes with it
+  (dependency_banner.jinja.html), at the top of every page of the project.
 #}
 <div id="desktop-indicator" class="desktop_indicator" role="status"
      aria-live="polite" data-testid="desktop-indicator" data-state="idle"
@@ -261,3 +264,4 @@
   })();
 </script>
 {% include "project_editing.jinja.html" %}
+{% include "dependency_banner.jinja.html" %}

@@ -1,0 +1,15 @@
+RUN: %rm %T
+RUN: %mkdir %T/_cache/dependencies/editions/a32748e74e192caaa0cd86da/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+RUN: %cp %S/upstream/system.sdoc %T/_cache/dependencies/editions/a32748e74e192caaa0cd86da/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/system.sdoc
+RUN: %cp %S/upstream/CURRENT %T/_cache/dependencies/editions/a32748e74e192caaa0cd86da/CURRENT
+
+RUN: %strictdoc export %S/input --output-dir %T | filecheck %s --dump-input=fail
+CHECK: warning: Dependency SYS is not loaded: the project already has the UID SYS:LOCAL-1.
+CHECK-NOT: warning:
+CHECK: Export completed.
+
+RUN: %check_exists --invert "%T/html/_dependencies"
+
+RUN: %cat "%T/html/input/software.html" | filecheck %s --dump-input=fail --check-prefix CHECK-PAGE
+CHECK-PAGE: data-uid="SYS:LOCAL-1"
+CHECK-PAGE: class="requirement__link-parent" href="#SYS-LOCAL-1"

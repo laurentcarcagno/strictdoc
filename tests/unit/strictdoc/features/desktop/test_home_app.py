@@ -1,14 +1,25 @@
 import json
+import re
 from pathlib import Path
-from typing import Iterator
+from typing import Any, Dict, Iterator
 
 import pytest
 
+from strictdoc.features.dependencies.dependency_file import Dependency
+from strictdoc.features.dependencies.update_state import EditionUpdate
 from strictdoc.features.desktop.catalog_cache import CatalogReading
 from strictdoc.features.desktop.home_app import (
+    TEMPLATES,
     build_catalog_tree,
     render_home,
     set_language_from_environment,
+)
+from strictdoc.features.desktop.home_dashboard import (
+    DashboardProject,
+    DashboardRow,
+    DependencyNews,
+    LatestEdition,
+    OpenComments,
 )
 from strictdoc.features.desktop.settings import DesktopSettings
 from strictdoc.features.i18n import i18n
@@ -324,3 +335,158 @@ def test_013_list_apart_is_in_french(catalog_path: str) -> None:
     assert "Projets de cet ordinateur absents du catalogue" in page
     assert "Dossier : /data/removed" in page
     assert "Oublier" in page
+
+
+def _create_row(
+    title: str = "Alpha", folder: str = "/data/alpha", **values: Any
+) -> DashboardRow:
+    project = DashboardProject("demo/alpha", title, folder, False)
+    defaults: Dict[str, Any] = {
+        "is_folder_present": True,
+        "unsent_count": 0,
+        "unsent_text": "",
+        "is_choice_waiting": False,
+        "latest_edition": None,
+        "is_edition_known": True,
+        "dependencies": DependencyNews((), ()),
+        "open_comments": OpenComments(0, True),
+    }
+    defaults.update(values)
+    return DashboardRow(project=project, **defaults)
+
+
+def _render_dashboard(*rows: DashboardRow) -> str:
+    return TEMPLATES.get_template("home_dashboard.jinja.html").render(
+        rows=list(rows)
+    )
+
+
+def test_014_the_home_has_the_summary_when_a_folder_is_kept(
+    catalog_path: str,
+) -> None:
+    settings = DesktopSettings(
+        catalog_provider="fake",
+        fake_catalog_path=catalog_path,
+        project_folders={"demo/isis": "/data/isis"},
+    )
+
+    page = render_home(settings, has_dashboard=True).body.decode("utf-8")
+
+    assert 'data-testid="dashboard"' in page
+    assert 'data-url="/dashboard"' in page
+    assert "Your projects on this computer" in page
+    # The page holds the wait only: the summary comes after, from /dashboard.
+    assert 'data-testid="dashboard-loading"' in page
+    assert 'data-testid="dashboard-table"' not in page
+    assert page.index('data-testid="dashboard"') < page.index(
+        'data-testid="catalog"'
+    )
+
+
+def test_015_the_home_has_no_summary_without_a_kept_folder(
+    catalog_path: str,
+) -> None:
+    settings = DesktopSettings(
+        catalog_provider="fake", fake_catalog_path=catalog_path
+    )
+
+    page = render_home(settings).body.decode("utf-8")
+
+    assert 'data-testid="dashboard"' not in page
+    assert "Your projects on this computer" not in page
+
+
+def test_016_the_summary_escapes_the_values_and_links_each_case() -> None:
+    dependency = Dependency("SYS", "Satellites/SYS", "SYS-SPEC", "B")
+    rows = [
+        _create_row(
+            title="<script>alert(1)</script>",
+            unsent_count=2,
+            unsent_text="Sign in to share your changes.",
+            is_choice_waiting=True,
+            latest_edition=LatestEdition(
+                "DOC/B", "2026-03-01", False, ("OTHER/A",)
+            ),
+            dependencies=DependencyNews((EditionUpdate(dependency, "C"),), ()),
+            open_comments=OpenComments(1, True),
+        ),
+        _create_row(
+            title="Beta",
+            dependencies=DependencyNews((), ("<script>bad()</script>",)),
+        ),
+        _create_row(
+            title="Gamma",
+            folder="/data/<script>gone()</script>",
+            is_folder_present=False,
+        ),
+    ]
+
+    page = _render_dashboard(*rows)
+
+    assert "<script>" not in page
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in page
+    assert "&lt;script&gt;bad()&lt;/script&gt;" in page
+    assert "Folder not found: /data/&lt;script&gt;gone()&lt;/script&gt;" in page
+    pages = re.findall(r'name="page" value="([^"]*)"', page)
+    # The changes and the choice and the dependency open the home of the
+    # project, the edition the comparison, the comments the comments.
+    assert pages == ["", "", "versions", "", "comments", ""]
+    assert 'data-next-edition="C"' in page
+    assert "2 changes not sent" in page
+    assert "DOC/B of 2026-03-01" in page
+    assert "1 open comment" in page
+    assert "Latest editions: OTHER/A" in page
+    assert "Choose which version to keep" in page
+
+
+def test_017_the_summary_is_in_french(catalog_path: str) -> None:
+    dependency = Dependency("SYS", "Satellites/SYS", "SYS-SPEC", "B")
+    i18n.set_language("fr")
+    row = _create_row(
+        unsent_count=1,
+        is_choice_waiting=True,
+        latest_edition=LatestEdition("DOC/B", "2026-03-01", False, ()),
+        dependencies=DependencyNews((EditionUpdate(dependency, "C"),), ()),
+        open_comments=OpenComments(3, False),
+    )
+    settings = DesktopSettings(
+        catalog_provider="fake",
+        fake_catalog_path=catalog_path,
+        project_folders={"demo/isis": "/data/isis"},
+    )
+
+    page = _render_dashboard(row)
+    home = render_home(settings, has_dashboard=True).body.decode("utf-8")
+
+    assert "Vos projets sur cet ordinateur" in home
+    assert "Lecture de l'état de vos projets." in home
+    assert "L'état de vos projets ne peut pas être affiché." in home
+    assert "1 modification non envoyée" in page
+    assert "Choisir la version à garder" in page
+    assert "DOC/B du 2026-03-01" in page
+    assert "Nouvelle édition C de SYS-SPEC (dépendance SYS)" in page
+    assert "3 commentaires ouverts" in page
+    assert "Certains fichiers n'ont pas pu être lus." in page
+    for text_ in ("Modifications non envoyées", "Choix en attente"):
+        assert text_ in page
+
+
+def test_018_unknown_values_are_said() -> None:
+    row = _create_row(
+        is_unsent_known=False,
+        is_choice_waiting=None,
+        is_edition_known=False,
+        dependencies=None,
+        open_comments=None,
+    )
+
+    page = _render_dashboard(row)
+    i18n.set_language("fr")
+    french_page = _render_dashboard(row)
+
+    assert page.count('data-state="unknown"') == 5
+    assert page.count("Unknown") == 5
+    assert "This information cannot be read." in page
+    assert 'data-testid="dashboard-open"' not in page
+    assert french_page.count("Inconnu") == 5
+    assert "Cette information ne peut pas être lue." in french_page

@@ -694,6 +694,7 @@ UNGATED_ROUTES = [
     ("POST", "/actions/project_index/export_docx_preview"),
     ("POST", "/actions/project_index/import_docx_preview"),
     ("POST", "/actions/git/push"),
+    ("POST", "/actions/dependencies/fetch"),
 ]
 
 

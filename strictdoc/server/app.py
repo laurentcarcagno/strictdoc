@@ -2,8 +2,9 @@ import asyncio
 import logging
 import os
 import sys
+import threading
 import time
-from typing import Any, Awaitable, Callable, Generator
+from typing import Any, Awaitable, Callable, Generator, Optional
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -13,6 +14,13 @@ from starlette.responses import Response
 from strictdoc import __version__
 from strictdoc.core.project_config import ProjectConfig
 from strictdoc.export.html.html_templates import JinjaEnvironment
+from strictdoc.features.dependencies.dependency_file import (
+    get_dependencies_path,
+)
+from strictdoc.features.dependencies.edition_updates import (
+    refresh_web_dependencies,
+)
+from strictdoc.features.dependencies.locations import get_project_root_folder
 from strictdoc.features.projects.app import create_projects_app
 from strictdoc.features.projects.directory import directory_from_environment
 from strictdoc.features.projects.members_router import create_members_router
@@ -43,6 +51,52 @@ else:
 
 
 LOGGER = logging.getLogger("uvicorn.error")
+
+
+def start_dependency_refresh(
+    project_config: ProjectConfig,
+    context: ProjectContext,
+    lock_manager: HierarchicalRWLockManager,
+) -> Optional[threading.Thread]:
+    """
+    When the web server starts, fetch the editions that the project follows
+    and look for new ones, in the background: the project opens at once and is
+    read again when the cache changed. Nothing runs without a file of the
+    dependencies, and the desktop application does it in its own update. A
+    failure is logged and changes nothing.
+    """
+    project_root = get_project_root_folder(project_config)
+    if (
+        project_root is None
+        or project_config.auth_mode == "desktop"
+        or not os.path.lexists(get_dependencies_path(project_root))
+    ):
+        return None
+
+    def refresh() -> None:
+        try:
+            result = refresh_web_dependencies(
+                project_root,
+                os.path.abspath(project_config.output_dir),
+                project_config.git,
+            )
+            if result.has_changed:
+                error = context.rebuild_index(lock_manager)
+                if error is not None:
+                    LOGGER.warning(
+                        "The project cannot be built with its dependencies: %s",
+                        error,
+                    )
+        except Exception:
+            LOGGER.exception(
+                "The dependencies of the project were not updated."
+            )
+
+    thread = threading.Thread(
+        target=refresh, name="dependencies-refresh", daemon=True
+    )
+    thread.start()
+    return thread
 
 
 def print_welcome_message(project_config: ProjectConfig) -> None:
@@ -92,6 +146,9 @@ def create_app(*, project_config: ProjectConfig) -> FastAPI:
         document_watcher = getattr(app_.state, "document_watcher", None)
         if document_watcher is not None:
             document_watcher.start()
+        start_dependency_refresh(
+            project_config, app_.state.project_context, lock_manager
+        )
         yield
         if document_watcher is not None:
             document_watcher.stop()

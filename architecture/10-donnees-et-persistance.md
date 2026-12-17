@@ -12,6 +12,7 @@ HTML, caches) se recalcule. Ce document dit où chaque chose vit.
 | Images et pièces jointes | dossier `_assets/` voisin des documents ; sous-dossier par nœud | permanente | non |
 | Marqueur de dossier | `.sdoc-folder` dans un dossier vide | permanente | non |
 | Ligne de base des liens suspects | `trace_baseline.json` à la racine du projet | permanente | non |
+| Dépendances vers d'autres projets | `strictdoc_dependencies.json` à la racine du projet (voir [13](13-dependances-entre-projets.md)) | permanente | non |
 | Configuration | `strictdoc_config.py` (ou `strictdoc.toml`, obsolète) à la racine | permanente | non |
 | Registre des projets | un fichier Python avec `create_projects()` | permanente | non |
 | Projets et membres créés à chaud | `projects.json` à côté du registre | permanente | non |
@@ -20,6 +21,7 @@ HTML, caches) se recalcule. Ce document dit où chaque chose vit.
 | Index de traçabilité, graphe | mémoire du processus | processus | oui |
 | Documents analysés | cache pickle `<cache>/sdoc/`, `/grammar/` | jusqu'à changement du fichier | oui |
 | Dépendances fichier | `<cache>/dependencies` | permanente | oui |
+| Éditions des documents amont (miroirs, arbres extraits, `edition_updates.json`) | `<output_dir>/_cache/dependencies/` (poste : dossier de cache de l'utilisateur, un par projet) ; sans risque à effacer, voir [13](13-dependances-entre-projets.md) | jusqu'à nettoyage ou effacement | oui |
 | Templates compilés | `<cache>/jinja/<hash>/` | jusqu'à mise à jour du code | oui |
 | Pages HTML | `output/html/` (export) ou `output/server/html/` (serveur) | | oui |
 | PDF | `output/html2pdf/{html,pdf}/` | | oui |

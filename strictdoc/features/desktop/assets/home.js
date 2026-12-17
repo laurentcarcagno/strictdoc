@@ -43,3 +43,39 @@
   // The button that clears a search field fires this event.
   searchInput.addEventListener("search", filter);
 })();
+
+// The summary of the projects of this computer. The page is shown without it:
+// the script asks for it, and puts the answer in the page. When the answer
+// does not come, the page says it cannot be shown and nothing else changes.
+(function () {
+  "use strict";
+
+  var section = document.getElementById("dashboard");
+  var content = document.getElementById("dashboard-content");
+  if (section === null || content === null) {
+    return;
+  }
+
+  function showError() {
+    content.textContent = section.getAttribute("data-error-text");
+  }
+
+  window
+    .fetch(section.getAttribute("data-url"), {
+      cache: "no-store",
+      credentials: "same-origin"
+    })
+    .then(function (response) {
+      if (response.status !== 200) {
+        showError();
+        return null;
+      }
+      return response.text();
+    })
+    .then(function (text) {
+      if (text !== null) {
+        content.innerHTML = text;
+      }
+    })
+    .catch(showError);
+})();

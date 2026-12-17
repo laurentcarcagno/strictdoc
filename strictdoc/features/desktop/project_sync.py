@@ -24,6 +24,15 @@ nothing, that waits for a choice, that is put off, abandoned, held back or
 dropped keeps nothing. A state that the user has not looked at yet stays: the
 next update does not replace it.
 
+Once the files are up to date, a last step looks at the dependencies of the
+project (features/dependencies): it fetches the editions that the project
+follows and looks for a new edition of the documents that it depends on. It
+runs after the submodules, with no exclusion (it uses the network), and takes
+the gate of the project only to tell the server when what the project reads
+has changed. Nothing runs when the update failed, when a merge waits or when
+the update is held back or put off. A failure of this step is logged and
+changes neither the outcome nor the files.
+
 What it never does:
 
 - nothing while a merge waits for the user (the user decides first), and
@@ -70,6 +79,7 @@ import logging
 import os
 from dataclasses import dataclass
 from enum import Enum
+from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 from urllib.parse import quote
 
@@ -77,6 +87,9 @@ from fastapi import APIRouter, Form, Request
 from fastapi.responses import JSONResponse
 from starlette.responses import HTMLResponse, Response
 
+from strictdoc.features.dependencies.desktop_fetch import (
+    refresh_desktop_dependencies,
+)
 from strictdoc.features.desktop.commit_author import CommitAuthorError
 from strictdoc.features.desktop.git_access import DesktopGitService, GitAccess
 from strictdoc.features.desktop.last_update import remember_update
@@ -91,6 +104,7 @@ from strictdoc.features.desktop.project_runtime import (
     ProjectRuntime,
 )
 from strictdoc.features.desktop.project_status import SendState
+from strictdoc.features.desktop.settings import load_settings
 from strictdoc.features.desktop.workspace import (
     PULL_TIMEOUT_SECONDS,
     UpdateDeferredError,
@@ -313,6 +327,7 @@ def synchronize_project(
     is_forced: bool = False,
     on_submodule_warning: Optional[Callable[[str], None]] = None,
     commit_guard: Optional[CommitGuard] = None,
+    settings_path: Optional[Path] = None,
 ) -> SyncOutcome:
     """
     Synchronize the project in the folder. It returns UPDATED when the files
@@ -347,6 +362,12 @@ def synchronize_project(
     for a user who may only comment is checked with it before it is committed.
     None (the project is closed, or has no guard): such a merge is not
     committed, the update is on hold.
+
+    The last step looks at the dependencies of the project (the editions that
+    it follows, and the new editions of its documents), with no exclusion; the
+    server is told, with the gate, only when what the project reads changed.
+    It does not run when this function returns early or raises. settings_path:
+    the file of the settings that give the GitLab (None: the one of the user).
     """
     service = DesktopGitService(folder, git_access)
     _forget_removed_copies(service, folder)
@@ -393,6 +414,7 @@ def synchronize_project(
     if on_submodule_warning is not None:
         for warning_ in report.warnings:
             on_submodule_warning(warning_)
+    _refresh_dependencies(folder, git_access, gate, runtime, settings_path)
     if outcome is SyncOutcome.UP_TO_DATE and len(report.changed_paths) > 0:
         return SyncOutcome.UPDATED
     return outcome
@@ -674,6 +696,31 @@ def _answer(
         status_code=status_code,
         headers={"Cache-Control": "no-store"},
     )
+
+
+def _refresh_dependencies(
+    folder: str,
+    git_access: GitAccess,
+    gate: ProjectGate,
+    runtime: ProjectRuntime,
+    settings_path: Optional[Path],
+) -> None:
+    """
+    Fetch the editions that the project follows and look for new ones. The
+    network is used with no gate: the user saves meanwhile. If the project has
+    to read its dependencies again, the gate is held for the notice to the
+    server (the revision, the index, the pages). Nothing here fails the
+    synchronization.
+    """
+    try:
+        refresh = refresh_desktop_dependencies(
+            folder, git_access, load_settings(settings_path)
+        )
+        if refresh.has_changed:
+            with gate.hold():
+                runtime.apply_update([])
+    except Exception:
+        logger.exception("The dependencies of the project were not updated.")
 
 
 def _forget_removed_copies(service: DesktopGitService, folder: str) -> None:

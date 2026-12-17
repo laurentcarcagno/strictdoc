@@ -13,7 +13,9 @@
   application keeps for each project, by identifier), other_projects (the
   pairs identifier and folder of the kept folders that the catalog does not
   list), can_create_project (the user is a platform administrator who is
-  signed in: the button that creates a project is shown).
+  signed in: the button that creates a project is shown), has_dashboard (the
+  application keeps a folder: the summary of the projects of this computer has
+  its place, filled by home.js after the page is shown).
 #}
 {%- set role_labels = {
   "reader": _("reader"),
@@ -142,6 +144,19 @@
 
   {%- if storage_error %}
   <p class="notice" role="alert" data-testid="storage-error">{{ storage_error }}</p>
+  {%- endif %}
+
+  {%- if has_dashboard %}
+  <section class="dashboard" id="dashboard" data-testid="dashboard"
+           data-url="/dashboard"
+           data-error-text="{{ _('The state of your projects cannot be shown.') }}">
+    <h2 class="catalog__title">{{ _("Your projects on this computer") }}</h2>
+    <div id="dashboard-content">
+      <p class="catalog__help" data-testid="dashboard-loading">
+        {{ _("Reading the state of your projects.") }}
+      </p>
+    </div>
+  </section>
   {%- endif %}
 
   <section class="catalog" data-testid="catalog">

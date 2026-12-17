@@ -15,7 +15,13 @@ from typing import (
     Optional,
     Tuple,
 )
-from urllib.parse import parse_qs
+from urllib.parse import (
+    parse_qs,
+    parse_qsl,
+    urlencode,
+    urlsplit,
+    urlunsplit,
+)
 
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -25,6 +31,18 @@ from strictdoc.features.i18n.languages import get_language
 SESSION_COOKIE_NAME_PREFIX = "strictdoc_desktop_session"
 BOOTSTRAP_PATH = "/__desktop/start"
 BOOTSTRAP_CODE_PARAMETER = "code"
+# The page of a project that a start can lead to, by a key of START_PAGES. The
+# bootstrap path reads it from the query of the request.
+START_PAGE_PARAMETER = "page"
+# The closed list of the pages that a start leads to. The home screen names a
+# page by its key; the path is one of this list, never a value of a request,
+# so the redirection of the bootstrap cannot be turned to another address.
+START_PAGES: Dict[str, str] = {
+    # The comments of the project.
+    "comments": "/comments",
+    # The comparison of the editions.
+    "versions": "/diff",
+}
 
 # The name of the attribute of the state of an application that lists its
 # public paths: a dictionary from a path to a PublicPathChecker.
@@ -37,6 +55,29 @@ _FORBIDDEN_BODY = b"Forbidden\n"
 # Tells, from the query of a request, whether the request may reach a public
 # path without the session cookie.
 PublicPathChecker = Callable[[Dict[str, List[str]]], bool]
+
+
+def with_start_page(url: str, page: str) -> str:
+    """
+    The address of a project that leads to a page of START_PAGES. A page that
+    is not in the list (the empty one too) leaves the address as it is.
+
+    The address of the bootstrap gets the key of the page in its query: the
+    bootstrap redirects to the path of the page. Any other address is the
+    one of a window that has its cookie: it gets the path of the page.
+    """
+    if page not in START_PAGES:
+        return url
+    parts = urlsplit(url)
+    if parts.path == BOOTSTRAP_PATH:
+        query = [
+            (name_, value_)
+            for name_, value_ in parse_qsl(parts.query, keep_blank_values=True)
+            if name_ != START_PAGE_PARAMETER
+        ]
+        query.append((START_PAGE_PARAMETER, page))
+        return urlunsplit(parts._replace(query=urlencode(query)))
+    return urlunsplit((parts.scheme, parts.netloc, START_PAGES[page], "", ""))
 
 
 def get_session_cookie_name(port: int) -> str:
@@ -257,6 +298,7 @@ class DesktopSessionMiddleware:
 
     async def _bootstrap(self, scope: Scope, send: Send) -> None:
         code: Optional[str] = None
+        query: Dict[str, List[str]] = {}
         if scope["method"] == "GET":
             query = parse_qs(scope["query_string"].decode("latin-1"))
             codes = query.get(BOOTSTRAP_CODE_PARAMETER, [])
@@ -269,11 +311,19 @@ class DesktopSessionMiddleware:
             f"{self.cookie_name}={self.credentials.token}; "
             "HttpOnly; SameSite=Strict; Path=/"
         )
+        # Only a path of the closed list: a key that is unknown or given
+        # twice leads home.
+        pages = query.get(START_PAGE_PARAMETER, [])
+        location = (
+            START_PAGES[pages[0]]
+            if len(pages) == 1 and pages[0] in START_PAGES
+            else "/"
+        )
         start_message: Message = {
             "type": "http.response.start",
             "status": 303,
             "headers": [
-                (b"location", b"/"),
+                (b"location", location.encode("ascii")),
                 (b"set-cookie", cookie.encode("latin-1")),
                 (b"cache-control", b"no-store"),
                 (b"content-length", b"0"),

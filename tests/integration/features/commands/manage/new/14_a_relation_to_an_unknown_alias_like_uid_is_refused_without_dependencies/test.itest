@@ -1,0 +1,11 @@
+#
+# Without a file of dependencies, manage new shall refuse a relation to an
+# ALIAS:UID that no node answers, as any other command does. The document
+# shall not be modified.
+#
+
+RUN: cp %S/input.sdoc %T/
+RUN: %expect_exit 1 %strictdoc manage new %T/ | filecheck %s --dump-input=fail
+RUN: %diff %S/input.sdoc %T/input.sdoc
+
+CHECK: error: [DocumentIndex.create] Requirement SRS:002 references parent requirement which doesn't exist: SRS:010.

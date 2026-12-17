@@ -1,0 +1,14 @@
+RUN: %rm %T
+RUN: %mkdir %T/_cache/dependencies/editions/a32748e74e192caaa0cd86da/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+RUN: %cp %S/upstream/system.sdoc %T/_cache/dependencies/editions/a32748e74e192caaa0cd86da/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/system.sdoc
+RUN: %cp %S/upstream/CURRENT %T/_cache/dependencies/editions/a32748e74e192caaa0cd86da/CURRENT
+
+RUN: %strictdoc export %S/input --formats sdoc --output-dir %T | filecheck %s --dump-input=fail
+CHECK: warning: SW-001: the relation to SYS:REQ-001 is not resolved, because this command does not load the dependencies.
+CHECK: Step 'Export SDoc' took
+
+RUN: %check_exists --invert "%T/sdoc/_dependencies"
+RUN: %check_exists --file "%T/sdoc/software.sdoc"
+
+RUN: %cat "%T/sdoc/software.sdoc" | filecheck %s --dump-input=fail --check-prefix CHECK-SDOC
+CHECK-SDOC: VALUE: SYS:REQ-001

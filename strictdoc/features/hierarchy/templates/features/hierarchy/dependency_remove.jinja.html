@@ -1,0 +1,44 @@
+{#
+  What the removal of a dependency leaves behind. The relations of the
+  documents of the project to the dependency stay written and become
+  unavailable; a link in a text forbids the removal, because the project could
+  not be opened without the dependency. No document is changed. The content of
+  the screen; _shared/app_screen.jinja.html frames it.
+#}
+<h2 data-testid="dependency-remove-title">{{ _("Remove the dependency %(alias)s?", alias=dependency.alias) }}</h2>
+{%- if relations.count > 0 %}
+<p data-testid="dependency-reference-count">{{ ngettext("%(count)s relation of this project points to %(alias)s.", "%(count)s relations of this project point to %(alias)s.", relations.count, count=relations.count, alias=dependency.alias) }}</p>
+<ul>
+  {%- for line in relations.lines %}
+  <li data-testid="dependency-reference" data-kind="{{ line.kind }}">{{ line.text }}</li>
+  {%- endfor %}
+  {%- if relations.more > 0 %}
+  <li data-testid="dependency-reference-more">{{ _("… and %(count)s more.", count=relations.more) }}</li>
+  {%- endif %}
+</ul>
+<p>{{ _("They stay written in the documents and are shown as unavailable until the dependency is added again.") }}</p>
+<p>{{ _("A requirement that keeps one of these relations can be saved only once the relation is removed, or once the dependency is back.") }}</p>
+{%- else %}
+<p data-testid="dependency-reference-count">{{ _("No relation of this project points to %(alias)s.", alias=dependency.alias) }}</p>
+{%- endif %}
+{%- if links.count > 0 %}
+<p class="dependency_screen__errors" data-testid="dependency-link-refusal">{{ link_refusal }}</p>
+<ul>
+  {%- for line in links.lines %}
+  <li data-testid="dependency-reference" data-kind="{{ line.kind }}">{{ line.text }}</li>
+  {%- endfor %}
+  {%- if links.more > 0 %}
+  <li data-testid="dependency-reference-more">{{ _("… and %(count)s more.", count=links.more) }}</li>
+  {%- endif %}
+</ul>
+<p><a href="/dependencies" data-turbo="false" data-testid="dependency-cancel-action">{{ _("Cancel") }}</a></p>
+{%- else %}
+<form action="/actions/dependencies/remove" method="POST" data-turbo="false">
+  <input type="hidden" name="alias" value="{{ dependency.alias }}"/>
+  <input type="hidden" name="project" value="{{ dependency.project }}"/>
+  <input type="hidden" name="document" value="{{ dependency.document }}"/>
+  <input type="hidden" name="edition" value="{{ dependency.edition }}"/>
+  <button type="submit" class="action_button" data-testid="dependency-remove-confirm-action">{{ _("Remove") }}</button>
+  <a href="/dependencies" data-turbo="false" data-testid="dependency-cancel-action">{{ _("Cancel") }}</a>
+</form>
+{%- endif %}

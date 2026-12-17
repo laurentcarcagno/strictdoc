@@ -1,4 +1,3 @@
-import datetime
 from copy import copy
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Set, Tuple, Union
@@ -41,7 +40,6 @@ from strictdoc.export.html.form_objects.requirement_form_object import (
 )
 from strictdoc.features.i18n.i18n import gettext
 from strictdoc.helpers.cast import assert_cast
-from strictdoc.helpers.file_modification_time import set_file_modification_time
 from strictdoc.helpers.mid import MID
 
 
@@ -101,6 +99,7 @@ class CreateOrUpdateNodeCommand:
         )
 
         traceability_index: TraceabilityIndex = self.traceability_index
+        dependency_state = traceability_index.dependency_state
 
         map_form_to_requirement_fields: Dict[
             RequirementFormField, Optional[FreeTextContainer]
@@ -126,10 +125,23 @@ class CreateOrUpdateNodeCommand:
                             linked_to_node = traceability_index.get_linkable_node_by_uid_weak(
                                 part.link
                             )
-                            if linked_to_node is None:
+                            if (
+                                linked_to_node is None
+                                and dependency_state.classify_unavailable(
+                                    part.link
+                                )
+                                is None
+                            ):
+                                invalid_file_message = (
+                                    dependency_state.get_invalid_file_message(
+                                        part.link
+                                    )
+                                )
                                 form_object.add_error(
                                     field_.field_name,
-                                    gettext(
+                                    invalid_file_message
+                                    if invalid_file_message is not None
+                                    else gettext(
                                         "A LINK points to a node that "
                                         "does not exist: '%(uid)s'."
                                     )
@@ -257,11 +269,7 @@ class CreateOrUpdateNodeCommand:
 
             # Reset the 'needs generation' flag on all documents.
             for document_ in traceability_index.document_tree.document_list:
-                assert document_.meta is not None
-                set_file_modification_time(
-                    document_.meta.input_doc_full_path,
-                    datetime.datetime.today(),
-                )
+                traceability_index.mark_document_for_regeneration(document_)
 
             # FIXME: It is better to have a general create_node method because
             #        we are dealing with arbitrary nodes, not only Requirement.
@@ -329,10 +337,7 @@ class CreateOrUpdateNodeCommand:
             requirement.relations = []
 
         for document_ in traceability_index.document_tree.document_list:
-            assert document_.meta is not None
-            set_file_modification_time(
-                document_.meta.input_doc_full_path, datetime.datetime.today()
-            )
+            traceability_index.mark_document_for_regeneration(document_)
 
         # Updating Traceability Index: Links.
         for reference_field in form_object.reference_fields:
@@ -359,6 +364,18 @@ class CreateOrUpdateNodeCommand:
                 ref_uid,
                 ref_role,
             ) in action_object.existing_references_uids:
+                continue
+            if (
+                reference_field.field_type in ("Parent", "Child")
+                and traceability_index.graph_database.get_link_value_weak(
+                    link_type=GraphLinkType.UID_TO_NODE,
+                    lhs_node=ref_uid,
+                )
+                is None
+            ):
+                # A relation to the document of a dependency that is not
+                # there, with a new role: the node holds it in its file and
+                # the graph has no node to link.
                 continue
             if reference_field.field_type == "Parent":
                 traceability_index.update_requirement_parent_uid(
@@ -387,12 +404,16 @@ class CreateOrUpdateNodeCommand:
             reference_id_to_remove,
             _,
         ) in action_object.reference_ids_to_remove:
-            removed_uid_parent_requirement: SDocNode = (
-                traceability_index.graph_database.get_link_value(
+            removed_uid_parent_requirement: Optional[SDocNode] = (
+                traceability_index.graph_database.get_link_value_weak(
                     link_type=GraphLinkType.UID_TO_NODE,
                     lhs_node=reference_id_to_remove,
                 )
             )
+            if removed_uid_parent_requirement is None:
+                # A relation to the document of a dependency that is not
+                # there: it has no node to update.
+                continue
             removed_uid_parent_requirement_document = assert_cast(
                 removed_uid_parent_requirement.get_document(), SDocDocument
             )
@@ -430,10 +451,16 @@ class CreateOrUpdateNodeCommand:
                 continue
             ref_uid = reference_field.field_value
 
-            node: SDocNode = traceability_index.graph_database.get_link_value(
-                link_type=GraphLinkType.UID_TO_NODE,
-                lhs_node=ref_uid,
+            node: Optional[SDocNode] = (
+                traceability_index.graph_database.get_link_value_weak(
+                    link_type=GraphLinkType.UID_TO_NODE,
+                    lhs_node=ref_uid,
+                )
             )
+            if node is None:
+                # A relation to the document of a dependency that is not
+                # there: there is no node to render.
+                continue
 
             if node.get_document() == document:
                 action_object.this_document_requirements_to_update.add(node)
@@ -498,6 +525,11 @@ class CreateOrUpdateNodeCommand:
                     # existing anchor with this name.
                     traceability_index.update_with_anchor(part_)
                 elif isinstance(part_, InlineLink):
+                    if not traceability_index.has_node_connections(part_.link):
+                        # The target is in a dependency that is not there:
+                        # the form has accepted it and there is no link to
+                        # register.
+                        continue
                     traceability_index.create_inline_link(part_)
 
     def populate_node_fields_from_form_object(

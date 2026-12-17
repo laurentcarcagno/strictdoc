@@ -2750,6 +2750,961 @@ of the comparison shall show a word of Git.
 **Comment**: Tests: `test_comparison.py::test_044`; end-to-end
 `14_comparison::test_003` (`_assert_no_word_of_git`)
 
+## Dependencies between projects
+
+**Type**: SECTION \
+**MID**: f7cf3099d21d105873edc5e3834f9f6e \
+**UID**: SECTION-SRS-Dependencies
+
+### Dependencies file of a project
+
+**MID**: e94ebe6a7daae509174cdb5e86486540 \
+**UID**: SDOC-SRS-1352 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-34`
+
+**Statement**: A project shall declare the documents of other projects that it
+follows in the file `strictdoc_dependencies.json` at its root. The file shall
+hold the format number 1 and a list of dependencies, each with an alias, a
+project path, a document UID and an edition, all four required, and no other
+key.
+
+**Rationale**: The file and its history in Git say which edition of which
+document the project answers.
+
+**Comment**: Tests: `test_dependency_file.py::test_001`, `test_003`, `test_004`,
+`test_022`
+
+### Absent or invalid dependencies file
+
+**MID**: a3f10ca0566b20ec01f2a299cf7e7659 \
+**UID**: SDOC-SRS-1353 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-34`
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-94`
+
+**Statement**: A project without the file shall have no dependency. It shall
+refuse a relation to an `ALIAS:UID` that no node answers, as for any missing
+UID. A project with an invalid file shall use no dependency, list all
+the errors of the file, and open all the same.
+
+**Rationale**: A Git conflict or a typing mistake must not lock the users out of
+the project, and must not leave half a list. A project that never declared a
+dependency keeps the check on a UID that does not exist.
+
+**Comment**: Tests: `test_dependency_file.py::test_002`, `test_011`, `test_012`,
+`test_021`; `test_external_documents.py::test_409_b`; integration
+`dependencies/13`, `commands/manage/new/14`
+
+### Rules of the values of a dependency
+
+**MID**: c5ccd5ece536da957bb1c3ccfd39db3b \
+**UID**: SDOC-SRS-1354 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-34`
+
+**Statement**: The alias shall be 1 to 16 capital letters, digits or
+underscores, and start with a letter. The project shall be a path of 1 to 5
+names under the root of the projects, the document a UID that can start a tag,
+and the edition an edition name of 16 characters at most. Two dependencies shall
+not share an alias, nor a project and a document. A project shall not depend on
+itself where its path is known.
+
+**Rationale**: The alias is the prefix of the upstream UIDs, so it must be short
+and unambiguous.
+
+**Comment**: Tests: `test_dependency_file.py::test_005`, `test_006`, `test_007`,
+`test_008`, `test_009`, `test_010`, `test_023`
+
+### Safety of the dependencies file
+
+**MID**: f01b9b346b1433d908e3700b94d29f64 \
+**UID**: SDOC-SRS-1355 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-34`
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-94`
+
+**Statement**: The file shall be a regular file of 64 KiB at most with 100
+dependencies at most, never a link or a folder. It shall hold no address: the
+address of the upstream repository shall be built from the server of the
+settings only, and the folders of the cache shall be named by a hash, never by a
+value of the file.
+
+**Rationale**: Whoever writes the file must not be able to send the token of a
+user to another server, or to write outside the cache.
+
+**Comment**: Tests: `test_dependency_file.py::test_003`, `test_013`, `test_014`;
+`test_dependency_locations.py::test_101`, `test_102`, `test_103`, `test_104`
+
+### Stable rewriting of the dependencies file
+
+**MID**: db3527d2c16111ce2ffbde2da6bb96d0 \
+**UID**: SDOC-SRS-1356 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-34`
+
+**Statement**: The application shall write the file with one line per
+dependency, sorted by alias, and replace it all at once. Changing the edition of
+a dependency shall change one line.
+
+**Rationale**: Git shows the change of one dependency as one line, and a failed
+write leaves the old file.
+
+**Comment**: Tests: `test_dependency_file.py::test_015`, `test_016`, `test_017`,
+`test_018`, `test_027`
+
+### Upstream identifiers with an alias
+
+**MID**: 2c19828aec44c87ff1e3b23c52e1fe7a \
+**UID**: SDOC-SRS-1357 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-7`
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-34`
+
+**Statement**: The UIDs of an upstream document shall be written `ALIAS:UID` in
+the project, for example `SYS:REQ-001`. Only an alias that the file declares
+shall be recognized.
+
+**Rationale**: A local UID and an upstream UID must never be mistaken for each
+other.
+
+**Comment**: Tests: `test_dependency_file.py::test_019`
+
+### Messages of the dependencies in French
+
+**MID**: a07a5433301716b41d69e180abf0a0dd \
+**UID**: SDOC-SRS-1358 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-34`
+
+**Statement**: The messages of the dependencies file, of the fetch of an edition
+and of the loading of an upstream document shall be translated into French.
+
+**Rationale**: The users are authors, not developers.
+
+**Comment**: Tests: `test_dependency_file.py::test_020`;
+`test_edition_fetch.py::test_217`; `test_external_documents.py::test_422`;
+`test_i18n.py::test_008`
+
+### Fetch of the followed edition
+
+**MID**: a6716faa0ef104722632901675797587 \
+**UID**: SDOC-SRS-1359 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-34`
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-33`
+
+**Statement**: The application shall fetch the followed edition of each
+dependency, the tag `<UID>/<edition>` of the upstream project with exactly that
+name, into a mirror of the cache of the project, and extract its tree, on the
+desktop and on the web server.
+
+**Rationale**: Git carries the editions; no other service is needed.
+
+**Comment**: Tests: `test_edition_fetch.py::test_201`, `test_203`, `test_208`;
+`test_desktop_fetch.py::test_301`, `test_305`
+
+### Names in the cache of the dependencies
+
+**MID**: e45a45f8838662281b970bf330ddb3cc \
+**UID**: SDOC-SRS-1360 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-34`
+
+**Statement**: The mirrors and the editions shall be named by a SHA-256 hash,
+never by a value of the dependencies file. The loading of a dependency shall
+read a complete extraction only.
+
+**Rationale**: A tree that was cut short must never be read as an edition.
+
+**Comment**: Tests: `test_edition_fetch.py::test_202`, `test_219`
+
+### Token of the fetch
+
+**MID**: a67e712315fa0f99c92ff1389ce9cad3 \
+**UID**: SDOC-SRS-1361 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-34`
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-94`
+
+**Statement**: The token of the user shall go to the configured server only,
+through the environment of Git. It shall be in no output, log, configuration of
+a mirror, message or file.
+
+**Rationale**: The token gives the rights of the user on the GitLab.
+
+**Comment**: Tests: `test_edition_fetch.py::test_208`, `test_209`, `test_210`;
+`test_desktop_fetch.py::test_301`, `test_302`, `test_304`
+
+### Fetch without network or token
+
+**MID**: 1aae66d7ba02f6d9dfafa9c8cc828b0e \
+**UID**: SDOC-SRS-1362 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-34`
+
+**Statement**: Without a network, without a token or with a refused token, the
+last extracted edition shall stay in use and a message shall say so.
+
+**Rationale**: Work offline must go on from the last known state.
+
+**Comment**: Tests: `test_edition_fetch.py::test_207`, `test_217`;
+`test_desktop_fetch.py::test_303`
+
+### Upstream project that is not found or not allowed
+
+**MID**: 34aa29b5f5dd1cf9255119e7651a896b \
+**UID**: SDOC-SRS-1363 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-34`
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-94`
+
+**Statement**: An upstream project that the server certainly does not have, or
+that the user may not read, shall give a clear message, and its mirror and its
+editions shall be removed from the cache.
+
+**Rationale**: What a user may no longer read is not kept.
+
+**Comment**: Tests: `test_edition_fetch.py::test_205`, `test_206`
+
+### Upstream tag that is absent
+
+**MID**: 801208ee8299f29d870d2fa801a0547e \
+**UID**: SDOC-SRS-1364 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-34`
+
+**Statement**: An upstream tag that does not exist shall give a clear message,
+and nothing shall be kept for it.
+
+**Rationale**: The edition is named by a typing mistake or was never published.
+
+**Comment**: Tests: `test_edition_fetch.py::test_203`, `test_204`
+
+### Simultaneous fetches
+
+**MID**: 7ce1d9ee6a75d16692369e3209715a5a \
+**UID**: SDOC-SRS-1365 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-34`
+
+**Statement**: Two fetches at the same time shall give one complete tree.
+
+**Rationale**: The desktop and the server run several requests.
+
+**Comment**: Tests: `test_edition_fetch.py::test_213`
+
+### No code from the upstream project
+
+**MID**: eff130a144931da4ca369c0b442a9c69 \
+**UID**: SDOC-SRS-1366 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-34`
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-94`
+
+**Statement**: The fetch shall run no hook, no filter and no configuration that
+comes from the upstream project or from the computer, and shall write no link of
+the upstream project.
+
+**Rationale**: An upstream repository is not trusted.
+
+**Comment**: Tests: `test_edition_fetch.py::test_211`, `test_212`, `test_220`;
+`test_desktop_fetch.py::test_306`, `test_308`
+
+### Bounded cache of the dependencies
+
+**MID**: 69e7f665f45e56a581cf12caa24b9cb9 \
+**UID**: SDOC-SRS-1367 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-34`
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-13`
+
+**Statement**: The cache shall hold one tag per dependency, at a depth of 1,
+shall refuse an edition of more than 256 MiB or 20 000 files, and shall be
+cleaned after each complete fetch of what the dependencies no longer name.
+
+**Rationale**: The cache of a project must not grow without bound.
+
+**Comment**: Tests: `test_edition_fetch.py::test_201`, `test_214`, `test_215`,
+`test_216`
+
+### Upstream edition read from the cache only
+
+**MID**: 1382c545c0be267451ef24aa5b76bda0 \
+**UID**: SDOC-SRS-1368 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-34`
+
+**Statement**: The traceability index shall read the edition of a dependency
+from the local cache only, without network and without writing in the
+dependencies cache, with the default configuration and never the one of the
+upstream project.
+
+**Rationale**: Opening a project must be fast and must not run upstream code.
+
+**Comment**: Tests: `test_external_documents.py::test_401`, `test_402`,
+`test_403`, `test_404`, `test_420`
+
+### Prefixed upstream identifiers
+
+**MID**: a0be9d449a94779e50694f3d3e5e80a1 \
+**UID**: SDOC-SRS-1369 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-34`
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-89`
+
+**Statement**: The UIDs, the anchors and the UID of an upstream document shall
+be prefixed `ALIAS:`. A local UID that begins with a declared alias, or a local
+folder `_dependencies`, shall stop the loading with a message, and the upstream
+MIDs shall never collide with the ones of the project.
+
+**Rationale**: The prefix keeps the identifiers of the project unique.
+
+**Comment**: Tests: `test_external_documents.py::test_401`, `test_406`,
+`test_414`, `test_415`, `test_418`; integration `dependencies/06`
+
+### Relation to an upstream requirement
+
+**MID**: af6a369dac3fbeadca4bfaef5cc7b2d1 \
+**UID**: SDOC-SRS-1370 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-7`
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-34`
+
+**Statement**: A `Parent` or `Child` relation to `ALIAS:UID` shall be resolved
+to the node of the followed edition. The matrix, the page of the document, the
+search and the page of the item shall link to the page of the frozen edition.
+
+**Rationale**: Requirements trace to the documents of other projects.
+
+**Comment**: Tests: `test_external_documents.py::test_405`, `test_419`;
+`test_external_documents_server.py::test_454`, `test_455`, `test_456`;
+integration `dependencies/01`, `08`
+
+### Dependency that cannot be loaded
+
+**MID**: 7d9b4a5d53cfcf3846eb25d0639560e6 \
+**UID**: SDOC-SRS-1371 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-34`
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-94`
+
+**Statement**: A dependency that is absent, a file that is invalid, an edition
+that is not fetched, a document that is missing, doubled, unreadable or not
+supported, or an unknown UID shall give a clear message, and the project shall
+open. So shall a relation to an alias that an existing file does not declare.
+The relation shall stay written as it is. Without a file of the dependencies,
+a relation to an `ALIAS:UID` that no node answers shall stay an error, and so
+shall a link in a text to an alias that is not declared.
+
+**Rationale**: The project stays usable and nothing is lost. Removing a
+dependency leaves relations to its alias, and they must not lock the project.
+
+**Comment**: Tests: `test_external_documents.py::test_407`, `test_408`,
+`test_409`, `test_409_b`, `test_410`, `test_411`, `test_412`, `test_413`,
+`test_426`; integration `dependencies/02` to `05`, `13`
+
+### Read-only upstream documents
+
+**MID**: eb2650ed03ee0c04dcec3bcde3b98f7d \
+**UID**: SDOC-SRS-1372 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-34`
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-94`
+
+**Statement**: The documents of the dependencies shall be read-only: no route of
+editing, commenting, moving, publishing or writing shall reach them, on the web
+and on the desktop, for an administrator too, and the project shall never write
+them.
+
+**Rationale**: An edition is frozen; it belongs to another project.
+
+**Comment**: Tests: `test_external_documents_server.py::test_451`, `test_452`,
+`test_453`, `test_457`, `test_460`; `test_external_documents.py::test_421`
+
+### Reading an edition is bounded
+
+**MID**: 3b13751cb37a66b832fe32b65d708664 \
+**UID**: SDOC-SRS-1373 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-34`
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-94`
+
+**Statement**: The reading of an edition shall follow no link, shall read no
+file outside its tree, and shall stop at 20 000 files and at 16 MiB for a
+document.
+
+**Rationale**: An upstream tree is not trusted.
+
+**Comment**: Tests: `test_external_documents.py::test_416`
+
+### Commands that load the dependencies
+
+**MID**: 95596dad22056d84bbd108c0bccb71d9 \
+**UID**: SDOC-SRS-1374 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-34`
+
+**Statement**: Only the HTML export (`html`, `html2pdf`), the web server and the
+desktop application shall load the dependencies. The other formats and commands
+shall not load them and shall warn. They shall read the file of the
+dependencies to tell the declared aliases: a link in a text to a declared alias
+shall give a warning, and a link to any other alias shall stay an error.
+
+**Rationale**: No other export writes a document of a dependency. The link of a
+declared alias is a known case, not a typing mistake.
+
+**Comment**: Tests: `test_external_documents.py::test_417`, `test_426_b`;
+integration `dependencies/07`, `12`
+
+### New major edition of a followed document
+
+**MID**: 97400a57424f37a18323a519e71af9f1 \
+**UID**: SDOC-SRS-1375 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-34`
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-74`
+
+**Statement**: The application shall look for a new major edition of each
+followed document through the network, when the desktop synchronizes a project
+and when the web server starts or synchronizes with `/git`. A draft shall not
+give a notice. The index and the pages shall never open a connection.
+
+**Rationale**: A project must learn that its upstream document moved on.
+
+**Comment**: Tests: `test_edition_updates.py::test_601`, `test_602`, `test_603`,
+`test_604`; `test_edition_switch_server.py::test_661`, `test_662`;
+`test_edition_banner.py::test_627`; end-to-end `22_dependency_edition::test_001`
+
+### Proposed edition kept in the cache
+
+**MID**: 2ad9b4739f778690100beb80c609d4a5 \
+**UID**: SDOC-SRS-1376 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-34`
+
+**Statement**: The proposed edition shall be fetched into the cache in advance
+and kept by the cleaning while it is proposed. The proposals shall be written in
+the file `edition_updates.json` of the dependencies cache, read again with
+validation.
+
+**Rationale**: The move to the new edition must need no network.
+
+**Comment**: Tests: `test_edition_updates.py::test_603`, `test_607`, `test_608`,
+`test_609`, `test_611`, `test_614`
+
+### Banner of a new edition
+
+**MID**: fd303cdaedd1c78fe1c6e4f2f2c914bd \
+**UID**: SDOC-SRS-1377 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-34`
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-74`
+
+**Statement**: A banner shall announce the proposed edition, the document, the
+alias and the number of parent requirements that changed (or why they cannot be
+counted), on every page of the project, for every role. The values shall be
+escaped. The desktop texts shall have no word of Git.
+
+**Rationale**: The reviewers see at once what moved upstream.
+
+**Comment**: Tests: `test_edition_banner.py::test_621`, `test_622`, `test_624`,
+`test_628`; end-to-end `22_dependency_edition::test_001`, `test_002`
+
+### Banner and invalid dependencies file
+
+**MID**: d443953584e447b3728fca397115c066 \
+**UID**: SDOC-SRS-1378 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-34`
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-94`
+
+**Statement**: With an invalid dependencies file, the banner shall show its
+errors, shall offer no move, and the move shall be refused without writing the
+file.
+
+**Rationale**: The entries of a file that cannot be read would be lost.
+
+**Comment**: Tests: `test_edition_banner.py::test_625`;
+`test_edition_switch_server.py::test_652`, `test_655`
+
+### Move to the next edition by a publisher
+
+**MID**: 51eaad46b63c8a2006f566b593e8262f \
+**UID**: SDOC-SRS-1379 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-34`
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-74`
+
+**Statement**: Only the publisher and the administrator of the project shall
+move to the next edition. The other roles shall see the banner without the
+button and shall be refused with status 403.
+
+**Rationale**: The move changes the traceability of the project.
+
+**Comment**: Tests: `test_edition_banner.py::test_626`;
+`test_edition_switch_server.py::test_651`, `test_654`, `test_665`; end-to-end
+`22_dependency_edition::test_002`
+
+### Effect of the move to a new edition
+
+**MID**: 686d6a45cbdc8b1e00619d1c279a933f \
+**UID**: SDOC-SRS-1380 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-34`
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-74`
+
+**Statement**: The move shall change the edition of the alias only, record the
+reviewed state of the links of the dependency on the edition before, make one
+commit of the files it wrote, and build the index again. The links whose parent
+changed shall become suspect; the others shall not.
+
+**Rationale**: The suspect links list what the move asks to review.
+
+**Comment**: Tests: `test_edition_banner.py::test_623`;
+`test_edition_switch_server.py::test_653`, `test_658`, `test_659`
+
+### Move all or nothing
+
+**MID**: 84430afd30381aad5d70d0dbe08bf57c \
+**UID**: SDOC-SRS-1381 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-34`
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-94`
+
+**Statement**: The move shall be refused when the edition is no longer proposed,
+when its tree is missing, when the reviewed state cannot be read, and while a
+merge waits. A failed write or commit shall put the files back.
+
+**Rationale**: The project must stay in a state that opens.
+
+**Comment**: Tests: `test_edition_switch_server.py::test_656`, `test_657`,
+`test_660`
+
+### Commit of the move
+
+**MID**: 0db4b9b5b4fc4b78287252ee32ae8b01 \
+**UID**: SDOC-SRS-1382 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-34`
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-33`
+
+**Statement**: The commit of the move shall go through the queue of sending on
+the desktop, and wait there while the computer is offline. On the web server it
+shall stay local until the push of the page `/git`.
+
+**Rationale**: The desktop sends its work as it can; the web user pushes by
+hand.
+
+**Comment**: Tests: `test_edition_switch_server.py::test_653`, `test_664`
+
+### Search for new editions without network
+
+**MID**: 56937d4e854c202c593c0c961fd59417 \
+**UID**: SDOC-SRS-1383 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-34`
+
+**Statement**: Offline or refused, the search shall keep the last known
+proposal, remove nothing, try one connection per run, and show and keep no
+token. Its messages shall be in French.
+
+**Rationale**: Work offline must go on.
+
+**Comment**: Tests: `test_edition_updates.py::test_605`, `test_606`, `test_612`,
+`test_613`, `test_616`; `test_i18n.py::test_008`
+
+### Summary of the projects on the desktop home
+
+**MID**: bd796aede7edb1dab6638087ad69da20 \
+**UID**: SDOC-SRS-1384 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-31`
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-74`
+
+**Statement**: The home screen of the desktop application shall have a section
+"Your projects on this computer" with a row for each project whose folder the
+application keeps, open or closed: changes not sent, choice waiting, latest
+edition, dependencies and open comments. A project that was forgotten, and a
+project of the catalog never opened here, shall have no row.
+
+**Rationale**: The author sees what needs attention without opening each
+project.
+
+**Comment**: Tests: `test_home_dashboard.py::test_020`, `test_021`, `test_024`;
+`test_home_app.py::test_014`, `test_015`; end-to-end
+`23_home_dashboard::test_001`
+
+### Summary read from the disk only
+
+**MID**: c8fe0f5a065156f073b063c90e29fda5 \
+**UID**: SDOC-SRS-1385 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-31`
+
+**Statement**: The summary shall be read on the disk and in memory only: no
+project server shall start, no connection shall open, and the Python
+configuration of a project shall not load. The home page shall appear first and
+the summary after it.
+
+**Rationale**: Opening the application must stay fast and quiet.
+
+**Comment**: Tests: `test_home_dashboard.py::test_006`, `test_012`, `test_023`;
+end-to-end `23_home_dashboard::test_001`
+
+### Value that cannot be read in the summary
+
+**MID**: 297baff742248dcf4739a7413f56fdac \
+**UID**: SDOC-SRS-1386 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-31`
+
+**Statement**: A value that is absent or cannot be read shall show "Unknown" in
+its cell for that project only. The other cells and rows shall show, a folder
+that is gone shall be said, and the summary shall never fail the home page.
+
+**Rationale**: One broken project must not hide the others.
+
+**Comment**: Tests: `test_home_dashboard.py::test_004`, `test_007`, `test_008`,
+`test_015`, `test_018`, `test_019`, `test_021`, `test_022`; end-to-end
+`23_home_dashboard::test_003`
+
+### Cells of the summary open the project
+
+**MID**: 29b3e39c0be89bc48a629317ca49aa8f \
+**UID**: SDOC-SRS-1387 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-31`
+
+**Statement**: Each cell that holds a value shall open the project: the comments
+at `/comments`, the latest edition at the comparison (`/diff`), the other cells
+at the home of the project. The page shall come from a closed list, and any
+other value shall open the home. Every role shall see every cell; the pages of
+the project keep the rights.
+
+**Rationale**: The summary is a way in, not a second set of rights.
+
+**Comment**: Tests: `test_session_token.py::test_019`, `test_020`, `test_021`;
+`test_project_opening.py::test_011`, `test_012`, `test_013`;
+`test_home_app.py::test_016`; end-to-end `23_home_dashboard::test_002`
+
+### Words of the summary
+
+**MID**: 8870c3138a058925ed78891ab0bb72c2 \
+**UID**: SDOC-SRS-1388 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-31`
+
+**Statement**: The texts of the summary shall exist in English and in French and
+shall have no word of the forbidden list of the desktop application.
+
+**Rationale**: The users are authors, not developers.
+
+**Comment**: Tests: `test_home_app.py::test_017`; end-to-end
+`23_home_dashboard::test_004`; end-to-end `11_wording`; `test_i18n.py::test_008`
+
+### Summary read again only when it changed
+
+**MID**: 5c3ffeef756100fcb444fd2659392a2b \
+**UID**: SDOC-SRS-1389 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-31`
+
+**Statement**: A project shall be read again only when its files or its tags
+changed: the count of the comments shall be kept per file (date and size), and
+the latest edition per state of the tags.
+
+**Rationale**: The summary of a large project must stay cheap.
+
+**Comment**: Tests: `test_home_dashboard.py::test_006`, `test_012`, `test_013`,
+`test_024`
+
+### Screen of the dependencies for the administrator
+
+**MID**: 1690a5da1cee42f41388fb80f49d5ca5 \
+**UID**: SDOC-SRS-1390 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-34`
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-31`
+
+**Statement**: The screen of the dependencies (`/dependencies`, on the web and
+on the desktop) shall be reserved to the administrator of the project: the table
+of the routes and a check in each route. A forged POST from another role shall
+be refused and write nothing.
+
+**Rationale**: The file belongs to the project, and a change moves its
+traceability.
+
+**Comment**: Tests: `test_dependency_screen_server.py::test_741`, `test_750`;
+end-to-end `24_dependency_screen::test_002`
+
+### Choice of the upstream project
+
+**MID**: e1db06f11b04133e2e718232b726c189 \
+**UID**: SDOC-SRS-1391 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-34`
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-94`
+
+**Statement**: The upstream project shall be chosen in the catalog on the
+desktop and typed as a path on the web, never as an address. The path shall
+follow the rules of the file, shall not be the project itself, and on the
+desktop shall be one of the list.
+
+**Rationale**: The address comes from the settings; nothing typed can point
+elsewhere.
+
+**Comment**: Tests: `test_dependency_editor.py::test_705`;
+`test_upstream_source.py::test_721`, `test_722`, `test_723`, `test_724`,
+`test_725`
+
+### Editions offered for a dependency
+
+**MID**: b4384dfbd90c38c194d3ee999d4b7c02 \
+**UID**: SDOC-SRS-1392 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-34`
+
+**Statement**: The editions offered shall be the exact tags `<UID>/<edition>` of
+the upstream project, sorted, drafts included. Without network, without access
+or without edition, the screen shall give a message and write nothing.
+
+**Rationale**: The administrator may follow a draft on purpose.
+
+**Comment**: Tests: `test_dependency_editor.py::test_701`, `test_702`,
+`test_714`; `test_dependency_screen_server.py::test_745`, `test_752`
+
+### Alias of a new dependency
+
+**MID**: 823518b9f2c00794031e4f340b4146c8 \
+**UID**: SDOC-SRS-1393 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-34`
+
+**Statement**: The screen shall propose an alias, which the administrator may
+change. The alias shall follow the rules of the file, shall be unique, and shall
+never be the prefix of a local UID.
+
+**Rationale**: A local UID must not change meaning.
+
+**Comment**: Tests: `test_dependency_editor.py::test_703`, `test_705`,
+`test_706`
+
+### Adding a dependency
+
+**MID**: 017768229947c3d22507456786a2c59e \
+**UID**: SDOC-SRS-1394 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-34`
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-33`
+
+**Statement**: Adding a dependency shall fetch the edition, find it in the
+cache, write the file, build the index (which loads the upstream document) and
+make one commit with the reviewed state, sent through the queue of the desktop.
+
+**Rationale**: One action leaves the project in a state that opens and is saved.
+
+**Comment**: Tests: `test_dependency_editor.py::test_704`, `test_707`,
+`test_717`; `test_dependency_screen_server.py::test_746`, `test_751`; end-to-end
+`24_dependency_screen::test_001`; end-to-end
+`screens/dependencies/add_and_remove`
+
+### Removing a dependency
+
+**MID**: 1607652a0ec3491fb1ec4c2a9e351cc8 \
+**UID**: SDOC-SRS-1395 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-34`
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-94`
+
+**Statement**: The removal shall first list the local relations to `ALIAS:UID`
+that become unavailable. It shall be refused while a link `[LINK: ALIAS:...]` of
+a text points to the alias. It shall change no document, make one commit and
+clean the cache.
+
+**Rationale**: A link in a text that names an absent alias stops the project
+from opening.
+
+**Comment**: Tests: `test_dependency_editor.py::test_709`, `test_710`,
+`test_716`; `test_dependency_screen_server.py::test_747`; end-to-end
+`24_dependency_screen::test_001`
+
+### Following another edition
+
+**MID**: bb42144f04508f321965b4a12a34ad2a \
+**UID**: SDOC-SRS-1396 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-34`
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-74`
+
+**Statement**: The followed edition shall change to any published edition,
+backwards too. The reviewed state of the links shall be kept and the links that
+changed shall become suspect, in one commit.
+
+**Rationale**: The administrator may go back after a mistake.
+
+**Comment**: Tests: `test_dependency_editor.py::test_711`, `test_717`;
+`test_dependency_screen_server.py::test_748`
+
+### Refusals of the screen
+
+**MID**: 0d67542fde2e9a30e55c22c10dd6840a \
+**UID**: SDOC-SRS-1397 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-34`
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-94`
+
+**Statement**: With an invalid file or a merge that waits, the screen shall show
+the errors and write nothing. With a page that is out of date, or two
+administrators at once, it shall refuse without writing. When a write, the
+rebuilding of the index or the commit fails, it shall put everything back.
+
+**Rationale**: The project must stay in a state that opens.
+
+**Comment**: Tests: `test_dependency_editor.py::test_708`, `test_712`,
+`test_713`, `test_718`; `test_dependency_screen_server.py::test_743`,
+`test_744`, `test_749`
+
+### Token and words of the screen
+
+**MID**: 19e699cd96f6ccec8d11bf63eec4a6e5 \
+**UID**: SDOC-SRS-1398 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-34`
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-94`
+
+**Statement**: The screen shall never show or log the token. Its texts shall be
+translated into French and have no word of Git.
+
+**Rationale**: The users are authors, not developers.
+
+**Comment**: Tests: `test_dependency_editor.py::test_702`, `test_715`;
+`test_dependency_screen_server.py::test_745`, `test_751`;
+`test_upstream_source.py::test_723`; end-to-end
+`24_dependency_screen::test_001`; `test_i18n.py::test_008`
+
 ## Graph database
 
 **Type**: SECTION \

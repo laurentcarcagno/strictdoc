@@ -132,6 +132,33 @@
   <div id="confirm"></div>
   {% block scripts %}{% endblock scripts %}
   <script src="{{ view_object.render_static_url('mobile_nav.js') }}"></script>{% if desktop_indicator is defined %}{% include "project_indicator.jinja.html" %}{% endif %}
+  {%- if desktop_indicator is not defined and view_object.project_config.is_running_on_server %}
+  {#- The banner of the new editions of the dependencies (web server). The
+      desktop application has its own copy of this script
+      (features/desktop/templates/dependency_banner.jinja.html). The page asks
+      /dependencies/banner once and inserts the answer at the top of the main
+      area, unless it is empty or the page has the banner already (the screen
+      of the suspect links). An error changes nothing. #}
+  <script>
+    (function () {
+      var SELECTOR = '[data-testid="dependency-banner"]';
+      var main = document.querySelector("main.layout_main");
+      if (main === null || document.querySelector(SELECTOR) !== null || typeof fetch !== "function") {
+        return;
+      }
+      fetch("/dependencies/banner", {cache: "no-store", credentials: "same-origin"})
+        .then(function (response) {
+          return response.status === 200 ? response.text() : "";
+        })
+        .then(function (text) {
+          if (text.trim().length > 0 && document.querySelector(SELECTOR) === null) {
+            main.insertAdjacentHTML("afterbegin", text);
+          }
+        })
+        .catch(function () {});
+    })();
+  </script>
+  {%- endif %}
 
 </body>
 </html>

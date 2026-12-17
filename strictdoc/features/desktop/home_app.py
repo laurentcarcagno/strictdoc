@@ -12,6 +12,7 @@ that is already on the computer opens with the last known role.
 
 import logging
 import os
+import threading
 import time
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field, replace
@@ -28,6 +29,7 @@ from typing import (
     Tuple,
     Union,
 )
+from urllib.parse import urlencode
 
 from fastapi import FastAPI, Form, Request
 from jinja2 import Environment, FileSystemLoader, select_autoescape
@@ -67,6 +69,10 @@ from strictdoc.features.desktop.git_access import (
 from strictdoc.features.desktop.gitlab_client import (
     create_catalog_client,
     is_same_gitlab,
+)
+from strictdoc.features.desktop.home_dashboard import (
+    DashboardProject,
+    DashboardReader,
 )
 from strictdoc.features.desktop.oauth_gitlab import (
     CALLBACK_PATH,
@@ -130,7 +136,9 @@ from strictdoc.features.desktop.secret_store import (
 from strictdoc.features.desktop.send_queue import SendQueue, create_send_queue
 from strictdoc.features.desktop.session_token import (
     PUBLIC_PATHS_STATE_NAME,
+    START_PAGES,
     PublicPathChecker,
+    with_start_page,
 )
 from strictdoc.features.desktop.settings import (
     AI_KIND_OPENAI,
@@ -260,6 +268,15 @@ def create_home_app(
         settings_path=settings_path,
         get_role=principals.get_role,
     )
+
+    # The summary of the projects on the home screen: it reads the disk and the
+    # memory, and starts nothing. The titles come from the last catalog that
+    # the home screen showed; without one, the identifier is the title.
+    dashboard_reader = DashboardReader(
+        git_access=git_access, get_send_status=send_queue.get_status
+    )
+    dashboard_titles: Dict[str, str] = {}
+    dashboard_titles_lock = threading.Lock()
 
     # The AI servers of the user: their keys are in the secret store, never in
     # the settings, and they give every project its assistant.
@@ -487,6 +504,17 @@ def create_home_app(
     def home() -> HTMLResponse:
         settings = load_settings(settings_path)
         identity = _get_identity(token_keeper)
+        catalog_reading = read_catalog(
+            settings,
+            keeper=token_keeper,
+            keycloak=keycloak_token_keeper,
+            cache=cache,
+            identity=identity,
+            is_cache_used=True,
+        )
+        with dashboard_titles_lock:
+            for project_ in catalog_reading.projects:
+                dashboard_titles[project_.identifier] = project_.title
         return render_home(
             settings,
             running_identifiers=manager.get_open_identifiers(),
@@ -502,21 +530,38 @@ def create_home_app(
                 else keycloak_token_keeper.storage_error
             ),
             unsent_messages=_get_unsent_messages(settings, send_queue),
-            catalog_reading=read_catalog(
-                settings,
-                keeper=token_keeper,
-                keycloak=keycloak_token_keeper,
-                cache=cache,
-                identity=identity,
-                is_cache_used=True,
-            ),
+            catalog_reading=catalog_reading,
             can_create_project=(
                 get_creation_refusal(
                     settings, token_keeper, keycloak_token_keeper
                 )
                 is None
             ),
+            has_dashboard=len(settings.project_folders) > 0,
         )
+
+    @application.get("/dashboard", response_class=HTMLResponse)
+    def show_dashboard() -> HTMLResponse:
+        """
+        The summary of the projects whose folder the application keeps. The
+        home page asks for it after it is shown. It does not read the catalog.
+        """
+        settings = load_settings(settings_path)
+        open_identifiers = manager.get_open_identifiers()
+        with dashboard_titles_lock:
+            titles = dict(dashboard_titles)
+        rows = dashboard_reader.read(
+            [
+                DashboardProject(
+                    identifier_,
+                    titles.get(identifier_, identifier_),
+                    folder_,
+                    identifier_ in open_identifiers,
+                )
+                for identifier_, folder_ in settings.project_folders.items()
+            ]
+        )
+        return _render_page("home_dashboard.jinja.html", rows=rows)
 
     @application.post("/catalog/refresh")
     def refresh_catalog() -> Response:
@@ -1081,7 +1126,9 @@ def create_home_app(
         )
 
     @application.post("/projects/open")
-    def open_project(identifier: str = Form(...)) -> Response:
+    def open_project(
+        identifier: str = Form(...), page: str = Form("")
+    ) -> Response:
         settings = load_settings(settings_path)
         project = _find_project(
             settings,
@@ -1107,10 +1154,14 @@ def create_home_app(
                 % {"folder": folder},
             )
         # The server of the project runs: back to it, at once.
+        # The page is one of the closed list, or the home of the project.
+        start_page = page if page in START_PAGES else ""
         open_url = manager.get_open_url(identifier, folder)
         if open_url is not None:
-            return RedirectResponse(open_url, status_code=303)
-        return _use_folder(project_opener, project, folder)
+            return RedirectResponse(
+                with_start_page(open_url, start_page), status_code=303
+            )
+        return _use_folder(project_opener, project, folder, page=start_page)
 
     @application.post("/projects/folder")
     def choose_project_folder(
@@ -1302,16 +1353,22 @@ def create_home_app(
         return RedirectResponse(f"/jobs/{job.job_id}", status_code=303)
 
     @application.get("/jobs/{job_id}")
-    def show_job(job_id: str) -> Response:
+    def show_job(job_id: str, page: str = "") -> Response:
         job = project_opener.get_job(job_id)
         if job is None:
             return RedirectResponse("/", status_code=303)
+        status_url = f"/jobs/{job.job_id}/status"
+        if page in START_PAGES:
+            status_url += "?" + urlencode({"page": page})
         return _render_page(
-            "open_project.jinja.html", job=job, project_title=job.project_title
+            "open_project.jinja.html",
+            job=job,
+            project_title=job.project_title,
+            status_url=status_url,
         )
 
     @application.get("/jobs/{job_id}/status")
-    def get_job_status(job_id: str) -> Response:
+    def get_job_status(job_id: str, page: str = "") -> Response:
         job = project_opener.get_job(job_id)
         if job is None:
             return JSONResponse(
@@ -1322,7 +1379,9 @@ def create_home_app(
                 "state": job.state.value,
                 "step": job.step.value,
                 "message": job.message,
-                "url": job.url,
+                "url": (
+                    with_start_page(job.url, page) if job.url != "" else job.url
+                ),
             },
             headers={"Cache-Control": "no-store"},
         )
@@ -1342,6 +1401,7 @@ def render_home(
     unsent_messages: Optional[Mapping[str, str]] = None,
     catalog_reading: Optional[CatalogReading] = None,
     can_create_project: bool = False,
+    has_dashboard: bool = False,
 ) -> HTMLResponse:
     """
     The home page. A catalog that fails is an error shown in the page. The
@@ -1363,6 +1423,10 @@ def render_home(
 
     The button that creates a project is shown when can_create_project is
     True: the caller says it for a platform administrator who is signed in.
+
+    The summary of the projects of this computer has its place in the page
+    when has_dashboard is True (the application keeps a folder). The page
+    does not read it: a script asks for it after the page is shown.
     """
     if catalog_reading is None:
         # The catalog of GitLab lists what the user can see: it needs the user.
@@ -1414,6 +1478,7 @@ def render_home(
         is_refresh_offered=not is_sign_in_required,
         unsent_messages=unsent_messages if unsent_messages is not None else {},
         can_create_project=can_create_project,
+        has_dashboard=has_dashboard,
     )
     return HTMLResponse(output, headers={"Cache-Control": "no-store"})
 
@@ -1588,9 +1653,16 @@ def _choose_folder(opener: ProjectOpener, project: CatalogProject) -> Response:
 
 
 def _use_folder(
-    opener: ProjectOpener, project: CatalogProject, folder: str
+    opener: ProjectOpener,
+    project: CatalogProject,
+    folder: str,
+    page: str = "",
 ) -> Response:
-    """Check the folder, then clone into it or use it, and open the project."""
+    """
+    Check the folder, then clone into it or use it, and open the project, at
+    the page of START_PAGES that the key names (the home of the project when
+    there is none).
+    """
     check = check_folder(folder, project.clone_url)
     if check.status is FolderStatus.REFUSED:
         return _render_ask_folder(
@@ -1601,7 +1673,10 @@ def _use_folder(
         folder,
         is_clone_needed=check.status is FolderStatus.EMPTY,
     )
-    return RedirectResponse(f"/jobs/{job.job_id}", status_code=303)
+    job_url = f"/jobs/{job.job_id}"
+    if page in START_PAGES:
+        job_url += "?" + urlencode({"page": page})
+    return RedirectResponse(job_url, status_code=303)
 
 
 def _render_ask_folder(

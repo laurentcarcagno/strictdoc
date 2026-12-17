@@ -1,0 +1,45 @@
+{#
+  The editions that an upstream project has for a document: the user picks
+  the one to follow, with the alias of the dependency when it is new. The
+  content of the screen; _shared/app_screen.jinja.html frames it.
+
+  The form posts to the route that brings the edition into the cache; nothing
+  is written in the file of the dependencies here.
+#}
+<h2 data-testid="dependency-editions-title">{{ _("Editions of %(uid)s in the project %(project)s", uid=document, project=project) }}</h2>
+{%- if edition_list.message|length > 0 %}
+<p class="dependency_screen__errors" role="alert" data-testid="dependency-network-message">{{ edition_list.message }}</p>
+<p><a href="/dependencies" data-turbo="false" data-testid="dependency-cancel-action">{{ _("Cancel") }}</a></p>
+{%- else %}
+<form action="/actions/dependencies/fetch" method="POST" data-turbo="false" data-testid="dependency-fetch-form">
+  <input type="hidden" name="mode" value="{{ mode }}"/>
+  <input type="hidden" name="project" value="{{ project }}"/>
+  <input type="hidden" name="document" value="{{ document }}"/>
+  <input type="hidden" name="current" value="{{ current }}"/>
+  <fieldset>
+    {%- for choice in edition_list.choices %}
+    <p>
+      <label>
+        <input type="radio" name="edition" value="{{ choice.edition }}" required
+               data-testid="dependency-edition-option" data-edition="{{ choice.edition }}"
+               {%- if choice.edition == edition_list.preferred %} checked{% endif %}
+               {%- if choice.is_followed %} disabled{% endif %}/>
+        {{ choice.edition }}
+        {%- if choice.is_draft %} {{ _("(draft)") }}{% endif %}
+        {%- if choice.is_followed %} {{ _("(followed)") }}{% endif %}
+      </label>
+    </p>
+    {%- endfor %}
+  </fieldset>
+  <p>
+    <label>{{ _("Alias") }}
+      <input type="text" name="alias" value="{{ alias }}" required maxlength="16"
+             {%- if is_alias_fixed %} readonly{% endif %}
+             data-testid="dependency-alias-input"/>
+    </label>
+  </p>
+  <p><small>{{ _("The alias comes before the identifiers of the upstream requirements in this project, for example %(alias)s:REQ-001.", alias=(alias if alias|length > 0 else "ALIAS")) }}</small></p>
+  <button type="submit" class="action_button" data-testid="dependency-fetch-action">{{ _("Get this edition") }}</button>
+  <a href="/dependencies" data-turbo="false" data-testid="dependency-cancel-action">{{ _("Cancel") }}</a>
+</form>
+{%- endif %}

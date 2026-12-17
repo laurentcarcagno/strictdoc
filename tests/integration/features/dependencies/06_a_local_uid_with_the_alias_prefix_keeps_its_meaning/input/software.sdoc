@@ -1,0 +1,15 @@
+[DOCUMENT]
+TITLE: Software specification
+
+[REQUIREMENT]
+UID: SYS:LOCAL-1
+TITLE: Local requirement with a colon in its UID
+STATEMENT: The software shall work.
+
+[REQUIREMENT]
+UID: SW-001
+TITLE: Software requirement
+STATEMENT: The software shall work.
+RELATIONS:
+- TYPE: Parent
+  VALUE: SYS:LOCAL-1

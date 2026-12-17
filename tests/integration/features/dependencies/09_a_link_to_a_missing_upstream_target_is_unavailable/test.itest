@@ -1,0 +1,9 @@
+RUN: %rm %T
+
+RUN: %strictdoc export %S/input --output-dir %T | filecheck %s --dump-input=fail
+CHECK: warning: Dependency SYS: the edition SYS-SPEC/B has not been fetched yet.
+CHECK: warning: SW-001: the link to SYS:REQ-001 points to a document of another project that is not available.
+CHECK: Export completed.
+
+RUN: %cat "%T/html/input/software.html" | filecheck %s --dump-input=fail --check-prefix CHECK-PAGE
+CHECK-PAGE: <span class="sdoc-link-unavailable">SYS:REQ-001 (target unavailable)</span>

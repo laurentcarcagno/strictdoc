@@ -1,0 +1,7 @@
+RUN: %rm %T
+
+RUN: %expect_exit 1 %strictdoc export %S/input --output-dir %T/html | filecheck %s --dump-input=fail
+CHECK: error: [DocumentIndex.create] Requirement SRS:002 references parent requirement which doesn't exist: SRS:010.
+
+RUN: %expect_exit 1 %strictdoc export %S/input --formats json --output-dir %T/json | filecheck %s --dump-input=fail --check-prefix CHECK-JSON
+CHECK-JSON: error: [DocumentIndex.create] Requirement SRS:002 references parent requirement which doesn't exist: SRS:010.

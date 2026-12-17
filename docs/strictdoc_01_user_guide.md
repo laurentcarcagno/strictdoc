@@ -4147,6 +4147,170 @@ Creating a repository on GitLab (with its groups), adding a submodule and
 initialising the submodules of a fresh clone are actions of the page `/git`
 for the administrator role. A submodule address must use `https` or `ssh`.
 
+## Dependencies on other projects (experimental)
+
+**Type**: SECTION \
+**MID**: 5c1e0a7d93b84f2da6e41b07c28f9d35 \
+**UID**: SECTION-UG-Dependencies
+
+**Type**: TEXT \
+**MID**: 0b6f4e2a8d1c47e39a5d7c13f8e20b64
+
+A project can answer the requirements of a document that another project
+owns: the platform requirements of a satellite answer the system specification,
+which a different team writes. The project follows one edition of that
+document. An edition is the Git tag `<UID>/<edition>` of the document (see
+*Configuration management with Git and GitLab*), so what you trace to does not
+change under you. When the other project publishes a new edition, you choose
+when to move to it.
+
+**The file.** The project declares its dependencies in
+`strictdoc_dependencies.json`, at its root, next to `trace_baseline.json`:
+
+```json
+{
+  "version": 1,
+  "dependencies": [
+    {
+      "alias": "SYS",
+      "project": "Satellites/ISIS-SYS",
+      "document": "SYS-SPEC",
+      "edition": "B"
+    }
+  ]
+}
+```
+
+Each dependency has four keys, and no other key is accepted:
+
+- `alias`: 1 to 16 capital letters, digits or underscores, starting with a
+  letter. It prefixes the identifiers of the upstream document in this project.
+- `project`: the path of the upstream project under the root of the projects
+  (1 to 5 names separated by `/`), as GitLab shows it. It is never an address.
+- `document`: the UID of the upstream document.
+- `edition`: the edition that the project follows, for example `A`, `B` or the
+  draft `B1`. The tag is `<document>/<edition>`.
+
+The application writes the file, one line per dependency sorted by alias, so a
+change of edition is a one-line change in Git. You can also edit it by hand.
+Two dependencies cannot share an alias, nor a project and a document, and a
+project cannot depend on itself. The file is 64 KiB at most, with 100
+dependencies at most, and holds no address and no token. Without the file, the
+project has no dependency. With an invalid file (a typing mistake, a Git
+conflict), the project opens and uses no dependency, and the banner and the
+screen of the dependencies list every error.
+
+**Links to the upstream document.** Write an upstream identifier as
+`ALIAS:UID`, in a relation or in a link of a text:
+
+```text
+[REQUIREMENT]
+UID: PLT-010
+STATEMENT: The platform shall provide 28 V to the payload.
+RELATIONS:
+- TYPE: Parent
+  VALUE: SYS:REQ-001
+```
+
+In a text, a link is written `[LINK: SYS:REQ-001]`. The traceability matrix,
+the page of a document, the search and the page of an item link to the frozen
+edition. A local UID that begins with a declared alias and a colon, or a local
+folder named `_dependencies`, stops the loading of the dependencies with a
+message.
+
+The upstream document opens under `/_dependencies/<alias>/`, as it was in the
+followed edition. It is not in the tree of the project. It is read-only for
+everyone, an administrator included: the edit, comment, move and publish
+controls are gone, and every route that writes answers 403. The project never
+writes it. Markdown documents are read like `.sdoc` documents. An upstream
+document that includes other files or has a grammar of its own project is not
+loaded. If something is missing (the edition is not fetched yet, the document or
+the UID is not in the edition), the project opens, a message says what is
+missing, and the relation stays written as it is. The same goes for a relation
+to an alias that the file of the dependencies does not declare, as long as the
+file exists: removing a dependency leaves such relations behind, and they stay
+written. In a project without a file of the dependencies, a relation to an
+`ALIAS:UID` that no node answers is an error, like any relation to a
+missing UID. A link in a text to an alias that is not declared
+is an error that stops the project from opening, with or without the file.
+Only the HTML export (also for PDF), the web server and the desktop
+application load the dependencies. The other commands do not load them and
+warn, but they read the file to tell which aliases are declared, so a link to
+a declared alias gives a warning and the other links stay errors.
+
+**Fetching the editions.** The application fetches the followed edition into a
+cache of the project: only the tag `<document>/<edition>`, with no history.
+Nothing from the upstream project runs. The fetch is made when the project
+opens, at each synchronization, and when you ask for it on the screen of the
+dependencies. Opening a page never uses the network: the project reads the
+cache. Offline, or without a valid token, the last fetched edition stays in
+use. An edition of more than 256 MiB or 20 000 files is refused. On the web
+server the fetch needs the `git` option (the server and the token variable). It
+runs when the server starts and at each synchronization of the page `/git`. See
+*Deploying the desktop application* for the cache and the token.
+
+**New edition.** After each synchronization, the application asks the upstream
+project for its editions. On the web server it does so when the server starts
+and after each synchronization of the page `/git`. When it finds a new major
+edition of the followed document (`B` after `A`, not the draft `B1`), it fetches
+it and shows a banner on every page of the project, for every role:
+
+```text
+New edition C of SYS-SPEC (dependency SYS): 3 parent requirements changed.
+```
+
+The number is that of the upstream requirements that your relations point to
+and that differ in the new edition. A publisher or an administrator has the
+button *Move to edition C*; the other roles read the banner only. The move
+changes one line of the file and, when the project uses suspect links, first
+records the reviewed state of the links of the dependency in
+`trace_baseline.json` with the edition before. Both files go in one commit.
+The links whose parent changed are then suspect: review them on the page
+`/suspect_links`. Without `suspect_links=True` the banner says that the links
+will not be marked. The move is all or nothing, and it is refused if the
+edition is no longer offered, while an update waits for your choices, and with
+an invalid file. On the desktop the commit is sent as any other (offline, it
+waits); on the web server it stays local until the push of the page `/git`.
+Offline, the banner keeps the last edition found.
+
+**Screen of the dependencies.** The administrator of the project opens it from
+the menu of the project root in the tree, *Dependencies* (`/dependencies`). It
+lists the aliases, projects, documents and editions, and the state of each:
+*Loaded*, or what is missing.
+
+- *Add a dependency.* On the desktop, choose the project in the list (the
+  projects that you may read, without this one). On the web server, type its
+  path under the root of the projects, for example `Satellites/Platform`. Give
+  the UID of the document. The alias is proposed from the UID (the part before
+  the first `-`, `_` or `.`, in capitals); you may change it. *Look for the
+  editions* lists the editions of that document, drafts included. Choose one:
+  the application fetches it and asks you to confirm. Then it writes the file,
+  loads the upstream document and makes one commit.
+- *Change the edition.* Any published edition, going back too. The reviewed
+  state of the links is kept, and the links that changed become suspect.
+- *Remove the dependency.* A first page lists the relations of this project to
+  `ALIAS:UID` that become unavailable. The removal is refused while a link
+  `[LINK: ALIAS:...]` of a text points to the alias: remove those links first.
+  A node that keeps `Parent: ALIAS:UID` cannot be saved until you remove the
+  relation or the dependency comes back. No document changes, and the cache is
+  cleaned.
+
+Each change is one commit, all or nothing: it is refused with an invalid file,
+while an update waits, with a page that is out of date or when two
+administrators work at once, and a failed write puts everything back. The
+other roles get a 403.
+
+**Summary on the desktop home.** The home screen of the desktop application
+has the section *Your projects on this computer*, with a row for each project
+whose folder the application keeps, open or closed: the changes not sent, the
+choice that waits between two versions, the latest edition, the new editions
+of the dependencies, and the open comments. The page appears first and the
+summary comes after. It reads the disk only: no project starts and the network
+is not used. A value that cannot be read shows *Unknown* in its cell, for that
+project only. A cell that holds a value opens the project: the comments open
+`/comments`, the latest edition opens the comparison, the others the home of
+the project, where the banner offers the new edition.
+
 ## Drafting requirements with a language model (experimental)
 
 **Type**: SECTION \
@@ -5137,6 +5301,50 @@ Change it to call `POST /actions/git/version_document` with the fields
 give the account of the script a role that may publish the document. A script
 that sends the old route without the role of publisher still gets 403, as
 before.
+
+**Dependencies between projects.** A project can follow documents of other
+projects (see *Dependencies on other projects*). Four points concern the
+administrators.
+
+- *Root of the projects.* The address of an upstream project is
+  `<server>/<root>/<project>.git`. The server and the root come from the
+  settings, never from the file of a project. On the desktop the root is
+  `gitlab_projects_root`. On the web server it is `group_path` of the `git`
+  option, the group where the server creates the repositories of its projects.
+  Give both the same value, so that a path such as `Satellites/Platform` in a
+  file names the same project for both. A web server without the `git` option
+  asks for nothing and keeps the last editions it has.
+- *Cache.* The editions are kept in the folder `_cache/dependencies` of the
+  output folder of the project. On the desktop the output folder is in the cache
+  folder of the user, one per project; on the web server it is the output folder
+  of the project, `<output root>/<slug>` on a server of several projects. The
+  folder `mirrors` holds one repository per upstream project, with only the
+  followed tags; `editions` holds the extracted trees; `hooks` is empty on
+  purpose; `edition_updates.json` lists the new editions that the banner offers.
+  The names are hashes. Deleting the folder `dependencies` is safe: the next
+  fetch builds it again. Until then, and for good if the computer stays offline,
+  the upstream documents show a message that the edition has not been fetched,
+  and the relations stay written. After each fetch the application removes what
+  no dependency names any more. When the server answers 403 or 404 for an
+  upstream project (it does not exist, or the user may not read it), the mirror
+  and the editions of that project are removed: what a user may not read is not
+  kept. When the server cannot be reached, nothing is removed and the last copy
+  serves.
+- *Token.* The token goes through the environment of Git only. On the web server
+  it is the variable named by `token_env` (`GITLAB_TOKEN` by default), read by a
+  credential helper that answers for the host of `gitlab_url` and no other,
+  redirections included. On the desktop it is the token of the signed-in user.
+  It is in no file, no command line, no address, no log and no message. The
+  account of the token needs the right to read every upstream project: with a
+  refused token, or without one, nothing is fetched, a message says so and the
+  last copy serves.
+- *`trace_baseline.json`.* With `suspect_links=True`, the move to a new edition
+  and the change of an edition write `trace_baseline.json` and
+  `strictdoc_dependencies.json` and commit them together. Keep both files in the
+  repository of the project, not ignored by Git, and let the branch accept the
+  commit like any other save. If the baseline does not exist yet, the first move
+  records every link as it is then, so that only later changes make links
+  suspect.
 
 **Packages.** The package installs and starts on Ubuntu 22.04, 24.04 and 26.04
 and on Debian 12 and 13. The command builds the `.deb` in a Podman container

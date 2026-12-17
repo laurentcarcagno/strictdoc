@@ -934,13 +934,40 @@ class RequirementFormObject(ErrorObject):
                         )
                         continue
                     elif not traceability_index.has_node_connections(link_uid):
-                        reference_field.validation_messages.append(
-                            gettext(
-                                'Parent requirement with an UID "%(uid)s" '
-                                "does not exist."
+                        if not self._is_kept_unavailable_relation(
+                            traceability_index, reference_field
+                        ):
+                            dependency_state = (
+                                traceability_index.dependency_state
                             )
-                            % {"uid": link_uid}
-                        )
+                            invalid_file_message = (
+                                dependency_state.get_invalid_file_message(
+                                    link_uid
+                                )
+                            )
+                            reference_field.validation_messages.append(
+                                invalid_file_message
+                                if invalid_file_message is not None
+                                else gettext(
+                                    'Parent requirement with an UID "%(uid)s" '
+                                    "does not exist."
+                                )
+                                % {"uid": link_uid}
+                            )
+                            continue
+                        # The relation is to a dependency that is not there
+                        # and the node already holds it: it stays as written.
+                        if link_uid in relation_target_uids_so_far:
+                            reference_field.validation_messages.append(
+                                gettext(
+                                    'A target requirement with a UID "%(uid)s" '
+                                    "is referenced more than once. Multiple "
+                                    "relations to the same target requirement "
+                                    "are not allowed."
+                                )
+                                % {"uid": link_uid}
+                            )
+                        relation_target_uids_so_far.add(link_uid)
                         continue
 
                     policy_message_ = policy_message(
@@ -995,6 +1022,48 @@ class RequirementFormObject(ErrorObject):
                     self._validate_no_cycle_by_new_node(
                         traceability_index, reference_field, requirement_uid
                     )
+
+    def _is_kept_unavailable_relation(
+        self,
+        traceability_index: TraceabilityIndex,
+        reference_field: RequirementReferenceFormField,
+    ) -> bool:
+        """
+        True for a relation that the saved node already holds, to the UID of a
+        declared dependency whose edition or node is not there. It is not a
+        new mistake: the project opened with it and the node must stay savable.
+        """
+        if (
+            self.existing_requirement_uid is None
+            or traceability_index.dependency_state.classify_unavailable(
+                reference_field.field_value
+            )
+            is None
+        ):
+            return False
+        existing_node = traceability_index.get_node_by_uid_weak(
+            self.existing_requirement_uid
+        )
+        if not isinstance(existing_node, SDocNode):
+            return False
+        is_parent = (
+            reference_field.field_type
+            == RequirementReferenceFormField.FieldType.PARENT
+        )
+        for relation_ in existing_node.relations:
+            if (
+                is_parent
+                and isinstance(relation_, ParentReqReference)
+                and relation_.ref_uid == reference_field.field_value
+            ):
+                return True
+            if (
+                not is_parent
+                and isinstance(relation_, ChildReqReference)
+                and relation_.ref_uid == reference_field.field_value
+            ):
+                return True
+        return False
 
     @staticmethod
     def _validate_no_cycle_by_new_node(

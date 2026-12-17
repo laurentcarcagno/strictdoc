@@ -25,6 +25,17 @@ from strictdoc.core.project_config import (
     ProjectConfigLoader,
     ProjectFeature,
 )
+from strictdoc.features.dependencies.desktop_fetch import (
+    create_desktop_source,
+)
+from strictdoc.features.dependencies.locations import (
+    get_dependency_cache_root,
+)
+from strictdoc.features.dependencies.upstream_source import (
+    SOURCE_STATE_NAME,
+    UpstreamSource,
+    read_origin_url,
+)
 from strictdoc.features.desktop.ai_settings import AiRuntime
 from strictdoc.features.desktop.application_language import (
     restore_application_language,
@@ -406,6 +417,11 @@ def create_project_application(
         project_config,
         git_access if git_access is not None else GitAccess(),
     )
+    give_dependency_source(
+        application,
+        project_config,
+        git_access if git_access is not None else GitAccess(),
+    )
     give_author_provider(
         application,
         author_provider
@@ -496,6 +512,38 @@ def give_git_access(
             previous.asset_warning_bytes if previous is not None else 0
         ),
     )
+
+
+def give_dependency_source(
+    application: Starlette,
+    project_config: ProjectConfig,
+    git_access: GitAccess,
+) -> None:
+    """
+    Put in the application the function that gives the screen of the
+    dependencies its source (upstream_source.py): the settings and the last
+    known catalog of the desktop, and the token of the session. The function
+    reads them each time it is called. A project without a desktop committer
+    gets no source: the web server never answers for it.
+    """
+    context = application.state.project_context
+
+    def get_source() -> Optional[UpstreamSource]:
+        committer = context.git_committer
+        if committer is None or not isinstance(
+            committer.service, DesktopGitService
+        ):
+            return None
+        return create_desktop_source(
+            committer.service.project_root,
+            get_dependency_cache_root(
+                os.path.abspath(project_config.output_dir)
+            ),
+            git_access,
+            read_origin_url(committer),
+        )
+
+    setattr(application.state, SOURCE_STATE_NAME, get_source)
 
 
 def give_sending(

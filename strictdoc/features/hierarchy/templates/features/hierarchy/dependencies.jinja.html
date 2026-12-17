@@ -1,0 +1,126 @@
+{#
+  The screen of the dependencies: the documents of other projects that this
+  project follows, with their state, and the form that adds one. The content
+  of the screen; _shared/app_screen.jinja.html frames it.
+
+  Every value goes through the escaping of Jinja, and a value in an address
+  goes through urlencode. The texts say nothing about the tool that stores
+  the files: the desktop application shows them as they are.
+#}
+<p data-testid="dependency-intro">{{ _("The documents of other projects that this project follows. Their requirements can be the parents of the requirements of this project.") }}</p>
+{%- if done_text|length > 0 %}
+<p class="dependency_screen__done" role="status" data-testid="dependency-done-message">{{ done_text }}</p>
+{%- endif %}
+{%- if error_messages|length > 0 %}
+<ul class="dependency_screen__errors" role="alert">
+  {%- for message in error_messages %}
+  <li data-testid="dependency-error-message">{{ message }}</li>
+  {%- endfor %}
+</ul>
+{%- endif %}
+{%- if is_merge_waiting %}
+<p class="dependency_screen__errors" data-testid="dependency-merge-waiting">{{ _("An update waits for your choices: the dependencies cannot be changed until it is finished.") }}</p>
+{%- endif %}
+{%- if is_file_invalid %}
+<p class="dependency_screen__errors" data-testid="dependency-file-invalid">{{ _("The file of the dependencies is invalid: correct it, or finish the update that waits, before you change the dependencies.") }}</p>
+<ul>
+  {%- for error in file_errors %}
+  <li data-testid="dependency-file-error">{{ error }}</li>
+  {%- endfor %}
+</ul>
+{%- else %}
+{%- if rows|length > 0 %}
+<table class="dependency_screen__table" data-testid="dependency-table">
+  <tr>
+    <th>{{ _("Alias") }}</th>
+    <th>{{ _("Project") }}</th>
+    <th>{{ _("Document") }}</th>
+    <th>{{ _("Edition") }}</th>
+    <th>{{ _("State") }}</th>
+    {%- if can_add %}
+    <th></th>
+    {%- endif %}
+  </tr>
+  {%- for row in rows %}
+  <tr data-testid="dependency-row" data-alias="{{ row.alias }}">
+    <td>{{ row.alias }}</td>
+    <td>{{ row.project }}</td>
+    <td>{{ row.document }}</td>
+    <td>{{ row.edition }}</td>
+    <td data-testid="dependency-row-state">
+      {%- if row.problems|length > 0 %}
+      {%- for problem in row.problems %}
+      <div>{{ problem }}</div>
+      {%- endfor %}
+      {%- elif row.is_loaded %}
+      {{ _("Loaded") }}
+      {%- endif %}
+    </td>
+    {%- if can_add %}
+    <td>
+      <a href="/dependencies/editions?alias={{ row.alias|urlencode }}" data-turbo="false" data-testid="dependency-change-edition-action">{{ _("Change the edition") }}</a>
+      <a href="/dependencies/remove?alias={{ row.alias|urlencode }}" data-turbo="false" data-testid="dependency-remove-action">{{ _("Remove the dependency") }}</a>
+    </td>
+    {%- endif %}
+  </tr>
+  {%- endfor %}
+</table>
+{%- else %}
+<p data-testid="dependency-empty">{{ _("This project has no dependency.") }}</p>
+{%- endif %}
+{%- if can_add %}
+<h2>{{ _("Add a dependency") }}</h2>
+<form action="/dependencies/editions" method="GET" data-turbo="false" data-testid="dependency-add-form">
+  <p>
+    <label>{{ _("Project path") }}
+      {%- if known_projects is not none %}
+      <select name="project" required data-testid="dependency-project-select">
+        <option value=""></option>
+        {%- for path in known_projects %}
+        <option value="{{ path }}"{% if path|lower == values.project|lower %} selected{% endif %}>{{ path }}</option>
+        {%- endfor %}
+      </select>
+      {%- else %}
+      <input type="text" name="project" value="{{ values.project }}" required maxlength="200" data-testid="dependency-project-input"/>
+      {%- endif %}
+    </label>
+  </p>
+  {%- if known_projects is none %}
+  <p><small>{{ _("The path of the project under the root of the projects, for example Satellites/Platform.") }}</small></p>
+  {%- endif %}
+  <p>
+    <label>{{ _("Identifier (UID) of the document") }}
+      <input type="text" name="document" value="{{ values.document }}" required maxlength="200" data-testid="dependency-document-input"/>
+    </label>
+  </p>
+  <p>
+    <label>{{ _("Alias") }}
+      <input type="text" name="alias" value="{{ values.alias }}" maxlength="16" data-testid="dependency-alias-input"/>
+    </label>
+  </p>
+  <button type="submit" class="action_button" data-testid="dependency-editions-action">{{ _("Look for the editions") }}</button>
+</form>
+{%- endif %}
+{%- endif %}
+<style>
+  .dependency_screen__table {
+    border-collapse: collapse;
+    margin: 8px 0 16px 0;
+  }
+  .dependency_screen__table th,
+  .dependency_screen__table td {
+    border: 1px solid #c8c8c8;
+    padding: 4px 10px;
+    text-align: left;
+    vertical-align: top;
+  }
+  .dependency_screen__table a {
+    margin-right: 10px;
+  }
+  .dependency_screen__errors {
+    color: #8a1c1c;
+  }
+  .dependency_screen__done {
+    color: #1b5e20;
+  }
+</style>

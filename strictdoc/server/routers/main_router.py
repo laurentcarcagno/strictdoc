@@ -1,6 +1,5 @@
 import asyncio
 import copy
-import datetime
 import os
 import re
 import types
@@ -144,7 +143,10 @@ from strictdoc.features.git_config.setup import (
 )
 from strictdoc.features.git_sync.guard import create_merge_guard
 from strictdoc.features.git_sync.router import create_git_sync_routers
-from strictdoc.features.hierarchy.guard import create_input_guard
+from strictdoc.features.hierarchy.guard import (
+    create_input_guard,
+    get_read_only_message,
+)
 from strictdoc.features.hierarchy.router import (
     create_baseline_sync,
     create_hierarchy_routers,
@@ -182,7 +184,6 @@ from strictdoc.features.svg.sanitizer import SvgRejected, sanitize_svg
 from strictdoc.helpers.cast import assert_cast
 from strictdoc.helpers.file_modification_time import (
     get_file_modification_time,
-    set_file_modification_time,
 )
 from strictdoc.helpers.mid import MID
 from strictdoc.helpers.path_filter import PathFilter
@@ -4173,6 +4174,14 @@ def create_main_router(
         document: SDocDocument = (
             export_action.traceability_index.get_node_by_mid(MID(document_mid))
         )
+        external_document = (
+            export_action.traceability_index.get_external_document(document)
+        )
+        if external_document is not None:
+            raise HTTPException(
+                status_code=403,
+                detail=get_read_only_message(external_document),
+            )
         form_object: GrammarFormObject = GrammarFormObject.create_from_document(
             document=document,
             project_config=project_config,
@@ -5389,11 +5398,8 @@ def create_main_router(
                     if document is None:
                         return _error_response(HTTP_STATUS_NOT_FOUND)
 
-                    assert document.meta is not None
-                    set_file_modification_time(
-                        document.meta.input_doc_full_path,
-                        datetime.datetime.today(),
-                    )
+                    current_index = export_action.traceability_index
+                    current_index.mark_document_for_regeneration(document)
 
                     html_generator.export_single_document_with_performance(
                         document=document,

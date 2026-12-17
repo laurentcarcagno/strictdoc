@@ -133,6 +133,7 @@
     {{ menu_item("tree-publish-action", _("Publish a version"), "", "/actions/git/version_document", role="author") }}
     {%- endif %}
     <hr class="sdoc-tree-menu__separator"/>
+    {{ menu_item("tree-dependencies-action", _("Dependencies"), "", "/dependencies", role="administrator", turbo=false) }}
     {{ menu_item("project-edit-title-action", _("Edit project title"), "", "/actions/project_index/edit_project_title_form", role="administrator") }}
   </template>
 

@@ -3,6 +3,7 @@
   child to it. The content of the screen; _shared/app_screen.jinja.html
   frames it.
 #}
+{%- with banner = edition_banner %}{% include "features/hierarchy/edition_banner.jinja.html" %}{% endwith %}
 {%- if not has_baseline %}
 <p data-testid="suspect-no-baseline">
   {{ _("No reviewed state yet: no link is checked. Recording it saves the state of every parent as it is now.") }}

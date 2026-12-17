@@ -1,0 +1,9 @@
+[DOCUMENT]
+TITLE: Software specification
+
+[REQUIREMENT]
+UID: SW-001
+TITLE: Software requirement
+STATEMENT: >>>
+The software shall work, see [LINK: REQ:001].
+<<<

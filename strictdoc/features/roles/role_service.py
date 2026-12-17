@@ -217,6 +217,12 @@ def get_document_role(
 def can_publish_document(
     project_role: Optional[str], user: str, document: SDocDocument
 ) -> bool:
+    """
+    A document that the application never writes (autogen) is not published:
+    it has no file of the project to tag.
+    """
+    if document.autogen:
+        return False
     return role_allows(
         get_document_role(project_role, user, document), ROLE_PUBLISHER
     )

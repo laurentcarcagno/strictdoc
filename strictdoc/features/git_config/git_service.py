@@ -10,8 +10,10 @@ merged or forced: a push that is not a fast-forward is refused.
 
 import os
 import re
+import shutil
 import urllib.parse
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple
 
 # GitPython refuses to be imported when the git program is missing, which
@@ -27,6 +29,13 @@ from strictdoc.features.git_config.versioning import (
 
 REMOTE = "origin"
 SUBMODULE_MODE = "160000"
+# A full name of a commit (SHA-1 or SHA-256), never an expression of a revision.
+COMMIT_PATTERN = re.compile(r"^[0-9a-f]{40,64}$")
+# A tree is written in a folder of this name first, then renamed: a folder that
+# is named after a commit is a complete tree.
+_PARTIAL_SUFFIX = ".partial"
+# The temporary index that the files of a commit are read from.
+_INDEX_SUFFIX = ".index"
 DEFAULT_IDENTITY_NAME = "Laurent Carcagno"
 DEFAULT_IDENTITY_EMAIL = "laurent.carcagno@hemeria-group.com"
 
@@ -101,12 +110,16 @@ class GitService:
             if os.path.isdir(real_path)
             else os.path.dirname(real_path)
         )
-        while True:
+        # A folder that does not exist is walked up, and the walk stops at the
+        # project or at the root of the disk, whichever comes first.
+        while self._is_inside(current, self.project_root):
             if os.path.exists(os.path.join(current, ".git")):
                 return current
-            if current == self.project_root:
-                raise GitServiceError(f"{path} is not in a Git repository.")
-            current = os.path.dirname(current)
+            parent = os.path.dirname(current)
+            if current in (self.project_root, parent):
+                break
+            current = parent
+        raise GitServiceError(f"{path} is not in a Git repository.")
 
     @staticmethod
     def _is_inside(path: str, folder: str) -> bool:
@@ -316,6 +329,81 @@ class GitService:
             )
         except GitCommandError:
             return None
+
+    def write_files_at_commit(
+        self, path: str, commit: str, cache_folder: Path
+    ) -> str:
+        """
+        Write the files of the project as they were at a commit, in a folder
+        of the cache folder that is named after the commit, and give the
+        folder of the project in that tree (a project that is in a sub-folder
+        of the repository is in the same sub-folder of the tree).
+
+        The commit is a full name (40 to 64 hexadecimal digits): a name of a
+        branch, "HEAD" or any expression of a revision is refused. Nothing
+        goes through the network. The files come from a temporary index of
+        Git: the index and the files of the project are not touched, the
+        rules "export-ignore" and "export-subst" of the attributes do not
+        apply, and a link is written as a link, whatever it points to.
+
+        A folder that exists is a complete tree and is used as it is: a commit
+        does not change. The files are written in another folder first, which
+        is renamed at the end, so that a tree that was cut short is written
+        again. Two calls on the same folder at the same time are the concern
+        of the caller, which holds a lock.
+        """
+        if COMMIT_PATTERN.fullmatch(commit) is None:
+            raise GitServiceError("read failed: the commit is not a name.")
+        root = self.repository_root(path)
+        relative = os.path.relpath(os.path.realpath(path), root)
+        repo = self._repo(root)
+        folder = cache_folder / commit
+        project_folder = folder if relative == "." else folder / relative
+        partial_folder = folder.with_name(folder.name + _PARTIAL_SUFFIX)
+        index_path = folder.with_name(folder.name + _INDEX_SUFFIX)
+        lock_path = index_path.with_name(index_path.name + ".lock")
+        try:
+            if folder.is_dir():
+                return str(project_folder)
+            try:
+                shutil.rmtree(partial_folder, ignore_errors=True)
+                index_path.unlink(missing_ok=True)
+                # The lock of an extraction that was killed: the caller holds
+                # a lock, so no other extraction works on this index.
+                lock_path.unlink(missing_ok=True)
+                partial_folder.mkdir(parents=True)
+                with repo.git.custom_environment(
+                    GIT_INDEX_FILE=str(index_path)
+                ):
+                    if relative == ".":
+                        repo.git.read_tree(commit)
+                    else:
+                        prefix = relative.replace(os.sep, "/")
+                        repo.git.read_tree(
+                            f"--prefix={prefix}/", f"{commit}:{prefix}"
+                        )
+                    repo.git.checkout_index(
+                        "-a", f"--prefix={partial_folder.as_posix()}/"
+                    )
+                partial_project = (
+                    partial_folder
+                    if relative == "."
+                    else partial_folder / relative
+                )
+                if not partial_project.is_dir():
+                    raise GitServiceError(
+                        "read failed: the project has no file in this version."
+                    )
+                os.replace(partial_folder, folder)
+            except (GitCommandError, OSError) as error:
+                raise GitServiceError(f"read failed: {error}") from error
+            finally:
+                shutil.rmtree(partial_folder, ignore_errors=True)
+                index_path.unlink(missing_ok=True)
+                lock_path.unlink(missing_ok=True)
+        finally:
+            repo.close()
+        return str(project_folder)
 
     def open_repository(self, path: str) -> Repo:
         """The repository of a path, with the Git environment of the service."""

@@ -873,3 +873,110 @@ def test_031_screens_of_the_actions_are_in_french(
     assert "Changer le dossier du projet ISIS" in change_page.text
     assert "Ce dossier est déjà celui du projet." in same_folder_page.text
     assert environment.servers[0].is_running
+
+
+def test_032_a_page_of_the_summary_opens_with_a_new_server(
+    client: TestClient, environment: Environment, tmp_path: Path
+) -> None:
+    _open_project(client, tmp_path)
+    client.post("/projects/close", data={"identifier": IDENTIFIER})
+    assert not environment.servers[0].is_running
+
+    response = client.post(
+        "/projects/open", data={"identifier": IDENTIFIER, "page": "comments"}
+    )
+
+    assert response.status_code == 303
+    job_url, _, query = response.headers["location"].partition("?")
+    assert job_url.startswith("/jobs/")
+    assert query == "page=comments"
+    # The page carries the key to the state of the job.
+    assert (
+        f'data-status-url="{job_url}/status?page=comments"'
+        in client.get(response.headers["location"]).text
+    )
+    assert _wait_for_job(client, job_url)["state"] == "done"
+    status = client.get(f"{job_url}/status", params={"page": "comments"}).json()
+    assert status["url"] == START_URL + "&page=comments"
+    assert len(environment.servers) == 2
+    assert environment.servers[1].is_running
+
+
+def test_033_a_running_project_opens_at_the_page(
+    client: TestClient, environment: Environment, tmp_path: Path
+) -> None:
+    _open_project(client, tmp_path)
+
+    not_started = client.post(
+        "/projects/open", data={"identifier": IDENTIFIER, "page": "comments"}
+    )
+    environment.servers[0].is_bootstrapped = True
+    started = client.post(
+        "/projects/open", data={"identifier": IDENTIFIER, "page": "versions"}
+    )
+
+    assert not_started.headers["location"] == START_URL + "&page=comments"
+    assert started.headers["location"] == "http://127.0.0.1:5999/diff"
+    assert len(environment.servers) == 1
+
+
+def test_034_an_unknown_page_is_ignored(
+    client: TestClient, tmp_path: Path
+) -> None:
+    _open_project(client, tmp_path)
+
+    running = client.post(
+        "/projects/open", data={"identifier": IDENTIFIER, "page": "../x"}
+    )
+    client.post("/projects/close", data={"identifier": IDENTIFIER})
+    closed = client.post(
+        "/projects/open", data={"identifier": IDENTIFIER, "page": "//other"}
+    )
+
+    assert running.headers["location"] == START_URL
+    assert closed.headers["location"].startswith("/jobs/")
+    assert "?" not in closed.headers["location"]
+    job_url = closed.headers["location"]
+    assert _wait_for_job(client, job_url)["state"] == "done"
+    status = client.get(f"{job_url}/status", params={"page": "//other"}).json()
+    assert status["url"] == START_URL
+    # The page of the job does not carry a key that is not on the list.
+    job_page = client.get(job_url, params={"page": "../x"})
+    assert f'data-status-url="{job_url}/status"' in job_page.text
+    assert "page=" not in job_page.text
+
+
+def test_035_the_summary_route_reads_the_kept_folders_without_a_server(
+    client: TestClient, environment: Environment, tmp_path: Path
+) -> None:
+    _open_project(client, tmp_path)
+    client.post("/projects/close", data={"identifier": IDENTIFIER})
+    client.get("/")
+    servers_before = len(environment.servers)
+
+    response = client.get("/dashboard")
+
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    assert response.text.count(f'data-identifier="{IDENTIFIER}"') == 1
+    # The title comes from the catalog that the home screen showed.
+    assert "ISIS" in response.text
+    assert len(environment.servers) == servers_before
+    assert not environment.servers[0].is_running
+
+
+def test_036_the_summary_marks_the_open_projects_and_the_home_asks_for_it(
+    client: TestClient, tmp_path: Path
+) -> None:
+    _open_project(client, tmp_path)
+    client.get("/")
+
+    running = client.get("/dashboard")
+    home = client.get("/")
+    client.post("/projects/close", data={"identifier": IDENTIFIER})
+    closed = client.get("/dashboard")
+
+    assert 'data-testid="dashboard-opened"' in running.text
+    assert 'data-testid="dashboard-opened"' not in closed.text
+    assert 'data-testid="dashboard"' in home.text
+    assert 'data-url="/dashboard"' in home.text

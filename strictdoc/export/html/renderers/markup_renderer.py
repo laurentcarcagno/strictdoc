@@ -1,4 +1,5 @@
 import secrets
+from html import escape
 from typing import Dict, Optional, Tuple, Union
 
 from markupsafe import Markup
@@ -20,6 +21,7 @@ from strictdoc.export.html.renderers.html_fragment_writer import (
     HTMLFragmentWriter,
 )
 from strictdoc.export.html.renderers.link_renderer import LinkRenderer
+from strictdoc.features.i18n.i18n import gettext
 
 FragmentWriterType = Union[MarkdownToHtmlFragmentWriter, HTMLFragmentWriter]
 
@@ -164,15 +166,24 @@ class MarkupRenderer:
             if isinstance(part, str):
                 parts_output += part
             elif isinstance(part, InlineLink):
-                linkable_node = (
-                    self.traceability_index.get_linkable_node_by_uid(part.link)
-                )
-                href = self.link_renderer.render_node_link(
-                    linkable_node, self.context_document, document_type
-                )
-                link_html = fragment_writer.write_anchor_link(
-                    linkable_node.get_display_title(), href
-                )
+                index = self.traceability_index
+                target_node = index.get_node_by_uid_weak2(part.link)
+                if (
+                    target_node is None
+                    and index.dependency_state.classify_unavailable(part.link)
+                    is not None
+                ):
+                    # The target is in a dependency that is not there: the
+                    # builder has noted it and the project opens.
+                    link_html = _render_unavailable_link(part.link)
+                else:
+                    linkable_node = index.get_linkable_node_by_uid(part.link)
+                    href = self.link_renderer.render_node_link(
+                        linkable_node, self.context_document, document_type
+                    )
+                    link_html = fragment_writer.write_anchor_link(
+                        linkable_node.get_display_title(), href
+                    )
                 if is_html_field:
                     placeholder = (
                         f"<!--sdoc-trusted-{nonce}-{len(trusted_html)}-->"
@@ -213,3 +224,12 @@ class MarkupRenderer:
         self.cache[(document_type, node_field)] = output
 
         return output
+
+
+def _render_unavailable_link(target_uid: str) -> str:
+    """The text of a link whose target is in a dependency that is not there."""
+    return (
+        '<span class="sdoc-link-unavailable">'
+        f"{escape(target_uid)} ({escape(gettext('target unavailable'))})"
+        "</span>"
+    )
