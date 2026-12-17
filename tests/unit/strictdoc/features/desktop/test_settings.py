@@ -232,3 +232,32 @@ def test_012_internal_server_needs_only_a_url() -> None:
         )
         is False
     )
+
+
+def test_013_the_knowledge_base_fields_are_read_and_written_back(
+    settings_path: Path,
+) -> None:
+    settings_path.parent.mkdir(parents=True)
+    settings_path.write_text(
+        json.dumps({"kb_url": "https://kb.example", "kb_mission": "isis"}),
+        encoding="utf-8",
+    )
+
+    settings = load_settings(settings_path)
+    assert settings.kb_url == "https://kb.example"
+    assert settings.kb_mission == "isis"
+
+    # A save of the settings screen does not erase them.
+    settings.language = "fr"
+    save_settings(settings, settings_path)
+    written = json.loads(settings_path.read_text(encoding="utf-8"))
+    assert written["kb_url"] == "https://kb.example"
+    assert written["kb_mission"] == "isis"
+    assert load_settings(settings_path).kb_mission == "isis"
+
+    # A file without the fields, and no file at all, give no base.
+    settings_path.write_text(json.dumps({"language": "fr"}), encoding="utf-8")
+    empty = load_settings(settings_path)
+    assert (empty.kb_url, empty.kb_mission) == ("", "")
+    assert DesktopSettings().kb_url == ""
+    assert DesktopSettings().kb_mission == ""

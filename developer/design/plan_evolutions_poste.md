@@ -242,6 +242,9 @@ Ordre : E0, E1, E2, E9, E3, E4, E5, E6, E7, E8, E10. Les suppressions (E2) passe
 | `sidebar_tree.jinja.html` (`features/project_index`, entrée « Dépendances » du menu), approuvé aussi pour E7 par l'utilisateur le 2026-12-17 | E7 |
 | `strictdoc/features/git_config/git_service.py` (fin de `repository_root` sur un dossier absent ; lecture publique d'un fichier à une révision, partagée par le poste et le web), approuvé aussi pour E7 par l'utilisateur le 2026-12-17 | E7 |
 | `strictdoc/export/html/templates/components/node/node_controls/index.jinja` (bouton « Réviseurs » caché sur un nœud amont), approuvé par l'utilisateur le 2026-12-17 | E7 |
+| `strictdoc/backend/reqif/p01_sdoc/sdoc_to_reqif_converter.py` et `strictdoc/core/transforms/update_document_config.py` (défauts 2 et 4 de la revue E7), approuvés par le maître sur délégation de l'utilisateur le 2026-12-17 | E10 |
+| `strictdoc/features/llm/assist/kb_support.py` (configuration lue une fois par commande, client refait quand la configuration change), approuvé par le maître sur délégation de l'utilisateur le 2026-12-17 | E8 |
+| Fichiers du retrait du code mort laissé par E2 (liste fermée de la fiche E10-0) et la ligne `invoke lint` de `CLAUDE.md`, approuvés par le maître sur délégation de l'utilisateur le 2026-12-17 | E10 |
 
 ## 6. Vérification
 

@@ -5056,9 +5056,50 @@ a key; Anthropic and Mistral are always external. The AI buttons show only when
 at least one server is complete. External servers also need the rules file of
 your administrator: without it, the screen says that no external server is used.
 
+**Knowledge base.** When your administrator has set it up, the assistant of
+every open project can read the knowledge base of a mission: `/kb`, `/cite` and
+`/kbcheck` work, and `/ask`, `/req` and `/verify` look in the base before they
+answer. The base is on only when the settings file holds `kb_url` and
+`kb_mission` (see *Deploying the desktop application*), the address is https (or
+http on your own computer), Keycloak gives your roles and you are signed in to
+the Keycloak of the settings file. A session from another Keycloak does not
+turn the base on. Otherwise the project has no knowledge base: the assistant
+works without it and `/kb` says "This project has no knowledge base." There
+is no screen for the base, and the settings screen does not change it.
+
+The base sees you, not the application: each request carries your Keycloak
+token, asked for at the moment of the call and kept nowhere else, and the base
+answers for the missions that your groups allow. No secret is needed on the
+computer. Three messages tell you what happened:
+
+- "Your sign-in has ended. Sign in again to use the knowledge base." You are
+  signed out, or the token has expired and cannot be renewed. Nothing was sent
+  to the base.
+- "The knowledge base refused your sign-in (HTTP 401). Sign in again." (or 403).
+  The base did not accept your token. The application does not try again by
+  itself: sign in again, then repeat the command.
+- "The base cannot be reached: ..." The command goes on without the base, with
+  a note, except `/kb`, which shows the error.
+
+If your session ends while a command runs, the command ends with "The knowledge
+base is no longer available for this project. Sign in again to use it." and not
+with a server error.
+
+The sign-in and the sign-out apply to the projects that are open at once, with
+no restart. Your token goes to the address of the base only: a redirection is
+not followed, and an address in http outside your computer is not used.
+
+A change of the settings (a new `kb_url`, a new mission) reaches the open
+projects without closing them: the application makes a new client of the base
+and forgets the mission it had kept. A failure while the application reads the
+AI settings does not stop the Keycloak sign-in: the projects keep their last
+configuration.
+
 **Sign out.** *Sign out* on the home screen or in the settings revokes the
 tokens at GitLab and at Keycloak, deletes them from the keyring and clears the
 cookies of the window. The next sign-in asks for your Keycloak identifier again.
+The servers of the projects stop, so the knowledge base stops with them: after
+a new sign-in and the opening of the project, the base works again.
 
 **PDF export.** The export to PDF is the one of StrictDoc. It uses the Chrome of
 the package, not a browser of your computer.
@@ -5195,6 +5236,43 @@ default:
 Without `keycloak_url`, the home screen says that the sign-in settings are
 incomplete. The application fills `keycloak_url` by itself for the test GitLab
 only.
+
+**Knowledge base.** To give the assistant a knowledge base, add two fields to
+the same file. There is no screen for them, the settings screen writes them
+back unchanged, and there is no machine-wide default:
+
+```json
+{
+  "kb_url": "https://<host of the base>",
+  "kb_mission": "<mission>"
+}
+```
+
+- `kb_url` is the address of the MCP server of the base (the application adds
+  `/mcp`). It must be https. Http is accepted only on the loopback of the
+  computer (`127.0.0.1`, `localhost`, `::1`); any other address, even
+  `http://kb.internal`, leaves the base off. The application never sends the
+  token of the user in clear outside the computer, and follows no redirection.
+- `kb_mission` is the mission that the assistant reads, the same for every
+  project of the computer. Without it, the base stays off.
+- The base is also off when Keycloak is not configured, or when the user is not
+  signed in to the Keycloak named by `keycloak_url`.
+
+The calls carry the Keycloak access token of the user (client
+`strictdoc-desktop`), and no secret or service account is set up on the
+computer. Make `kb-platform`, its relay and its MCP server, accept that token:
+the issuer of the realm, the audience and the groups of the client
+`strictdoc-desktop`. The base answers for the missions that the groups of the
+user allow. The application still sends the headers `X-On-Behalf-Of` and
+`X-On-Behalf-Of-Groups`, as the web server does.
+
+**Proxy.** With an http address (the loopback), the application uses no proxy:
+the token never goes to one, even when `http_proxy` is set. With https, it uses
+the proxy of the system or of the environment, which relays an encrypted tunnel
+and may be the only way out of the company. A proxy that inspects TLS and whose
+certificate the computer trusts decrypts the traffic and sees the token, like
+any other https traffic: do not route the base through one that you do not
+trust. A change of `kb_url` reaches the projects that are already open.
 
 The catalog lists the projects of one GitLab group, sub-groups included and
 archived projects left out. The group is the field `gitlab_projects_root` of the

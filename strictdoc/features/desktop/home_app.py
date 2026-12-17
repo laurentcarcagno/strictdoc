@@ -286,6 +286,7 @@ def create_home_app(
             secret_store if secret_store is not None else MemorySecretStore()
         ),
         audit_directory=get_data_dir() / AI_AUDIT_FOLDER_NAME,
+        kb_keeper=keycloak_token_keeper,
     )
 
     def create_identity(identifier: str) -> ProjectIdentity:
@@ -345,6 +346,9 @@ def create_home_app(
     # A new Keycloak session, or the end of one, changes the groups: the next
     # reading of the catalog asks the server. The file stays as the fallback.
     keycloak_token_keeper.add_session_listener(cache.expire)
+    # The knowledge base follows the Keycloak session: a sign-in fills it for
+    # the open projects, the end of the session empties it.
+    keycloak_token_keeper.add_session_listener(ai_runtime.apply_without_failing)
     # The creation of a project: the platform administrators only.
     project_creator = ProjectCreator(
         settings_path=settings_path,

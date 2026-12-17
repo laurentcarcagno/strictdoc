@@ -9,7 +9,7 @@ person and the service account of StrictDoc share.
 """
 
 import time
-from typing import TYPE_CHECKING, Any, Dict, List, Optional
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
 
 from strictdoc.backend.sdoc.models.document import SDocDocument
 from strictdoc.backend.sdoc.models.node import SDocNode
@@ -46,12 +46,21 @@ if TYPE_CHECKING:
     from strictdoc.features.llm.assist.service import AssistService
 
 MISSION_CACHE_SECONDS = 60.0
+# The configuration went away during a command: in the desktop application,
+# the sign-in of the person ended.
+KB_ENDED_MESSAGE = (
+    "The knowledge base is no longer available for this project. Sign in "
+    "again to use it."
+)
 
 
 class KBSupport:
     def __init__(self, service: "AssistService") -> None:
         self._service = service
-        self._client: Optional[KBClient] = None
+        # The client with the configuration that made it: when the project
+        # gets another configuration (new address, new tools, no more
+        # sign-in), the client and the missions of the old one go.
+        self._client: Optional[Tuple[KBConfig, KBClient]] = None
         self._missions: Dict[Any, Any] = {}
 
     # -- access -------------------------------------------------------------
@@ -63,10 +72,15 @@ class KBSupport:
     def client(self) -> KBClient:
         config = self.config
         if config is None:
-            raise AssistError(400, "This project has no knowledge base.")
-        if self._client is None:
-            self._client = KBClient(config)
-        return self._client
+            self._client = None
+            self._missions.clear()
+            raise AssistError(400, KB_ENDED_MESSAGE)
+        made = self._client
+        if made is None or made[0] is not config:
+            made = (config, KBClient(config))
+            self._client = made
+            self._missions.clear()
+        return made[1]
 
     def uses(self, command_name: str) -> bool:
         config = self.config
@@ -75,17 +89,24 @@ class KBSupport:
     def mission(self, principal: Principal) -> Optional[Dict[str, Any]]:
         """The mission as this person sees it; None when they do not see it."""
         config = self.config
-        assert config is not None
+        if config is None:
+            self._missions.clear()
+            raise AssistError(400, KB_ENDED_MESSAGE)
         key = (principal.user, principal.groups)
         cached = self._missions.get(key)
         now = time.monotonic()
-        if cached is not None and now - cached[0] < MISSION_CACHE_SECONDS:
+        # An answer is kept for the configuration that asked for it only.
+        if (
+            cached is not None
+            and cached[2] is config
+            and now - cached[0] < MISSION_CACHE_SECONDS
+        ):
             cached_row: Optional[Dict[str, Any]] = cached[1]
             return cached_row
         row = mission_row(
             self.client(), config, principal.user, principal.groups
         )
-        self._missions[key] = (now, row)
+        self._missions[key] = (now, row, config)
         return row
 
     # -- /kb and /cite --------------------------------------------------------
@@ -118,7 +139,7 @@ class KBSupport:
             question=question,
             classification=str(row.get("classification") or ""),
         )
-        self.audit(principal, gathered)
+        self.audit(principal, gathered, config)
         lines: List[str] = []
         for result_ in self._last_results(gathered):
             for section_ in result_.data.get("sections", []):
@@ -182,7 +203,7 @@ class KBSupport:
                 note=found.message,
             )
         )
-        self.audit(principal, gathered)
+        self.audit(principal, gathered, config)
         if not found.ok:
             raise AssistError(404, found.message)
         if found.truncated or not found.citations:
@@ -297,7 +318,7 @@ class KBSupport:
         except KBError as exception_:
             raise AssistError(502, str(exception_)) from exception_
         finally:
-            self.audit(principal, gathered)
+            self.audit(principal, gathered, config)
         findings: List[Finding] = []
         for uid_, citation_ in found:
             for severity_, rule_, message_ in self._compare(
@@ -361,12 +382,18 @@ class KBSupport:
         tool loop; any other provider gets a plain search (the user confirms
         it before it is sent).
         """
+        # One reading of the configuration for the whole command: it can go
+        # away while the command runs (the sign-in of the person ended).
         config = self.config
-        assert config is not None
+        if config is None:
+            ended = Gathered()
+            ended.notes.append(KB_ENDED_MESSAGE)
+            return ended
         gathered_calls: Calls = []
         try:
             row = self.mission(principal)
-        except KBError as exception_:
+            client = self.client()
+        except (KBError, AssistError) as exception_:
             empty = Gathered()
             empty.notes.append(f"The knowledge base was not read: {exception_}")
             return empty
@@ -381,7 +408,7 @@ class KBSupport:
         if provider.is_local:
             gathered = gather(
                 provider=provider,
-                client=self.client(),
+                client=client,
                 config=config,
                 user=principal.user,
                 groups=principal.groups,
@@ -399,7 +426,7 @@ class KBSupport:
             return empty
         else:
             gathered = retrieve(
-                client=self.client(),
+                client=client,
                 config=config,
                 user=principal.user,
                 groups=principal.groups,
@@ -423,14 +450,14 @@ class KBSupport:
                 detail=f"{gathered.rounds} round(s) in the base",
                 template=gathered.prompt_label,
             )
-        self.audit(principal, gathered)
+        self.audit(principal, gathered, config)
         return gathered
 
     # -- audit and answer -----------------------------------------------------------
 
-    def audit(self, principal: Principal, gathered: Gathered) -> None:
-        config = self.config
-        assert config is not None
+    def audit(
+        self, principal: Principal, gathered: Gathered, config: KBConfig
+    ) -> None:
         for record_ in gathered.records:
             self._service.audit.record_tool(
                 user=principal.user,

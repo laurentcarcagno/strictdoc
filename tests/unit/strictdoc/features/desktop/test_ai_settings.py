@@ -4,6 +4,7 @@ the assistant that follows, the policy of the external servers, and the list
 of the models.
 """
 
+import copy
 import json
 import os
 import sys
@@ -11,12 +12,14 @@ import threading
 from dataclasses import dataclass, fields
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
-from typing import Any, Dict, Iterator, List, Optional
+from types import SimpleNamespace
+from typing import Any, Dict, Iterator, List, Optional, cast
 
 import pytest
 from starlette.testclient import TestClient
 
 from strictdoc.core.project_config import ProjectConfig, ProjectFeature
+from strictdoc.features.desktop import ai_settings as ai_settings_module
 from strictdoc.features.desktop.ai_policy import (
     POLICY_FILE_NAME,
     AiPolicy,
@@ -28,6 +31,7 @@ from strictdoc.features.desktop.ai_policy import (
 )
 from strictdoc.features.desktop.ai_settings import (
     AiRuntime,
+    build_kb_config,
     build_llm_config,
     delete_ai_server,
     get_key_variable,
@@ -39,6 +43,11 @@ from strictdoc.features.desktop.ai_settings import (
 from strictdoc.features.desktop.home_app import create_home_app
 from strictdoc.features.desktop.local_server import (
     create_desktop_project_config,
+)
+from strictdoc.features.desktop.oauth_gitlab import (
+    GitLabSession,
+    GitLabTokens,
+    GitLabUser,
 )
 from strictdoc.features.desktop.secret_store import (
     MemorySecretStore,
@@ -58,12 +67,19 @@ from strictdoc.features.desktop.settings import (
     load_settings,
     save_settings,
 )
+from strictdoc.features.desktop.token_store import TokenKeeper
 from strictdoc.features.i18n import i18n
+from strictdoc.features.kb.config import KBConfig
+from strictdoc.features.llm.assist import kb_support
+from strictdoc.features.llm.assist.agent_loop import Gathered, ToolRecord
+from strictdoc.features.llm.assist.errors import AssistError
+from strictdoc.features.llm.assist.kb_support import KBSupport
 from strictdoc.features.llm.audit import LLMAudit, LLMCall
 from strictdoc.features.llm.config import Anthropic, LLMConfig, OpenAICompatible
 from strictdoc.features.llm.policy import Policy, PolicyError
 from strictdoc.features.llm.providers import create_provider
 from strictdoc.features.llm.types import LLMRequest
+from strictdoc.features.roles.principal import Principal
 
 KEY = "sk-secret-0123456789"
 VALID_POLICY = AiPolicy(
@@ -1387,3 +1403,495 @@ def test_049_a_provider_never_exists_without_its_key_while_the_settings_apply(
     assert config.llm.environment is not None
     assert KEY not in config.llm.environment.values()
     assert MISSING_KEYS == []
+
+
+USER_TOKEN = "user-token-1"
+KB_ADDRESS = "https://kb.example"
+
+
+class _CountingKeeper(TokenKeeper):
+    """A keeper that counts the calls for a token and has no network."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            MemorySecretStore(),
+            clock=lambda: 1000.0,
+            revoke=lambda *_, **__: True,
+            use_timer=False,
+        )
+        self.token_calls: int = 0
+
+    def get_access_token(self) -> Optional[str]:
+        self.token_calls += 1
+        return super().get_access_token()
+
+
+def _create_signed_in_keeper() -> _CountingKeeper:
+    keeper = _CountingKeeper()
+    _sign_in(keeper)
+    return keeper
+
+
+def _sign_in(keeper: _CountingKeeper) -> None:
+    keeper.adopt(
+        gitlab_url="https://keycloak.example/realms/test",
+        client_id="strictdoc-desktop",
+        session=GitLabSession(
+            tokens=GitLabTokens(
+                access_token=USER_TOKEN,
+                refresh_token="refresh-token-1",
+                expires_at=5000.0,
+            ),
+            user=GitLabUser(
+                username="anna", display_name="Anna", email="a@example.com"
+            ),
+        ),
+    )
+    keeper.token_calls = 0
+
+
+def _create_kb_settings(**changes: Any) -> DesktopSettings:
+    settings = DesktopSettings(
+        catalog_provider="gitlab",
+        keycloak_url="https://keycloak.example/realms/test",
+        keycloak_client_id="strictdoc-desktop",
+        kb_url=KB_ADDRESS,
+        kb_mission="isis",
+    )
+    for name_, value_ in changes.items():
+        setattr(settings, name_, value_)
+    return settings
+
+
+def test_050_no_kb_without_an_address() -> None:
+    keeper = _create_signed_in_keeper()
+
+    for address_ in ("", "   "):
+        settings = _create_kb_settings(kb_url=address_)
+        assert build_kb_config(settings, keeper) is None
+
+    assert keeper.token_calls == 0
+    assert build_kb_config(_create_kb_settings(), keeper) is not None
+
+
+def test_051_no_kb_without_a_mission() -> None:
+    keeper = _create_signed_in_keeper()
+
+    for mission_ in ("", "  "):
+        settings = _create_kb_settings(kb_mission=mission_)
+        assert build_kb_config(settings, keeper) is None
+
+    config = build_kb_config(_create_kb_settings(kb_mission=" isis "), keeper)
+    assert config is not None and config.mission == "isis"
+
+
+def test_052_no_kb_without_a_keycloak_session() -> None:
+    signed_out = _CountingKeeper()
+    settings = _create_kb_settings()
+
+    assert build_kb_config(settings, signed_out) is None
+    assert build_kb_config(settings, None) is None
+    assert signed_out.token_calls == 0
+    # Keycloak must be the source of the roles too.
+    keeper = _create_signed_in_keeper()
+    assert build_kb_config(_create_kb_settings(keycloak_url=""), keeper) is None
+    assert (
+        build_kb_config(_create_kb_settings(catalog_provider="fake"), keeper)
+        is None
+    )
+
+
+@pytest.mark.parametrize(
+    ("address", "is_used"),
+    [
+        ("https://kb.example", True),
+        ("http://127.0.0.1:8123", True),
+        ("http://localhost:8123", True),
+        ("http://kb.example", False),
+        ("http://kb.internal", False),
+        ("ftp://kb.example", False),
+        ("https://user:secret@kb.example", False),
+        ("kb.example", False),
+    ],
+)
+def test_053_no_kb_on_an_address_that_is_not_https(
+    address: str, is_used: bool
+) -> None:
+    keeper = _create_signed_in_keeper()
+
+    config = build_kb_config(_create_kb_settings(kb_url=address), keeper)
+
+    assert (config is not None) is is_used
+
+
+def test_054_the_kb_reads_the_token_of_the_keeper_at_each_call() -> None:
+    keeper = _create_signed_in_keeper()
+
+    config = build_kb_config(_create_kb_settings(), keeper)
+
+    assert config is not None
+    assert keeper.token_calls == 0
+    assert config.access_token is not None
+    assert config.access_token() == USER_TOKEN
+    assert config.access_token() == USER_TOKEN
+    assert keeper.token_calls == 2
+    assert config.token_url == ""
+    assert USER_TOKEN not in repr(config)
+    assert USER_TOKEN not in list(vars(config).values())
+    # The session ends: the next call has no token, and asks no one.
+    keeper.sign_out()
+    assert config.access_token() is None
+
+
+def test_055_the_runtime_fills_and_empties_llm_kb_of_open_projects(
+    tmp_path: Path,
+) -> None:
+    store = MemorySecretStore()
+    keeper = _CountingKeeper()
+    runtime = AiRuntime(
+        settings_path=tmp_path / "settings.json",
+        secret_store=store,
+        audit_directory=tmp_path / "audit",
+        get_policy=lambda: VALID_POLICY,
+        kb_keeper=keeper,
+    )
+    keeper.add_session_listener(runtime.apply)
+    save_settings(_create_kb_settings(), runtime.settings_path)
+    config = _create_project_config()
+    runtime.attach(config)
+    assert config.llm is not None
+    assert config.llm.kb is None
+
+    # The sign-in: the open project gets its base, with no restart.
+    _sign_in(keeper)
+    assert isinstance(config.llm.kb, KBConfig)
+    assert config.llm.kb.url == KB_ADDRESS
+    assert config.llm.kb.mission == "isis"
+    assert keeper.token_calls == 0
+
+    # A project that opens now gets it at once.
+    second = _create_project_config()
+    runtime.attach(second)
+    assert second.llm is not None and second.llm.kb is not None
+
+    # The end of the session empties it.
+    keeper.sign_out()
+    assert config.llm.kb is None
+    assert second.llm.kb is None
+
+    # The deployment removes the address: the base goes, with a session.
+    _sign_in(keeper)
+    assert config.llm.kb is not None
+    save_settings(_create_kb_settings(kb_url=""), runtime.settings_path)
+    runtime.apply()
+    assert config.llm.kb is None
+
+
+def test_056_the_guards_of_the_policy_still_see_an_external_provider(
+    tmp_path: Path,
+) -> None:
+    store = MemorySecretStore()
+    keeper = _create_signed_in_keeper()
+    runtime = AiRuntime(
+        settings_path=tmp_path / "settings.json",
+        secret_store=store,
+        audit_directory=tmp_path / "audit",
+        get_policy=lambda: VALID_POLICY,
+        kb_keeper=keeper,
+    )
+    settings = _create_kb_settings()
+    _save(
+        settings,
+        store,
+        name="Mistral",
+        url="https://api.mistral.ai/v1",
+        is_internal=False,
+        key=KEY,
+    )
+    save_settings(settings, runtime.settings_path)
+    config = _create_project_config()
+
+    runtime.attach(config)
+
+    assert config.llm is not None
+    assert config.llm.kb is not None
+    without_base = build_llm_config(settings, store, VALID_POLICY)
+    assert without_base.kb is None
+    assert config.llm.allow_cloud is without_base.allow_cloud is True
+    assert (
+        config.llm.cloud_blocked_classifications
+        == without_base.cloud_blocked_classifications
+        == ["Secret"]
+    )
+    assert (
+        config.llm.cloud_token_budget_per_month
+        == without_base.cloud_token_budget_per_month
+    )
+    assert list(config.llm.providers) == ["mistral"]
+
+
+def test_057_a_copy_of_the_configuration_of_a_project_keeps_the_kb() -> None:
+    keeper = _create_signed_in_keeper()
+    kb_config = build_kb_config(_create_kb_settings(), keeper)
+    assert kb_config is not None
+    config = _create_project_config()
+    config.llm = LLMConfig(kb=kb_config)
+
+    # The comparison of two versions copies the whole configuration.
+    copied = copy.deepcopy(config)
+
+    assert copied.llm is not None and copied.llm.kb is not None
+    assert copied.llm.kb.access_token is not None
+    assert copied.llm.kb.access_token() == USER_TOKEN
+
+
+def test_058_the_home_application_ties_the_runtime_to_the_keycloak_session(
+    tmp_path: Path,
+) -> None:
+    class RecordingKeeper(_CountingKeeper):
+        def __init__(self) -> None:
+            super().__init__()
+            self.listeners: List[Any] = []
+
+        def add_session_listener(self, listener: Any) -> None:
+            self.listeners.append(listener)
+            super().add_session_listener(listener)
+
+    keeper = RecordingKeeper()
+
+    create_home_app(
+        settings_path=tmp_path / "settings.json",
+        secret_store=MemorySecretStore(),
+        keycloak_keeper=keeper,
+    )
+
+    runtimes = [
+        listener_.__self__
+        for listener_ in keeper.listeners
+        if isinstance(getattr(listener_, "__self__", None), AiRuntime)
+        and listener_.__name__ == "apply_without_failing"
+    ]
+    assert len(runtimes) == 1
+    assert runtimes[0]._kb_keeper is keeper  # noqa: SLF001
+
+
+def _create_kb_support(kb_config: Optional[KBConfig]) -> KBSupport:
+    service = SimpleNamespace(
+        llm=LLMConfig(kb=kb_config),
+        context=SimpleNamespace(
+            project_config=ProjectConfig(project_title="Project")
+        ),
+        audit=SimpleNamespace(recorded=[]),
+    )
+    service.audit.record_tool = lambda **kwargs_: service.audit.recorded.append(
+        kwargs_
+    )
+    return KBSupport(cast(Any, service))
+
+
+def _create_kb_address_config(
+    address: str, tools: Optional[List[str]] = None
+) -> KBConfig:
+    config = KBConfig(
+        url=address,
+        mission="isis",
+        token_url="",
+        access_token=lambda: USER_TOKEN,
+    )
+    if tools is not None:
+        config.tools = tools
+    return config
+
+
+def test_059_the_knowledge_base_follows_the_configuration_of_the_project(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    asked: List[str] = []
+
+    def read_mission(
+        client: Any, config: KBConfig, *_: Any, **__: Any
+    ) -> Dict[str, Any]:
+        asked.append(client._config.url)  # noqa: SLF001
+        return {"code": config.mission}
+
+    monkeypatch.setattr(kb_support, "mission_row", read_mission)
+    first = _create_kb_address_config("https://kb.example")
+    support = _create_kb_support(first)
+    principal = Principal(user="anna", groups=("g",))
+    assert support.mission(principal) == {"code": "isis"}
+    assert support.mission(principal) == {"code": "isis"}
+    assert asked == ["https://kb.example"]
+    assert support.client() is support.client()
+
+    # The deployment changes the address and the tools: the next command
+    # takes them, with no new reading of the project.
+    second = _create_kb_address_config("https://kb2.example", ["search"])
+    cast(Any, support)._service.llm.kb = second  # noqa: SLF001
+    assert support.mission(principal) == {"code": "isis"}
+    assert asked == ["https://kb.example", "https://kb2.example"]
+    assert support.client()._config.tools == ["search"]  # noqa: SLF001
+
+    # The end of the session, then a new one: nothing is kept from before.
+    cast(Any, support)._service.llm.kb = None  # noqa: SLF001
+    with pytest.raises(AssistError):
+        support.mission(principal)
+    cast(Any, support)._service.llm.kb = second  # noqa: SLF001
+    assert support.mission(principal) == {"code": "isis"}
+    assert len(asked) == 3
+
+
+@pytest.mark.parametrize("goes_away_in", ["mission", "search"])
+def test_060_a_configuration_that_goes_away_during_a_command_is_no_error(
+    monkeypatch: pytest.MonkeyPatch, goes_away_in: str
+) -> None:
+    support = _create_kb_support(
+        _create_kb_address_config("https://kb.example")
+    )
+    service = cast(Any, support)._service  # noqa: SLF001
+    row = {"code": "isis", "classification": "interne", "allowed_models": ["p"]}
+
+    def read_mission(*_: Any, **__: Any) -> Dict[str, Any]:
+        if goes_away_in == "mission":
+            service.llm.kb = None
+        return row
+
+    def search(**_: Any) -> Gathered:
+        service.llm.kb = None
+        gathered = Gathered()
+        gathered.records.append(ToolRecord("search", {}, ok=True))
+        return gathered
+
+    monkeypatch.setattr(kb_support, "mission_row", read_mission)
+    monkeypatch.setattr(kb_support, "retrieve", search)
+    provider = SimpleNamespace(is_local=False, model="m")
+
+    gathered = support.context_for(
+        principal=Principal(user="anna", groups=("g",)),
+        provider_name="p",
+        provider=provider,
+        request_text="question",
+        context_text="",
+        search_text="question",
+    )
+
+    if goes_away_in == "mission":
+        assert len(gathered.notes) == 1
+        assert "Sign in again" in gathered.notes[0]
+    else:
+        # The answer was read with the configuration of the command: it is
+        # audited under the mission of that configuration.
+        assert [call_["mission"] for call_ in service.audit.recorded] == [
+            "isis"
+        ]
+    # Once the configuration is gone, the next command says so, with no error.
+    ended = support.context_for(
+        principal=Principal(user="anna", groups=("g",)),
+        provider_name="p",
+        provider=provider,
+        request_text="question",
+        context_text="",
+        search_text="question",
+    )
+    assert "Sign in again" in ended.notes[0]
+
+
+def test_061_a_failing_apply_does_not_break_the_session(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    def fail(_self: AiRuntime) -> None:
+        raise SecretStoreError("the key store is locked")
+
+    monkeypatch.setattr(AiRuntime, "apply", fail)
+    keeper = _CountingKeeper()
+    create_home_app(
+        settings_path=tmp_path / "settings.json",
+        secret_store=MemorySecretStore(),
+        keycloak_keeper=keeper,
+    )
+
+    # The sign-in, the renewal and the restore all call the listeners.
+    with caplog.at_level("WARNING"):
+        _sign_in(keeper)
+
+    assert keeper.session is not None
+    assert "SecretStoreError" in caplog.text
+    assert "the key store is locked" not in caplog.text
+    assert USER_TOKEN not in caplog.text
+
+
+def test_062_a_session_of_another_keycloak_gets_no_knowledge_base() -> None:
+    keeper = _CountingKeeper()
+    keeper.adopt(
+        gitlab_url="https://other.example/realms/test",
+        client_id="strictdoc-desktop",
+        session=GitLabSession(
+            tokens=GitLabTokens(
+                access_token=USER_TOKEN,
+                refresh_token="refresh-token-1",
+                expires_at=5000.0,
+            ),
+            user=GitLabUser(
+                username="anna", display_name="Anna", email="a@example.com"
+            ),
+        ),
+    )
+    keeper.token_calls = 0
+
+    assert build_kb_config(_create_kb_settings(), keeper) is None
+    assert keeper.token_calls == 0
+    # The same session on the Keycloak of the settings is accepted.
+    assert build_kb_config(_create_kb_settings(), _create_signed_in_keeper())
+
+
+def test_063_two_overlapping_applies_end_with_the_latest_settings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    keeper = _create_signed_in_keeper()
+    runtime = AiRuntime(
+        settings_path=tmp_path / "settings.json",
+        secret_store=MemorySecretStore(),
+        audit_directory=tmp_path / "audit",
+        get_policy=lambda: VALID_POLICY,
+        kb_keeper=keeper,
+    )
+    save_settings(
+        _create_kb_settings(kb_mission="first"), runtime.settings_path
+    )
+    config = _create_project_config()
+    runtime.attach(config)
+    assert config.llm is not None and config.llm.kb is not None
+    assert config.llm.kb.mission == "first"
+
+    # The first apply has read "first" and waits; the settings change; a
+    # second apply starts. The last one to finish must hold "second".
+    first_has_read = threading.Event()
+    release_first = threading.Event()
+    original = ai_settings_module.build_kb_config
+    calls: List[str] = []
+
+    def slow_build(settings: DesktopSettings, kb_keeper: Any) -> Any:
+        calls.append(settings.kb_mission)
+        if len(calls) == 1:
+            first_has_read.set()
+            release_first.wait(timeout=10)
+        return original(settings, kb_keeper)
+
+    monkeypatch.setattr(ai_settings_module, "build_kb_config", slow_build)
+    first = threading.Thread(target=runtime.apply)
+    first.start()
+    assert first_has_read.wait(timeout=10)
+    save_settings(
+        _create_kb_settings(kb_mission="second"), runtime.settings_path
+    )
+    second = threading.Thread(target=runtime.apply)
+    second.start()
+    second.join(timeout=0.5)
+    release_first.set()
+    first.join(timeout=10)
+    second.join(timeout=10)
+
+    assert not first.is_alive() and not second.is_alive()
+    assert config.llm.kb is not None
+    assert config.llm.kb.mission == "second"

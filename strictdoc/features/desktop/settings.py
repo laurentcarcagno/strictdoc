@@ -81,6 +81,11 @@ class DesktopSettings:
     # deployment writes it, as it writes gitlab_url.
     keycloak_url: str = ""
     keycloak_client_id: str = DEFAULT_KEYCLOAK_CLIENT_ID
+    # The address of the MCP server of the knowledge base, and the mission that
+    # the desktop reads in it. The deployment writes both, as it writes
+    # gitlab_url. Without them, no project has a knowledge base.
+    kb_url: str = ""
+    kb_mission: str = ""
     # The GitLab group whose projects, sub-groups included, form the catalog.
     gitlab_projects_root: str = DEFAULT_GITLAB_PROJECTS_ROOT
     # The JSON file of the "fake" catalog provider. Empty: none.
@@ -261,6 +266,8 @@ def _settings_to_dict(settings: DesktopSettings) -> Dict[str, Any]:
         "oauth_client_id": settings.oauth_client_id,
         "keycloak_url": settings.keycloak_url,
         "keycloak_client_id": settings.keycloak_client_id,
+        "kb_url": settings.kb_url,
+        "kb_mission": settings.kb_mission,
         "gitlab_projects_root": settings.gitlab_projects_root,
         "fake_catalog_path": settings.fake_catalog_path,
         "kept_servers": settings.kept_servers,
@@ -302,6 +309,8 @@ def _settings_from_dict(content: Dict[str, Any]) -> DesktopSettings:
         keycloak_client_id=_get_str(
             content, "keycloak_client_id", defaults.keycloak_client_id
         ),
+        kb_url=_get_str(content, "kb_url", defaults.kb_url),
+        kb_mission=_get_str(content, "kb_mission", defaults.kb_mission),
         gitlab_projects_root=_get_str(
             content, "gitlab_projects_root", defaults.gitlab_projects_root
         ),

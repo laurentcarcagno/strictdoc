@@ -50,3 +50,68 @@ def test_006_the_rounds_are_bounded(steps):
 def test_007_a_mission_is_needed():
     with pytest.raises(StrictDocException):
         make_kb_config(mission=" ").validate()
+
+
+def _user_token() -> str:
+    return "user-token-1"
+
+
+def test_008_a_user_token_needs_no_token_url_nor_secret() -> None:
+    make_kb_config(
+        url="https://kb.example",
+        token_url="",
+        client_id="",
+        secret_env="",
+        access_token=_user_token,
+    ).validate()
+    # The mission and the tools are checked in this mode too.
+    with pytest.raises(StrictDocException):
+        make_kb_config(
+            url="https://kb.example",
+            token_url="",
+            mission=" ",
+            access_token=_user_token,
+        ).validate()
+    with pytest.raises(StrictDocException):
+        make_kb_config(
+            url="https://kb.example",
+            token_url="",
+            tools=["drop_table"],
+            access_token=_user_token,
+        ).validate()
+    # The service account needs its secret.
+    with pytest.raises(StrictDocException):
+        make_kb_config(secret_env="").validate()
+
+
+@pytest.mark.parametrize(
+    ("url", "is_valid"),
+    [
+        ("https://kb.example", True),
+        ("http://127.0.0.1:8123", True),
+        ("http://localhost:8123", True),
+        ("http://kb.example", False),
+        ("http://kb.internal", False),
+        ("ftp://kb.example", False),
+        ("kb.example", False),
+        ("", False),
+    ],
+)
+def test_009_a_user_token_goes_only_to_https_or_the_loopback(
+    url: str, is_valid: bool
+) -> None:
+    config = make_kb_config(url=url, token_url="", access_token=_user_token)
+    if is_valid:
+        config.validate()
+    else:
+        with pytest.raises(StrictDocException):
+            config.validate()
+
+
+def test_010_the_function_of_the_token_is_not_in_the_representation() -> None:
+    config = make_kb_config(access_token=_user_token)
+    assert "access_token" not in repr(config)
+    assert "_user_token" not in repr(config)
+    assert "user-token-1" not in repr(config)
+    # Two configurations that differ by this function only are equal.
+    assert config == make_kb_config()

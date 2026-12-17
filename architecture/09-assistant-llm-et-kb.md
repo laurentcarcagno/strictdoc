@@ -161,4 +161,59 @@ navigateur -> Caddy -> oauth2-proxy -> strictdoc (réseau interne)
 - Prompt `kb_gather.md` (version 9 au 2026-10-22) : une recherche par partie de
   la demande, mots clés, `define` d'abord pour les termes, pas de filtre inventé.
 
+### Base dans le poste (lot E8)
+
+Le poste n'a pas de compte de service : la base est lue avec le jeton d'accès
+Keycloak de l'utilisateur (client `strictdoc-desktop`).
+
+- Réglages : `kb_url` et `kb_mission` de `settings.json`
+  (`features/desktop/settings.py`), écrits par le déploiement, réécrits tels
+  quels à chaque enregistrement, sans champ de formulaire.
+- `build_kb_config(settings, keeper)` (`features/desktop/ai_settings.py`) rend
+  `None` sans l'une de ces conditions : adresse, mission, adresse sûre
+  (`_check_kb_url` : https, ou http sur la boucle locale), `is_keycloak_used`,
+  session du gardien, session du Keycloak des réglages (`is_same_keycloak`
+avec `keycloak_url`). Sinon : `KBConfig(url, mission, token_url="",
+  access_token=<fonction>)`, puis `validate()`. Elle n'appelle jamais le
+  gardien : aucun réseau à la construction.
+- `KBConfig.access_token` : fonction qui rend le jeton ou `None`, hors de
+  `repr` et de la comparaison. `build_kb_config` passe une fonction locale, pas
+  la méthode `keeper.get_access_token` : celle-ci traîne les verrous du gardien
+  et casserait `deepcopy` de la configuration d'un projet. `validate()` en
+  mode utilisateur n'exige ni `token_url` ni secret, et refuse tout sauf
+  https ou http sur la boucle locale. Sans `access_token`, rien ne change.
+- `KBClient._access_token()` appelle la fonction à **chaque** requête, sans
+  cache ni attribut : `None` ou chaîne vide lève `KBError` (« Your sign-in has
+  ended... ») avant toute requête. `KBHttpError(status)` est levée sur une
+  réponse HTTP d'échec ; en mode utilisateur, 401 ou 403 devient « The
+  knowledge base refused your sign-in (HTTP n). Sign in again. », sans
+  nouvel essai ; le compte de service garde le message simple.
+- Transport en mode utilisateur (`_default_opener`) : `_NoRedirect`, donc un
+  3xx est une erreur ; `ProxyHandler({})` quand l'adresse est en `http://`
+  (le jeton ne va jamais à un proxy) ; en https, le proxy du système ou de
+  l'environnement reste utilisé (un tunnel CONNECT chiffré, parfois le seul
+  chemin). Les en-têtes `X-On-Behalf-Of*` et `X-Request-Id` partent dans les
+  deux modes.
+- Écouteur de session : `AiRuntime(kb_keeper=...)` et, dans `home_app.py`,
+  `keycloak_token_keeper.add_session_listener(
+  ai_runtime.apply_without_failing)`. `apply()` relit les réglages,
+  reconstruit la configuration et `_apply_to` remplace `llm.kb` d'un bloc :
+  connexion = base remplie, fin de session = `None`, sans redémarrage. Lecture
+  et application se font sous un même verrou : deux appels concurrents
+  finissent avec les derniers réglages. `apply_without_failing()` ne lève
+  jamais vers le gardien : il journalise le type de l'erreur, sans message ni
+  secret, et les projets gardent leur dernière configuration.
+- `KBSupport.client()` (`llm/assist/kb_support.py`) garde le couple
+  (configuration, `KBClient`) et refait le client, en vidant le cache
+  `_missions`, quand la configuration n'est plus celle du client : un nouveau
+  `kb_url` ou de nouveaux outils sont pris sans rouvrir le projet. Une
+  configuration `None` lève `AssistError(400, KB_ENDED_MESSAGE)` (message de
+  reconnexion). `context_for()` lit la configuration une fois par commande et
+  la passe à `audit()` ; une fin de session en cours de commande donne ce
+  message ou une note, pas un 500.
+- Tests : unitaires `tests/unit/strictdoc/features/kb/`, `test_ai_settings.py`
+  (050 à 063), `test_settings.py::test_013` ; end2end
+  `tests/end2end/desktop/25_knowledge_base/` avec `fake_kb.py`. L'acceptation
+  du jeton Keycloak par `kb-platform` n'est pas vérifiée dans le dépôt.
+
 Déploiement : voir `HISTORY.md` (scripts `strictdoc-deploy`, hors du dépôt).

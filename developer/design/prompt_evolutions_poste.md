@@ -23,6 +23,8 @@ Lis le plan (sections 2, 3 et le lot en cours), puis
 developer/tasks/20261211_desktop_evolutions/Context.md (crée-le s'il
 n'existe pas) et .claude/sprints.json. Reprends au premier lot non terminé.
 À chaque ouverture ou reprise de session, juste après la déclaration :
+vérifie qu'aucune autre session Claude Code ne tourne dans le dépôt
+(`pgrep -a claude`, `/proc/<pid>/cwd`) ; sinon demande à l'utilisateur ;
 vérifie .claude/sprints.json (JSON valide, statuts alignés sur Context.md
 et les commits WIP, étapes de fin de lot présentes), puis réécris-le pour
 que le volet « Sprints » du mod sprint-tracker le recharge. Rappelle à

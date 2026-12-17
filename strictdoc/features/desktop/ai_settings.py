@@ -21,9 +21,16 @@ company (ai_policy.py) is valid. The LLMConfig of a project is made before its
 server starts and then changed in place: the routes of the assistant read it at
 every call, so a change of the settings needs no restart. Without any provider,
 the feature of the assistant is off for the project and no AI button shows.
+
+The knowledge base of the projects comes from the settings (kb_url and
+kb_mission, written by the deployment) and from the Keycloak session: the
+access token of the user is the only identity of the calls, asked for at each
+call. Without an address, a mission, a safe address (https, or http on the
+loopback) or a session, a project has no knowledge base.
 """
 
 import json
+import logging
 import re
 import threading
 import urllib.error
@@ -40,6 +47,10 @@ from strictdoc.features.desktop.ai_policy import (
     get_policy_message,
     load_ai_policy,
 )
+from strictdoc.features.desktop.oidc_keycloak import (
+    is_keycloak_used,
+    is_same_keycloak,
+)
 from strictdoc.features.desktop.secret_store import SecretStore
 from strictdoc.features.desktop.settings import (
     AI_KIND_ANTHROPIC,
@@ -53,13 +64,18 @@ from strictdoc.features.desktop.settings import (
     is_mistral_url,
     load_settings,
 )
+from strictdoc.features.desktop.token_store import TokenKeeper
 from strictdoc.features.i18n.i18n import gettext
+from strictdoc.features.kb.config import KBConfig
 from strictdoc.features.llm.config import (
     Anthropic,
     LLMConfig,
     OpenAICompatible,
     ProviderConfig,
 )
+from strictdoc.helpers.exception import StrictDocException
+
+logger = logging.getLogger(__name__)
 
 ANTHROPIC_URL = "https://api.anthropic.com"
 ANTHROPIC_VERSION = "2023-06-01"
@@ -71,6 +87,8 @@ MAXIMUM_KEY_LENGTH = 500
 MODELS_TIMEOUT_SECONDS = 5.0
 MAXIMUM_MODELS_BYTES = 512 * 1024
 MAXIMUM_MODELS = 300
+# The hosts where the knowledge base may be reached over http: this machine.
+_KB_LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1")
 
 _KEY_PATTERN = re.compile(r"^[\x21-\x7e]+$")
 _MODEL_PATTERN = re.compile(r"^[\x21-\x7e]+$")
@@ -332,6 +350,50 @@ def build_llm_config(
     )
 
 
+def build_kb_config(
+    settings: DesktopSettings, keeper: Optional[TokenKeeper]
+) -> Optional[KBConfig]:
+    """
+    The knowledge base of the projects, or None. It needs an address that is
+    safe for the token of a person, a mission, Keycloak as the source of the
+    roles and a session of the Keycloak of the settings. The token is not
+    asked for here: the configuration holds the function that gives it at each
+    call.
+    """
+    address = settings.kb_url.strip()
+    mission = settings.kb_mission.strip()
+    if (
+        address == ""
+        or mission == ""
+        or _check_kb_url(address) != ""
+        or not is_keycloak_used(settings)
+        or keeper is None
+        or keeper.session is None
+        # A session of another Keycloak never gives a token to this base.
+        or not is_same_keycloak(keeper.gitlab_url, settings.keycloak_url)
+    ):
+        return None
+    token_keeper = keeper
+
+    # A function and not the bound method of the keeper: a copy of the
+    # configuration of a project (the comparison of two versions makes one)
+    # shares a function, and would copy the locks of the keeper otherwise.
+    def get_access_token() -> Optional[str]:
+        return token_keeper.get_access_token()
+
+    kb_config = KBConfig(
+        url=address,
+        mission=mission,
+        token_url="",
+        access_token=get_access_token,
+    )
+    try:
+        kb_config.validate()
+    except StrictDocException:
+        return None
+    return kb_config
+
+
 class AiRuntime:
     """
     The AI servers of the application, for the projects that are open: it
@@ -346,6 +408,7 @@ class AiRuntime:
         secret_store: SecretStore,
         audit_directory: Path,
         get_policy: Callable[[], AiPolicy] = load_ai_policy,
+        kb_keeper: Optional[TokenKeeper] = None,
     ) -> None:
         self.settings_path: Optional[Path] = settings_path
         self.secret_store: SecretStore = secret_store
@@ -353,6 +416,8 @@ class AiRuntime:
         # the month is the one of the user.
         self.audit_directory: Path = audit_directory
         self._get_policy: Callable[[], AiPolicy] = get_policy
+        # The Keycloak session of the user: the knowledge base needs it.
+        self._kb_keeper: Optional[TokenKeeper] = kb_keeper
         self._lock: threading.Lock = threading.Lock()
         self._projects: List[weakref.ReferenceType[ProjectConfig]] = []
 
@@ -360,7 +425,8 @@ class AiRuntime:
         """
         Replace the configuration of the assistant of a project, before its
         server is made. What the project declared (providers, knowledge base)
-        is not used in the application.
+        is not used in the application: the settings and the Keycloak session
+        give them.
         """
         project_config.llm = LLMConfig()
         project_config.audit_dir = str(self.audit_directory)
@@ -371,19 +437,42 @@ class AiRuntime:
                 if reference_() is not None
             ]
             self._projects.append(weakref.ref(project_config))
-        self._apply_to(project_config, self._build())
+            self._apply_to(project_config, self._build())
 
     def apply(self) -> None:
-        """The settings changed: every project that is open follows."""
-        new = self._build()
+        """
+        The settings or the Keycloak session changed: every project that is
+        open follows. No token is asked for: the session is enough.
+        """
+        # The reading of the settings and the change of the projects are one
+        # step: two calls that overlap end in the order of the lock, and the
+        # last one has read the latest settings.
         with self._lock:
+            new = self._build()
             projects = [
                 project_
                 for project_ in (reference_() for reference_ in self._projects)
                 if project_ is not None
             ]
-        for project_ in projects:
-            self._apply_to(project_, new)
+            for project_ in projects:
+                self._apply_to(project_, new)
+
+    def apply_without_failing(self) -> None:
+        """
+        The listener of the sessions: like apply(), but it never raises. A
+        failed reading of the settings or of the key store must not break the
+        sign-in, the renewal or the restore of the session that called it.
+        The projects keep their last configuration, and the log names the kind
+        of error only.
+        """
+        try:
+            self.apply()
+        except Exception as error_:  # noqa: BLE001
+            logger.warning(
+                "The AI settings were not applied after a change of session"
+                " (%s).",
+                type(error_).__name__,
+            )
 
     def get_overview(self) -> AiOverview:
         return get_overview(
@@ -398,11 +487,12 @@ class AiRuntime:
         )
 
     def _build(self) -> LLMConfig:
-        return build_llm_config(
-            load_settings(self.settings_path),
-            self.secret_store,
-            self._get_policy(),
+        settings = load_settings(self.settings_path)
+        config = build_llm_config(
+            settings, self.secret_store, self._get_policy()
         )
+        config.kb = build_kb_config(settings, self._kb_keeper)
+        return config
 
     @staticmethod
     def _apply_to(project_config: ProjectConfig, new: LLMConfig) -> None:
@@ -425,7 +515,7 @@ class AiRuntime:
         llm.allow_cloud = new.allow_cloud
         llm.cloud_blocked_classifications = new.cloud_blocked_classifications
         llm.cloud_token_budget_per_month = new.cloud_token_budget_per_month
-        llm.kb = None
+        llm.kb = new.kb
         llm.environment = new_environment
         features = project_config.project_features
         if len(new.providers) > 0 and ProjectFeature.LLM not in features:
@@ -562,6 +652,23 @@ def _check_url(url: str) -> str:
     ):
         return gettext("Give the address of the server, with http or https.")
     return ""
+
+
+def _check_kb_url(url: str) -> str:
+    """
+    A text when the address of the knowledge base is not safe for the token of
+    a person, else "": https, or http on this machine.
+    """
+    problem = _check_url(url)
+    if problem != "":
+        return problem
+    parts = urlsplit(url)
+    if parts.scheme == "https" or (
+        parts.scheme == "http" and parts.hostname in _KB_LOOPBACK_HOSTS
+    ):
+        return ""
+    # Not gettext: no screen shows this text, callers only compare it to "".
+    return "The address is neither https nor on this machine."
 
 
 def _find_server(

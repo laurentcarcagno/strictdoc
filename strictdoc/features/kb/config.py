@@ -1,14 +1,16 @@
 """
 The option ``kb`` of the assistant: which knowledge base it reads and how.
 
-The address comes only from this configuration, never from a request. The
-secret of the service account is named, not written: ``secret_env`` is the NAME
-of an environment variable that deploy.sh fills from OpenBao.
+The address comes only from this configuration, never from a request. On the
+web server, the secret of the service account is named, not written:
+``secret_env`` is the NAME of an environment variable that deploy.sh fills from
+OpenBao. In the desktop application, ``access_token`` gives the access token of
+Keycloak of the person who is signed in, and the secret is not used.
 """
 
 import urllib.parse
 from dataclasses import dataclass, field
-from typing import List, Tuple
+from typing import Callable, List, Optional, Tuple
 
 from strictdoc.helpers.exception import StrictDocException
 
@@ -72,8 +74,33 @@ class KBConfig:
     timeout: float = 15.0
     # The text that the loop adds to the prompt, in characters.
     max_gathered_chars: int = 9000
+    # The function that gives the access token of the person (desktop), read at
+    # each call. None: the service account (web). It is not part of the
+    # representation, so that no log shows it.
+    access_token: Optional[Callable[[], Optional[str]]] = field(
+        default=None, repr=False, compare=False
+    )
 
     def validate(self) -> None:
+        if self.access_token is not None:
+            self._validate_user_address()
+        else:
+            self._validate_service_addresses()
+        self._validate_options()
+
+    def _validate_user_address(self) -> None:
+        # The token of a person never goes in clear outside the machine: https,
+        # or http on the loopback.
+        parsed = urllib.parse.urlparse(self.url)
+        if parsed.hostname is None or len(parsed.hostname) == 0:
+            raise StrictDocException("config: llm: kb: url must be an address.")
+        plain_allowed = parsed.scheme == "http" and parsed.hostname in _LOOPBACK
+        if parsed.scheme != "https" and not plain_allowed:
+            raise StrictDocException(
+                "config: llm: kb: url must be https for a signed-in person."
+            )
+
+    def _validate_service_addresses(self) -> None:
         for name_, address, internal_host in (
             ("url", self.url, INTERNAL_HOST),
             ("token_url", self.token_url, INTERNAL_TOKEN_HOST),
@@ -91,9 +118,13 @@ class KBConfig:
                     f"config: llm: kb: {name_} must be https or "
                     f"http://{internal_host}."
                 )
+
+    def _validate_options(self) -> None:
         if not self.mission.strip():
             raise StrictDocException("config: llm: kb: mission is empty.")
-        if not self.secret_env or not self.client_id:
+        if self.access_token is None and (
+            not self.secret_env or not self.client_id
+        ):
             raise StrictDocException(
                 "config: llm: kb: client_id and secret_env are needed."
             )

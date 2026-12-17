@@ -3705,6 +3705,210 @@ translated into French and have no word of Git.
 `test_upstream_source.py::test_723`; end-to-end
 `24_dependency_screen::test_001`; `test_i18n.py::test_008`
 
+## Knowledge base in the desktop application
+
+**Type**: SECTION \
+**MID**: 95b4d7c20d094bc3904ac985a7c50b9f
+
+### Settings of the knowledge base
+
+**MID**: c22aa88733d843c39f5241c54270cb7d \
+**UID**: SDOC-SRS-1399 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-31`
+
+**Statement**: The desktop application shall read `kb_url` and `kb_mission` in
+the settings file, shall write them back unchanged at each save of the settings,
+and shall offer no field to change them.
+
+**Rationale**: The deployment writes both, as it writes `gitlab_url`; a save of
+the settings screen must not erase them.
+
+**Comment**: Tests: `test_settings.py::test_013`
+
+### Conditions of the knowledge base
+
+**MID**: 9d4ccde3490c4f009167ef990df786ad \
+**UID**: SDOC-SRS-1400 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-31`
+
+**Statement**: The knowledge base of an open project shall be set only when
+`kb_url` is valid, `kb_mission` is given, Keycloak is used and a Keycloak
+session of the Keycloak of the settings exists. Otherwise the project shall
+have no knowledge base, the assistant shall work without it and no request
+shall go to the base.
+
+**Rationale**: A base without a person to name would answer for nobody.
+
+**Comment**: Tests: `test_ai_settings.py::test_050`, `test_051`, `test_052`,
+`test_062`; end-to-end `25_knowledge_base::test_002`
+
+### Token of the user on each call
+
+**MID**: 659483c5fa6c468f910096d40ab84f75 \
+**UID**: SDOC-SRS-1401 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-31`
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-94`
+
+**Statement**: Each request to the base shall carry the Keycloak access token of
+the signed-in user as a bearer, asked for at the time of the call and kept
+nowhere in the client. No token request of a service account and no secret of
+the environment shall be needed on the desktop.
+
+**Rationale**: The token is renewed by the application; a copy would outlive the
+session.
+
+**Comment**: Tests: `test_client.py::test_009`, `test_010`;
+`test_ai_settings.py::test_054`, `test_057`; end-to-end
+`25_knowledge_base::test_001`
+
+### No token, no request
+
+**MID**: c36d5cdc118d43788a9f0bec853ff6e7 \
+**UID**: SDOC-SRS-1402 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-31`
+
+**Statement**: When no usable token exists at the time of the call (signed out,
+or an expired token that cannot be renewed), no request shall go to the base and
+the user shall read a message that asks to sign in again.
+
+When the session ends during a command, the command shall end with the same
+kind of message and not with a server error.
+
+**Rationale**: The user must know what to do.
+
+**Comment**: Tests: `test_client.py::test_011`; `test_ai_settings.py::test_052`,
+`test_060`
+
+### Refusal of the token by the base
+
+**MID**: 35f534c31d59423e8d1257aa9f92ddc5 \
+**UID**: SDOC-SRS-1403 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-31`
+
+**Statement**: When the base answers HTTP 401 or 403, the user shall read a
+message that says the base refused the sign-in and asks to sign in again,
+without a new attempt. The service account of the web server shall keep its
+plain message.
+
+**Rationale**: A second attempt with the same token would give the same answer.
+
+**Comment**: Tests: `test_client.py::test_012`, `test_012_c`, `test_012_d`;
+end-to-end `25_knowledge_base::test_003`
+
+### Base that cannot be reached
+
+**MID**: 721d18380c564e71ad9b77d3eecd2d4b \
+**UID**: SDOC-SRS-1404 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-31`
+
+**Statement**: When the base cannot be reached, the message shall say so without
+the token; `/ask`, `/req` and `/verify` shall go on without the base, with a
+note, and `/kb` shall answer with a readable error.
+
+**Rationale**: The assistant is useful without the base.
+
+**Comment**: Tests: `test_client.py::test_013`; `test_agent_loop.py::test_008`;
+`test_assist_kb.py::test_006`
+
+### Address that is safe for the token
+
+**MID**: ceeb5c31033848718a89d46e40a5b475 \
+**UID**: SDOC-SRS-1405 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-31`
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-94`
+
+**Statement**: The token of a user shall go only to an https address, or to an
+http address on the loopback of the machine. Any other address shall leave the
+project without a knowledge base. The client shall follow no redirection, and in
+clear shall use no proxy.
+
+**Rationale**: A token in clear on the network, or sent to a proxy or to another
+host, can be read.
+
+**Comment**: Tests: `test_config.py::test_009`; `test_ai_settings.py::test_053`;
+`test_client.py::test_015`, `test_015_b`
+
+### No token in files, messages or pages
+
+**MID**: d7126208c9994f0189b8eb9cf4135d30 \
+**UID**: SDOC-SRS-1406 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-31`
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-94`
+
+**Statement**: The token shall appear in no file (settings, audit log), no error
+message, no representation of the configuration and no page.
+
+**Rationale**: A secret that is written is a secret that leaks.
+
+**Comment**: Tests: `test_config.py::test_010`; `test_client.py::test_014`;
+end-to-end `25_knowledge_base::test_001`, `test_003`
+
+### Sign-in and sign-out reach the open projects
+
+**MID**: f2ff0586b0f24c82ae04b299436573b9 \
+**UID**: SDOC-SRS-1407 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-31`
+
+**Statement**: A sign-in to Keycloak shall give the knowledge base to the open
+projects, and the end of the session shall take it away, without a restart. A
+change of the settings shall reach the open projects: they shall make a new
+client of the base and forget the missions kept. An error while the AI settings
+are read shall not break the sign-in, the renewal or the restore of the
+session. Two applications of the settings at the same time shall end with the
+latest settings.
+
+**Rationale**: The base follows the session of the user and the settings.
+
+**Comment**: Tests: `test_ai_settings.py::test_055`, `test_058`, `test_059`,
+`test_061`, `test_063`
+
+### Sources of a citation
+
+**MID**: 1f028a876e6242e99c58ba5b19390923 \
+**UID**: SDOC-SRS-1408 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-31`
+
+**Statement**: With a base that can be reached, `/kb <question>` on the desktop
+shall answer with the source of each cited passage: the reference of the
+document, the edition and the section.
+
+**Rationale**: A citation without its source cannot be checked.
+
+**Comment**: Tests: end-to-end `25_knowledge_base::test_001`
+
 ## Graph database
 
 **Type**: SECTION \

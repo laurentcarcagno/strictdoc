@@ -17,7 +17,11 @@ from typing import Dict, List, Optional, Tuple
 from urllib.parse import urlsplit
 
 from strictdoc.features.desktop.project_runtime import LEASE_SECONDS_VARIABLE
-from strictdoc.features.desktop.settings import DesktopSettings, save_settings
+from strictdoc.features.desktop.settings import (
+    AiServer,
+    DesktopSettings,
+    save_settings,
+)
 from tests.end2end.conftest import test_environment
 from tests.end2end.desktop.fake_gitlab import (
     KEYCLOAK_CLIENT_ID,
@@ -54,6 +58,9 @@ class DesktopTestServer(SDocTestServer):
         port: Optional[int] = None,
         lease_seconds: Optional[float] = None,
         ai_policy_path: Optional[str] = None,
+        kb_url: Optional[str] = None,
+        kb_mission: Optional[str] = None,
+        ai_servers: Optional[List[AiServer]] = None,
     ) -> None:
         super().__init__(input_path=input_path, port=port)
         # The time that a page has to renew the lease of its open editors:
@@ -63,6 +70,11 @@ class DesktopTestServer(SDocTestServer):
         # reads it nowhere that a user could set: the launcher of the tests
         # gives it to the code (see launcher.py).
         self.ai_policy_path: Optional[str] = ai_policy_path
+        # The address and the mission of the knowledge base, and the AI
+        # servers: the settings that the deployment (or the user) writes.
+        self.kb_url: Optional[str] = kb_url
+        self.kb_mission: Optional[str] = kb_mission
+        self.ai_servers: Optional[List[AiServer]] = ai_servers
         self.language: Optional[str] = language
         self.kept_servers: Optional[int] = kept_servers
         self.project_path: Optional[str] = project_path
@@ -124,6 +136,15 @@ class DesktopTestServer(SDocTestServer):
                     keycloak_client_id=self.keycloak_client_id
                     if self.keycloak_client_id is not None
                     else defaults.keycloak_client_id,
+                    kb_url=self.kb_url
+                    if self.kb_url is not None
+                    else defaults.kb_url,
+                    kb_mission=self.kb_mission
+                    if self.kb_mission is not None
+                    else defaults.kb_mission,
+                    ai_servers=self.ai_servers
+                    if self.ai_servers is not None
+                    else defaults.ai_servers,
                 ),
                 # The path that platformdirs gives under XDG_CONFIG_HOME.
                 path=Path(self.get_settings_path()),

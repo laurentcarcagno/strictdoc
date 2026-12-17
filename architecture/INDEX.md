@@ -77,6 +77,7 @@ depuis, vérifier les chemins cités avant de s'y fier.
 | Politique d'usage d'un modèle, audit | 09 « Garde-fous » | `features/llm/policy.py`, `audit.py`, `context.py` |
 | Commandes `/rewrite`, `/req`, `/review`... | 09 « Barre de l'assistant » | `features/llm/assist/commands.py`, `service.py` |
 | Citer la base de connaissances | 09 « Base de connaissances » | `features/kb/`, `features/llm/assist/agent_loop.py` |
+| Base de connaissances dans le poste (`kb_url`, jeton Keycloak, proxy) | 09 « Base dans le poste » | `features/desktop/ai_settings.py` (`build_kb_config`), `features/kb/client.py`, `config.py` |
 | Où est la donnée, que supprimer pour repartir propre | 10 | `output/_cache`, `backend/sdoc/pickle_cache.py` |
 | Lancer un test précis | 11 « Invoke » | `tasks.py`, `tests/` |
 | Écrire un test d'intégration ou end2end | 11 « Les quatre niveaux » | `tests/integration/lit.cfg.py`, `tests/end2end/` |

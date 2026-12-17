@@ -2,9 +2,14 @@
 A client for the MCP server of the knowledge base: JSON-RPC over HTTP, one POST
 per call (the server keeps no session). Standard library only.
 
-The token is the one of the service account (client credentials), kept until it
-expires. Every call names the person on whose behalf it is made and the groups
-of that person; the server answers only for the missions that both share.
+On the web server, the token is the one of the service account (client
+credentials), kept until it expires. In the desktop application
+(``access_token`` in the configuration), it is the access token of Keycloak of
+the person who is signed in: it is asked for at every call and kept nowhere in
+this client, and a redirection is never followed, so that it goes to the
+address of the configuration only. Every call names the person on whose behalf
+it is made and the groups of that person; the server answers only for the
+missions that both share.
 """
 
 import json
@@ -25,10 +30,24 @@ PROTOCOL_VERSION = "2025-03-26"
 # A response bigger than this is not read.
 MAX_RESPONSE_BYTES = 2_000_000
 TOKEN_MARGIN_SECONDS = 30.0
+NO_USER_TOKEN_MESSAGE = (
+    "Your sign-in has ended. Sign in again to use the knowledge base."
+)
+USER_TOKEN_REFUSED_MESSAGE = (
+    "The knowledge base refused your sign-in (HTTP {status}). Sign in again."
+)
 
 
 class KBError(Exception):
     """The base cannot answer (network, refusal, bad answer)."""
+
+
+class KBHttpError(KBError):
+    """The base answered an HTTP status that is not a success."""
+
+    def __init__(self, status: int) -> None:
+        super().__init__(f"The base answered HTTP {status}.")
+        self.status: int = status
 
 
 @dataclass
@@ -74,14 +93,30 @@ class KBClient:
         if self._bundle:
             context.load_verify_locations(cafile=self._bundle)
         try:
-            with urllib.request.urlopen(  # noqa: S310 (address from the config)
-                request, timeout=timeout, context=context
-            ) as response:
+            if self._config.access_token is not None:
+                # The token of a person goes to the address of the
+                # configuration and to no other: no redirection is followed,
+                # a 3xx answer ends as an HTTP error. Without https (the
+                # loopback only), no proxy of the environment gets it; the
+                # scheme is the one of the request, in lower case. In https,
+                # the proxy only relays an encrypted tunnel and may be
+                # required.
+                handlers: List[Any] = [
+                    urllib.request.HTTPSHandler(context=context),
+                    _NoRedirect(),
+                ]
+                if request.type != "https":
+                    handlers.append(urllib.request.ProxyHandler({}))
+                opener = urllib.request.build_opener(*handlers)
+                response_manager = opener.open(request, timeout=timeout)
+            else:
+                response_manager = urllib.request.urlopen(  # noqa: S310
+                    request, timeout=timeout, context=context
+                )
+            with response_manager as response:
                 body: bytes = response.read(MAX_RESPONSE_BYTES + 1)
         except urllib.error.HTTPError as exception_:
-            raise KBError(
-                f"The base answered HTTP {exception_.code}."
-            ) from None
+            raise KBHttpError(exception_.code) from None
         except (urllib.error.URLError, OSError, ssl.SSLError) as exception_:
             raise KBError(
                 f"The base cannot be reached: {exception_}."
@@ -91,6 +126,13 @@ class KBClient:
         return body
 
     def _access_token(self) -> str:
+        user_token = self._config.access_token
+        if user_token is not None:
+            # Asked at each call, never kept: the keeper renews it.
+            token = user_token()
+            if token is None or token == "":
+                raise KBError(NO_USER_TOKEN_MESSAGE)
+            return token
         with self._lock:
             now = self._clock()
             if self._token and now < self._expires:
@@ -152,6 +194,15 @@ class KBClient:
         )
         try:
             answer = json.loads(self._opener(request, self._config.timeout))
+        except KBHttpError as exception_:
+            if self._config.access_token is not None and exception_.status in (
+                401,
+                403,
+            ):
+                raise KBError(
+                    USER_TOKEN_REFUSED_MESSAGE.format(status=exception_.status)
+                ) from None
+            raise
         except ValueError:
             raise KBError(
                 "The base answered something that is not JSON."
@@ -257,3 +308,10 @@ class KBClient:
 
 def _new_request_id() -> str:
     return "sd-" + uuid.uuid4().hex[:12]
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A redirection is not followed: it ends as an HTTPError."""
+
+    def redirect_request(self, *_: Any, **__: Any) -> None:
+        return None
