@@ -51,6 +51,16 @@ def get_worker_context() -> Any:
     return _worker_context_box[0]
 
 
+def _is_frozen_without_fork() -> bool:
+    # A frozen binary can only use "fork" (see
+    # MultiprocessingParallelizer.__init__()), and Windows has no "fork":
+    # there, a frozen binary runs its tasks in its own process.
+    return (
+        environment.is_binary_dist
+        and "fork" not in multiprocessing.get_all_start_methods()
+    )
+
+
 def processing_func_wrapper(
     func: MultiprocessingLambdaType, input_arg: Any
 ) -> Tuple[Optional[Any], Optional[StrictDocChildProcessException]]:
@@ -72,7 +82,7 @@ class Parallelizer(ABC):
         MultiprocessingParallelizer.__init__() for what this controls; it is
         a fixed, static choice, not re-evaluated at runtime.
         """
-        if parallelize:
+        if parallelize and not _is_frozen_without_fork():
             return MultiprocessingParallelizer(dynamic=dynamic)
         return NullParallelizer()
 

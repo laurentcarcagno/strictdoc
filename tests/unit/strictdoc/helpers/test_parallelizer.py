@@ -6,10 +6,12 @@ from time import sleep
 
 import pytest
 
+from strictdoc import environment
 from strictdoc.helpers.exception import StrictDocChildProcessException
 from strictdoc.helpers.parallelizer import (
     MultiprocessingParallelizer,
     NullParallelizer,
+    Parallelizer,
     get_worker_context,
 )
 
@@ -210,6 +212,21 @@ def test_run_parallel_with_context_runs_in_process_when_dynamic_and_many_tasks()
         assert output_items == ["large-fallback-context"] * len(many_items)
     finally:
         parallelizer.shutdown()
+
+
+def test_frozen_binary_without_fork_runs_tasks_in_process(monkeypatch):
+    # The Windows build of the desktop application: frozen, and no "fork".
+    monkeypatch.setattr(environment, "is_binary_dist", True)
+    monkeypatch.setattr(
+        "multiprocessing.get_all_start_methods", lambda: ["spawn"]
+    )
+
+    parallelizer = Parallelizer.create(True)
+
+    assert isinstance(parallelizer, NullParallelizer)
+    assert parallelizer.run_parallel(
+        [1, 2], child_process_that_multiplies_by_two
+    ) == [2, 4]
 
 
 def test_run_parallel_with_context_null_parallelizer():
