@@ -15,7 +15,8 @@ HTML, caches) se recalcule. Ce document dit où chaque chose vit.
 | Dépendances vers d'autres projets | `strictdoc_dependencies.json` à la racine du projet (voir [13](13-dependances-entre-projets.md)) | permanente | non |
 | Configuration | `strictdoc_config.py` (ou `strictdoc.toml`, obsolète) à la racine | permanente | non |
 | Registre des projets | un fichier Python avec `create_projects()` | permanente | non |
-| Projets et membres créés à chaud | `projects.json` à côté du registre | permanente | non |
+| Projets créés à chaud (sans les membres : ils viennent des groupes Keycloak) | `projects.json` à côté du registre | permanente | non |
+| Réglages, catalogue, jetons, journal IA du poste | `~/.config/StrictDoc/`, `~/.cache/StrictDoc/`, `~/.local/share/StrictDoc/`, trousseau du système (voir [14](14-application-poste.md)) | permanente | réglages non, le reste oui |
 | Journal d'audit | `audit.jsonl` dans `audit_dir` ou `output_dir` | rotation par taille | non |
 | Journal d'audit LLM | `llm_audit.jsonl` à côté du précédent | rotation | non |
 | Index de traçabilité, graphe | mémoire du processus | processus | oui |
@@ -98,7 +99,7 @@ ouverture avec `O_TEMPORARY`). La configuration doit donc rester picklable.
 |---|---|---|
 | `audit.jsonl` | `AuditLog` (`features/roles/audit.py`) | `time`, utilisateur, rôle, route, MID, statut ; jamais le corps de la requête |
 | `llm_audit.jsonl` | `LLMAudit` (`features/llm/audit.py`) | un appel de modèle : fournisseur, modèle, local ou non, SHA-256 du prompt, tailles, UID, latence, jetons, statut |
-| `projects.json` | `ProjectStore` (`features/projects/store.py`) ; à côté du fichier de registre en production, sinon dans le dossier de sortie | `{"projects": {slug: {title, created_by, created}}, "members": {slug: {utilisateur: rôle}}}` ; écriture atomique (fichier temporaire puis renommage), verrou `RLock` |
+| `projects.json` | `ProjectStore` (`features/projects/store.py`) ; à côté du fichier de registre en production, sinon dans le dossier de sortie | `{"projects": {slug: {title, created_by, created}}}` ; un ancien fichier peut garder une clé `members`, jamais lue pour un rôle (avertissement au démarrage) ; écriture atomique (fichier temporaire puis renommage), verrou `RLock` |
 | `trace_baseline.json` | `features/hierarchy/suspect.py` | une ligne par lien parent/enfant : SHA-1 du contenu du parent relu. Un fichier hors des nœuds pour que modifier un parent ne touche pas ses enfants et que les conflits Git restent sur une ligne |
 
 ## Persistance côté navigateur

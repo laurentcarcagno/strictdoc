@@ -112,6 +112,13 @@ class UpdateDocumentConfigTransform:
         for new_entry_ in new_entries:
             for part_ in new_entry_.parts:
                 if isinstance(part_, InlineLink):
+                    if not self.traceability_index.has_node_connections(
+                        part_.link
+                    ):
+                        # The target is in a dependency that is not there:
+                        # the form has accepted it and there is no link to
+                        # register.
+                        continue
                     self.traceability_index.create_inline_link(part_)
 
     def validate(
@@ -177,14 +184,28 @@ class UpdateDocumentConfigTransform:
                 )
                 for part_ in free_text_container.parts:
                     if isinstance(part_, InlineLink):
+                        dependency_state = (
+                            self.traceability_index.dependency_state
+                        )
                         if (
                             self.traceability_index.get_linkable_node_by_uid_weak(
                                 part_.link
                             )
                             is None
+                            and dependency_state.classify_unavailable(
+                                part_.link
+                            )
+                            is None
                         ):
+                            invalid_file_message = (
+                                dependency_state.get_invalid_file_message(
+                                    part_.link
+                                )
+                            )
                             errors[metadata_error_key].append(
-                                gettext(
+                                invalid_file_message
+                                if invalid_file_message is not None
+                                else gettext(
                                     "METADATA value references a UID "
                                     "that does not exist: %(uid)s."
                                 )

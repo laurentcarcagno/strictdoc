@@ -2,13 +2,19 @@ import logging
 import threading
 import time
 from pathlib import Path
-from typing import Callable, List, Optional
+from typing import Any, Callable, List, Optional
 
 import pytest
 
-from strictdoc.features.desktop.project_servers import ProjectServerManager
+from strictdoc.features.desktop import project_servers
+from strictdoc.features.desktop.project_servers import (
+    ProjectIdentity,
+    ProjectServerManager,
+)
+from strictdoc.features.desktop.project_sync import SyncOutcome
 from strictdoc.features.desktop.settings import DesktopSettings, save_settings
 from strictdoc.features.desktop.workspace import WorkspaceError
+from strictdoc.features.git_config.git_service import Author
 
 
 class FakeServer:
@@ -321,3 +327,177 @@ def test_015_unexpected_error_of_the_update_is_logged(
         _wait_until(lambda: not context.manager._updating)  # noqa: SLF001
 
     assert "the update failed" in caplog.text
+
+
+def test_016_commit_of_the_update_of_a_closed_project_is_not_sent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The update fetches without the gate. The project is closed during the
+    # fetch, and its folder is forgotten: the merge commit that follows must
+    # not put the folder back in the sending queue.
+    queue = _FakeQueue()
+    manager: Optional[ProjectServerManager] = None
+    sent_while_open: List[str] = []
+    ended = threading.Event()
+
+    def synchronize(folder: str, **options: Any) -> SyncOutcome:
+        assert manager is not None
+        options["send_queue"].notify(folder)
+        sent_while_open.extend(queue.notified)
+        manager.stop_project("a")
+        options["send_queue"].notify(folder)
+        ended.set()
+        return SyncOutcome.UPDATED
+
+    manager = _create_queue_manager(tmp_path, monkeypatch, queue, synchronize)
+
+    manager.open("a", str(tmp_path))
+    assert ended.wait(10)
+    _wait_until(lambda: not manager._updating)  # noqa: SLF001
+    manager.stop_all()
+
+    # The notification of the open project went through, and only that one.
+    assert sent_while_open == [str(tmp_path)]
+    assert queue.notified == [str(tmp_path)]
+
+
+def test_017_commit_of_the_old_folder_of_a_project_is_not_sent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The project is closed and opened again on another folder during the
+    # fetch: the merge commit of the old folder must not put the old folder
+    # back in the sending queue, although the project is open on the new one.
+    old_folder = str(tmp_path / "old")
+    new_folder = str(tmp_path / "new")
+    queue = _FakeQueue()
+    manager: Optional[ProjectServerManager] = None
+    ended = threading.Event()
+
+    def synchronize(folder: str, **options: Any) -> SyncOutcome:
+        assert manager is not None
+        if folder == old_folder:
+            manager.stop_project("a")
+            manager.open("a", new_folder, is_update_needed=False)
+            options["send_queue"].notify(folder)
+            ended.set()
+        return SyncOutcome.UPDATED
+
+    manager = _create_queue_manager(tmp_path, monkeypatch, queue, synchronize)
+
+    manager.open("a", old_folder)
+    assert ended.wait(10)
+    _wait_until(lambda: not manager._updating)  # noqa: SLF001
+    manager.stop_all()
+
+    assert queue.notified == []
+
+
+def test_018_project_opened_on_another_folder_during_an_update_is_updated(
+    tmp_path: Path,
+) -> None:
+    release = threading.Event()
+    calls: List[str] = []
+
+    def slow_update(folder: str) -> bool:
+        calls.append(folder)
+        if len(calls) == 1:
+            release.wait(10)
+        return False
+
+    context = Context(tmp_path, updater=slow_update)
+    context.manager.open("a", "/projects/a")
+    _wait_until(lambda: calls == ["/projects/a"])
+
+    # The update of the new folder is skipped: the one of the old folder
+    # still runs.
+    context.manager.open("a", "/elsewhere/a")
+    release.set()
+
+    _wait_until(lambda: calls == ["/projects/a", "/elsewhere/a"])
+    _wait_until(lambda: "a" in context.manager._sync_timers)  # noqa: SLF001
+    context.manager.stop_all()
+
+
+def test_019_commit_of_the_server_of_a_closed_project_is_not_sent(
+    tmp_path: Path,
+) -> None:
+    # The server of the project ends a save, or the merge of the button
+    # "Update", after the user closed the project and forgot its folder: the
+    # commit must not put the folder back in the sending queue.
+    queue = _FakeQueue()
+    server_queues: List[Any] = []
+    folder = str(tmp_path / "clone")
+
+    def create_server(
+        folder_: str, identity: Optional[ProjectIdentity]
+    ) -> FakeServer:
+        assert identity is not None
+        server_queues.append(identity.send_queue)
+        return FakeServer(folder_, 0)
+
+    def provide_author() -> Author:
+        raise AssertionError("Nothing is signed here.")
+
+    settings_path = tmp_path / "settings.json"
+    save_settings(DesktopSettings(kept_servers=2), settings_path)
+    manager = ProjectServerManager(
+        server_factory=create_server,
+        identity_factory=lambda _: ProjectIdentity(
+            principal_provider=None,
+            author_provider=provide_author,
+            send_queue=queue,  # type: ignore[arg-type]
+        ),
+        updater=lambda _: False,
+        settings_path=settings_path,
+        eviction_delay_seconds=0,
+        sync_interval_seconds=3600.0,
+    )
+    manager.open("a", folder, is_update_needed=False)
+    server_queue = server_queues[0]
+
+    server_queue.notify(folder)
+    sent_while_open = list(queue.notified)
+    manager.stop_project("a")
+    server_queue.notify(folder)
+    manager.stop_all()
+
+    assert sent_while_open == [folder]
+    assert queue.notified == [folder]
+    # The server reads the status of the queue through the same object.
+    assert server_queue.get_status(folder) == f"status of {folder}"
+
+
+class _FakeQueue:
+    def __init__(self) -> None:
+        self.notified: List[str] = []
+
+    def notify(self, folder: str) -> None:
+        self.notified.append(folder)
+
+    def get_status(self, folder: str) -> str:
+        return f"status of {folder}"
+
+
+def _create_queue_manager(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    queue: _FakeQueue,
+    synchronize: Callable[..., SyncOutcome],
+) -> ProjectServerManager:
+    def provide_author() -> Author:
+        raise AssertionError("The fake synchronization signs nothing.")
+
+    monkeypatch.setattr(project_servers, "synchronize_project", synchronize)
+    settings_path = tmp_path / "settings.json"
+    save_settings(DesktopSettings(kept_servers=2), settings_path)
+    return ProjectServerManager(
+        server_factory=lambda folder_, _: FakeServer(folder_, 0),
+        identity_factory=lambda _: ProjectIdentity(
+            principal_provider=None,
+            author_provider=provide_author,
+            send_queue=queue,  # type: ignore[arg-type]
+        ),
+        settings_path=settings_path,
+        eviction_delay_seconds=0,
+        sync_interval_seconds=3600.0,
+    )

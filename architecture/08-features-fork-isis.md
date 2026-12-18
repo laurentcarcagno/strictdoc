@@ -12,8 +12,15 @@ extrait en premier pour que tout soit par projet.
 
 ## Rôles et identité (`features/roles`, plan 1)
 
-Quatre rôles, chacun inclut les précédents : `reader` < `reviewer` < `author` <
-`administrator` (`roles.py` : `role_allows`, `resolve_role`, `validate_roles`).
+Cinq rôles, chacun inclut les précédents : `reader` < `reviewer` < `author` <
+`publisher` < `administrator` (`roles.py` : `role_rank`, `role_allows`,
+`resolve_role`, `validate_roles`). `role_service.py` est le seul endroit qui
+décide du rôle, pour le web et pour le poste ([14](14-application-poste.md)) :
+`GroupRoleService` lit les groupes Keycloak
+`/strictdoc/<chemin>/{readers,reviewers,authors,publishers,admins}` et
+`/strictdoc/_platform/admins` ; `get_document_role` part du rôle du projet,
+les métadonnées `REVIEWERS` laissent commenter et `OWNERS` laissent publier ;
+`PROJECT_ACTION_ROLES` donne le rôle minimal des actions de partage du poste.
 
 | Fichier | Rôle |
 |---|---|
@@ -31,7 +38,9 @@ vérifié ensuite commande par commande) et commentaires sont au niveau `reader`
 création, édition, déplacement, suppression de nœuds, imports Word, brouillons LLM
 et résolution de commentaires sont `author` ; configuration et grammaire d'un
 document, titre du projet, suppression de documents, import ReqIF, Git
-(push, synchronisation), membres et audit sont `administrator`.
+(push, synchronisation), membres, écran des dépendances et audit sont
+`administrator` ; le passage à une nouvelle édition d'une dépendance
+(`POST /actions/dependencies/next_edition`) est `publisher`.
 `GET` et `POST /actions/git/version_document` sont `author` : la route vérifie
 ensuite le document (`role_service.can_publish_document` : un publieur ou un
 administrateur publie tout, un auteur les documents dont `OWNERS` le nomme, sinon
@@ -41,8 +50,11 @@ Configuration :
 
 ```python
 ProjectConfig(auth_mode="proxy", trusted_proxies=["10.89.0.0/24"],
-              roles={"administrator": ["strictdoc-admins"], "author": ["strictdoc-authors"],
-                     "reviewer": ["strictdoc-reviewers"], "reader": ["strictdoc-readers"]})
+              roles={"administrator": ["strictdoc-admins"],
+                     "publisher": ["strictdoc-publishers"],
+                     "author": ["strictdoc-authors"],
+                     "reviewer": ["strictdoc-reviewers"],
+                     "reader": ["strictdoc-readers"]})
 ```
 
 ## Commentaires de relecture (`features/comments`, plan 2)
@@ -118,16 +130,23 @@ strictdoc server --projects registre.py --root-host strictdoc.karka.lan [--data-
         autre hôte         -> 404
     portal.py     liste des projets, rôle de l'utilisateur dans chacun, création (administrateur de plateforme)
     manager.py    projets créés à chaud (dossier + strictdoc.toml, application ajoutée sans redémarrage)
-    store.py      ProjectStore : projects.json (projets créés, membres et rôles), écriture atomique
-    members_router.py  page des membres d'un projet
-    directory.py  KeycloakDirectory : annuaire des comptes pour choisir un membre
+    store.py      ProjectStore : projects.json (les projets créés, sans rôle), écriture atomique
+    members_router.py  page des membres d'un projet, en lecture seule
+    directory.py  KeycloakDirectory : lit les groupes et leurs membres par le compte
+                  de service `strictdoc-directory` (page des membres, relecteurs)
 ```
 
-Rôle effectif : le plus haut entre le rôle de la liste des membres
-(`projects.json`) et celui des groupes (`roles` de la spec). Les groupes
-`STRICTDOC_PLATFORM_ADMINS` créent des projets et sont administrateurs partout.
-Le cookie choisit seulement l'application, chaque projet revérifie le rôle à
-chaque requête. Un slug suit `^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$`.
+Rôle effectif : celui des groupes Keycloak du projet, lus dans l'en-tête
+`X-Forwarded-Groups` (le mapper `groups` du client du serveur envoie le chemin
+complet). `get_registry_project_role` lit
+`/strictdoc/<chemin du projet>/{readers,...,admins}` (`ProjectSpec.group_path`,
+par défaut le slug), `get_platform_role` lit `/strictdoc/_platform/admins` :
+ces administrateurs créent des projets et sont administrateurs partout. Deux
+projets ne peuvent pas avoir le même chemin de groupes (le registre est
+refusé), l'option `roles` d'une spec est ignorée avec un avertissement.
+`projects.json` ne garde plus de membres ; un ancien fichier qui en contient
+donne un avertissement au démarrage (`stored_member_count`). Le cookie choisit
+seulement l'application, chaque projet revérifie le rôle à chaque requête. Un slug suit `^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$`.
 
 ## Git : gestion de configuration (`features/git_config`, plan Git)
 
@@ -262,11 +281,25 @@ Voir [06](06-frontend-et-export-html.md#petit-écran).
 ## Vue en pages (`features/page_view`)
 
 Bascule « Normal », « 1 page », « 2 pages » sur l'écran document. Pure
-présentation en JS (`page_view.js`) : les éléments restent dans le DOM, chacun est
-déplacé par `transform` sur une feuille A4 (210 par 297 mm, marge 15 mm). Un
-nœud est découpé en parties, un paragraphe se coupe entre deux lignes (deux
-lignes au moins par feuille). Le choix est mémorisé dans `localStorage`. Le
-nombre de pages peut différer du PDF (taille de texte et marges différentes).
+présentation en JS (`page_view.js`) : les éléments restent dans le DOM, chacun
+est déplacé par `transform` sur une feuille A4 (210 par 297 mm). Les mesures
+sont celles du PDF d'html2pdf4doc : marges 21 mm à gauche et à droite, 12 mm en
+haut et en bas, bandes d'en-tête (48 px) et de pied (38 px), recopiées dans
+`SHEET` et `BANDS` (une mise à jour d'html2pdf4doc se reporte à la main). La
+première feuille est la page de titre, la table des matières suit, dessinée
+d'après la barre latérale (`tableOfContents`). Une section de premier niveau,
+un nœud d'un type de `html2pdf_forced_page_break_nodes` (attribut
+`data-forced-break-node-types` de `control.jinja.html`), le premier nœud après
+la page de titre et celui d'après la table commencent une feuille. Un nœud qui
+ne tient pas est découpé en parties (`partsOf` : titre, étiquette de champ,
+paragraphes, lignes de tableau, récursivement) ; un paragraphe de quatre lignes
+ou plus se coupe entre deux lignes, deux au moins par feuille (`lines`, copie
+rognée `copyOf`) ; un titre ou une étiquette ne reste pas seul en bas
+(`KEEP_WITH_NEXT`) ; une partie plus haute qu'une page agrandit sa feuille. Le
+choix est mémorisé dans `localStorage`. Le nombre de pages peut encore différer
+du PDF pour un bloc plus haut qu'une page et pour une image. Le test end2end
+`screens/document/page_view_pdf_page_count` compare les deux nombres sur trois
+documents.
 
 ## Internationalisation (`features/i18n`)
 

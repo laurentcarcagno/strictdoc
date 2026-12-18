@@ -69,9 +69,11 @@ from strictdoc.features.desktop.settings import (
 )
 from strictdoc.features.desktop.token_store import TokenKeeper
 from strictdoc.features.i18n import i18n
+from strictdoc.features.kb.client import KBResult
 from strictdoc.features.kb.config import KBConfig
 from strictdoc.features.llm.assist import kb_support
 from strictdoc.features.llm.assist.agent_loop import Gathered, ToolRecord
+from strictdoc.features.llm.assist.envelope import AssistRequest, Target
 from strictdoc.features.llm.assist.errors import AssistError
 from strictdoc.features.llm.assist.kb_support import KBSupport
 from strictdoc.features.llm.audit import LLMAudit, LLMCall
@@ -1774,15 +1776,10 @@ def test_060_a_configuration_that_goes_away_during_a_command_is_no_error(
         search_text="question",
     )
 
-    if goes_away_in == "mission":
-        assert len(gathered.notes) == 1
-        assert "Sign in again" in gathered.notes[0]
-    else:
-        # The answer was read with the configuration of the command: it is
-        # audited under the mission of that configuration.
-        assert [call_["mission"] for call_ in service.audit.recorded] == [
-            "isis"
-        ]
+    # The command goes on with the configuration that it read, wherever the
+    # configuration goes away: no note, and the audit names its mission.
+    assert gathered.notes == []
+    assert [call_["mission"] for call_ in service.audit.recorded] == ["isis"]
     # Once the configuration is gone, the next command says so, with no error.
     ended = support.context_for(
         principal=Principal(user="anna", groups=("g",)),
@@ -1895,3 +1892,247 @@ def test_063_two_overlapping_applies_end_with_the_latest_settings(
     assert not first.is_alive() and not second.is_alive()
     assert config.llm.kb is not None
     assert config.llm.kb.mission == "second"
+
+
+def test_064_an_attach_and_an_apply_that_overlap_end_with_the_latest_settings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runtime = AiRuntime(
+        settings_path=tmp_path / "settings.json",
+        secret_store=MemorySecretStore(),
+        audit_directory=tmp_path / "audit",
+        get_policy=lambda: VALID_POLICY,
+        kb_keeper=_create_signed_in_keeper(),
+    )
+    save_settings(
+        _create_kb_settings(kb_mission="first"), runtime.settings_path
+    )
+    config = _create_project_config()
+
+    # The attach has read "first" and waits; the settings change; an apply
+    # starts. The project must end with "second": the apply either waits for
+    # the attach, or finds the project already known.
+    attach_has_read = threading.Event()
+    release_attach = threading.Event()
+    original = ai_settings_module.build_kb_config
+    calls: List[str] = []
+
+    def slow_build(settings: DesktopSettings, kb_keeper: Any) -> Any:
+        calls.append(settings.kb_mission)
+        if len(calls) == 1:
+            attach_has_read.set()
+            release_attach.wait(timeout=10)
+        return original(settings, kb_keeper)
+
+    monkeypatch.setattr(ai_settings_module, "build_kb_config", slow_build)
+    attach = threading.Thread(target=runtime.attach, args=(config,))
+    attach.start()
+    assert attach_has_read.wait(timeout=10)
+    save_settings(
+        _create_kb_settings(kb_mission="second"), runtime.settings_path
+    )
+    apply = threading.Thread(target=runtime.apply)
+    apply.start()
+    apply.join(timeout=0.5)
+    release_attach.set()
+    attach.join(timeout=10)
+    apply.join(timeout=10)
+
+    assert not attach.is_alive() and not apply.is_alive()
+    assert config.llm is not None and config.llm.kb is not None
+    assert config.llm.kb.mission == "second"
+
+
+def test_065_a_mission_that_changes_during_a_command_is_not_mixed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    first = _create_kb_address_config("https://kb.example")
+    second = _create_kb_address_config("https://kb2.example")
+    second.mission = "other"
+    support = _create_kb_support(first)
+    service = cast(Any, support)._service  # noqa: SLF001
+    row = {"code": "isis", "classification": "interne", "allowed_models": ["p"]}
+    used: Dict[str, Any] = {}
+
+    def read_mission(client: Any, config: KBConfig, *_: Any, **__: Any) -> Any:
+        used["mission_client"] = client._config  # noqa: SLF001
+        used["mission_config"] = config
+        # The deployment gives another mission while the command runs.
+        service.llm.kb = second
+        return row
+
+    def search(**options: Any) -> Gathered:
+        used["search_client"] = options["client"]._config  # noqa: SLF001
+        used["search_config"] = options["config"]
+        gathered = Gathered()
+        gathered.records.append(ToolRecord("search", {}, ok=True))
+        return gathered
+
+    monkeypatch.setattr(kb_support, "mission_row", read_mission)
+    monkeypatch.setattr(kb_support, "retrieve", search)
+
+    support.context_for(
+        principal=Principal(user="anna", groups=("g",)),
+        provider_name="p",
+        provider=SimpleNamespace(is_local=False, model="m"),
+        request_text="question",
+        context_text="",
+        search_text="question",
+    )
+
+    # The mission row, the client, the search and the audit come from the
+    # one reading, with the mission that the row belongs to.
+    assert used["mission_config"] is first
+    assert used["mission_client"] is first
+    assert used["search_config"] is first
+    assert used["search_client"] is first
+    assert [call_["mission"] for call_ in service.audit.recorded] == ["isis"]
+
+
+class _QuotingNode:
+    """A node with one /cite quote in its only field."""
+
+    reserved_uid = "R-1"
+
+    def enumerate_all_fields(self) -> List[Any]:
+        return [
+            (
+                None,
+                None,
+                "> text\n> — R-1, D ed. 1 §1 (kb://isis/D/1/1)",
+            )
+        ]
+
+
+class _QuotingDocumentIterator:
+    def __init__(self, **_: Any) -> None:
+        pass
+
+    def all_content(self, **_: Any) -> List[Any]:
+        return [(_QuotingNode(), None)]
+
+
+class _ReadOnceLLM:
+    """
+    The first reading of the knowledge base gets one configuration, the
+    next readings another one.
+    """
+
+    def __init__(self, first: KBConfig, later: KBConfig) -> None:
+        self._first: List[KBConfig] = [first]
+        self._later = later
+
+    @property
+    def kb(self) -> KBConfig:
+        return self._first.pop() if len(self._first) > 0 else self._later
+
+
+@pytest.mark.parametrize("command", ["kb", "cite", "kbcheck", "ask"])
+def test_066_a_kb_command_reads_the_configuration_once(
+    monkeypatch: pytest.MonkeyPatch, command: str
+) -> None:
+    first = _create_kb_address_config("https://kb.example")
+    second = _create_kb_address_config("https://kb2.example")
+    second.mission = "other"
+    support = _create_kb_support(first)
+    service = cast(Any, support)._service  # noqa: SLF001
+    # The command reads the first one; the deployment gives the second one
+    # right after, while the command runs.
+    service.llm = _ReadOnceLLM(first, second)
+    row = {
+        "code": "isis",
+        "classification": "interne",
+        "allowed_models": ["p"],
+    }
+    client_configs: List[Any] = []
+    configs: List[Any] = []
+
+    def read_mission(client: Any, config: KBConfig, *_: Any, **__: Any) -> Any:
+        client_configs.append(client._config)  # noqa: SLF001
+        configs.append(config)
+        return row
+
+    def search(**options: Any) -> Gathered:
+        client_configs.append(options["client"]._config)  # noqa: SLF001
+        configs.append(options["config"])
+        gathered = Gathered()
+        gathered.records.append(ToolRecord("search", {}, ok=True))
+        return gathered
+
+    def call(self_: Any, tool: str, *_: Any, **__: Any) -> KBResult:
+        client_configs.append(self_._config)  # noqa: SLF001
+        return KBResult(
+            tool=tool,
+            ok=True,
+            data={"text": "text", "req_id": "R-1"},
+            citations=[
+                {
+                    "mission": "isis",
+                    "doc_ref": "D",
+                    "edition": "1",
+                    "section": "1",
+                }
+            ],
+        )
+
+    monkeypatch.setattr(kb_support, "mission_row", read_mission)
+    monkeypatch.setattr(kb_support, "retrieve", search)
+    monkeypatch.setattr(kb_support.KBClient, "call", call)
+    monkeypatch.setattr(kb_support, "SDocNode", _QuotingNode)
+    monkeypatch.setattr(
+        kb_support, "SDocDocumentIterator", _QuotingDocumentIterator
+    )
+    principal = Principal(user="anna", groups=("g",))
+    request = AssistRequest(
+        scope="field", input="/" + command, target=Target(text="")
+    )
+
+    if command == "kb":
+        result = support.search_command(principal, "question")
+    elif command == "cite":
+        result = support.cite_command(principal, request, "R-1")
+    elif command == "kbcheck":
+        result = support.check_command(principal, cast(Any, object()))
+    else:
+        result = support.context_for(
+            principal=principal,
+            provider_name="p",
+            provider=SimpleNamespace(is_local=False, model="m"),
+            request_text="question",
+            context_text="",
+            search_text="question",
+        )
+
+    # The mission row, the client, the call, the audit and the answer come
+    # from the one reading, with the mission that the row belongs to.
+    assert configs == [first] * len(configs)
+    assert client_configs == [first] * len(client_configs)
+    assert len(client_configs) >= 2
+    assert [call_["mission"] for call_ in service.audit.recorded] == ["isis"]
+    if command != "ask":
+        assert result.meta["kb"]["mission"] == "isis"
+
+
+def test_067_a_mission_is_read_with_the_client_of_the_given_configuration(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    first = _create_kb_address_config("https://kb.example")
+    second = _create_kb_address_config("https://kb2.example")
+    second.mission = "other"
+    # The project has another configuration than the one that the command
+    # read: the row is read with the client of the one that the command read.
+    support = _create_kb_support(second)
+    client_configs: List[Any] = []
+
+    def read_mission(client: Any, *_: Any, **__: Any) -> Dict[str, Any]:
+        client_configs.append(client._config)  # noqa: SLF001
+        return {"code": "isis"}
+
+    monkeypatch.setattr(kb_support, "mission_row", read_mission)
+
+    row = support.mission(Principal(user="anna", groups=("g",)), first)
+
+    assert row == {"code": "isis"}
+    assert client_configs == [first]
+    assert support.meta(Gathered(), first)["kb"]["mission"] == "isis"
+    assert support.meta(Gathered())["kb"]["mission"] == "other"

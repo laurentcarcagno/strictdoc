@@ -817,7 +817,8 @@ class ProjectCreator:
         The server may have made the project although the answer was lost:
         read it. The project of the account is the result; an absent project,
         or one of somebody else, is a refusal; an unreadable answer is an
-        unknown state, which keeps the folder.
+        unknown state, which keeps the folder. So is a project without a
+        creator, or an account without a number: the project may be ours.
         """
         try:
             project = work.client.projects.get(work.full_path)

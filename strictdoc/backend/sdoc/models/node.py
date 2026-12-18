@@ -138,9 +138,6 @@ class SDocNodeField:
     def is_document_origin(self) -> bool:
         return self.origin == SDocNodeFieldOrigin.DOCUMENT
 
-    def mark_as_source_origin(self) -> None:
-        self.origin = SDocNodeFieldOrigin.SOURCE
-
 
 @auto_described
 class SDocNode(SDocNodeIF):

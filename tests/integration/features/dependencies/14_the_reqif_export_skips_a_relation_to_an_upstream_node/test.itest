@@ -1,0 +1,13 @@
+RUN: %rm %T
+
+RUN: %strictdoc export %S/input --formats reqif-sdoc --output-dir %T 2>&1 | filecheck %s --dump-input=fail
+CHECK: warning: SW-001: the relation to SYS:REQ-001 is not resolved, because this command does not load the dependencies.
+CHECK-NOT: Traceback
+
+RUN: reqif validate --use-reqif-schema %T/reqif/output.reqif
+
+RUN: %cat %T/reqif/output.reqif | filecheck %s --dump-input=fail --check-prefix CHECK-REQIF
+CHECK-REQIF: SW-001
+CHECK-REQIF: SW-002
+CHECK-REQIF: <SPEC-RELATION IDENTIFIER
+CHECK-REQIF-NOT: <SPEC-RELATION IDENTIFIER

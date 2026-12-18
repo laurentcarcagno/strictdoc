@@ -28,6 +28,7 @@ depuis, vérifier les chemins cités avant de s'y fier.
 | 11 | [11-tests-qualite-build.md](11-tests-qualite-build.md) | Invoke, niveaux de test, lint, CI, distribution | lancer ou écrire un test, publier |
 | 12 | [12-conventions-et-recettes.md](12-conventions-et-recettes.md) | règles AGENTS et SDG, Git, pièges, recettes pas à pas | avant de coder ; « comment ajouter... » |
 | 13 | [13-dependances-entre-projets.md](13-dependances-entre-projets.md) | `strictdoc_dependencies.json`, cache miroir, documents amont en lecture seule, nouvelles éditions, écran, tableau de bord du poste | suivre un document d'un autre projet, `ALIAS:UID`, le cache des éditions |
+| 14 | [14-application-poste.md](14-application-poste.md) | fenêtre pywebview, un serveur par projet, porte, file d'envoi, catalogue, Keycloak, rôles, synchronisation, fermeture, limites connues | l'application poste (`strictdoc desktop`), sa connexion, son envoi ou ses limites |
 
 ## Je cherche...
 
@@ -50,6 +51,9 @@ depuis, vérifier les chemins cités avant de s'y fier.
 | Ajouter un écran de feature avec barre latérale et en-tête | 06 « Écrans de feature dans le cadre du projet » ; 12 « Ajouter un écran de feature dans le cadre du projet » | `export/html/generators/view_objects/app_screen_view_object.py`, `features/item_page/router.py` |
 | Entrées et groupes de la barre latérale | 06 « Barre latérale en groupes » | `export/html/templates/_shared/nav.jinja.html` |
 | Page d'un item (liens, commentaires, historique) | 08 « Page d'un item » | `features/item_page/` |
+| Fonctionnement de l'application poste (accueil, projets ouverts, connexion Keycloak, file d'envoi) | 14 « Vue d'ensemble » | `strictdoc/commands/desktop_command.py`, `features/desktop/home_app.py`, `project_servers.py`, `send_queue.py` |
+| Rôle d'un utilisateur sur un projet (groupes Keycloak) | 14 « Catalogue et rôles » ; 08 « Rôles et identité » | `features/roles/role_service.py`, `features/desktop/catalog_cache.py` |
+| Ce que l'application poste ne fait pas, ce qui n'est pas vérifié | 14 « Limites connues », « Non vérifié » | `architecture/14-application-poste.md` |
 | Versions d'un document (étiquettes `<UID>/<édition>`, comparaison) | 08 « Versions d'un document » et « Git » | `features/document_versions/service.py` (`commit_of_tag`), `features/git_config/document_version.py` (`find_latest_version`), `versioning.py` |
 | Recherche par UID exact, facettes | 07 « search » | `features/search/facets.py` |
 | Action grisée selon le rôle, page 403 | 08 « Rôles et identité » | `features/roles/assets/roles/role_gating.js`, `enforcement.py` |

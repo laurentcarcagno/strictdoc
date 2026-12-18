@@ -69,8 +69,13 @@ class KBSupport:
     def config(self) -> Optional[KBConfig]:
         return self._service.llm.kb
 
-    def client(self) -> KBClient:
-        config = self.config
+    def client(self, config: Optional[KBConfig] = None) -> KBClient:
+        """
+        The client for the given configuration, or for the current one of
+        the project when none is given.
+        """
+        if config is None:
+            config = self.config
         if config is None:
             self._client = None
             self._missions.clear()
@@ -86,9 +91,16 @@ class KBSupport:
         config = self.config
         return config is not None and command_name in config.commands
 
-    def mission(self, principal: Principal) -> Optional[Dict[str, Any]]:
-        """The mission as this person sees it; None when they do not see it."""
-        config = self.config
+    def mission(
+        self, principal: Principal, config: Optional[KBConfig] = None
+    ) -> Optional[Dict[str, Any]]:
+        """
+        The mission as this person sees it; None when they do not see it. It
+        is read for the given configuration, or for the current one of the
+        project when none is given.
+        """
+        if config is None:
+            config = self.config
         if config is None:
             self._missions.clear()
             raise AssistError(400, KB_ENDED_MESSAGE)
@@ -104,7 +116,7 @@ class KBSupport:
             cached_row: Optional[Dict[str, Any]] = cached[1]
             return cached_row
         row = mission_row(
-            self.client(), config, principal.user, principal.groups
+            self.client(config), config, principal.user, principal.groups
         )
         self._missions[key] = (now, row, config)
         return row
@@ -122,7 +134,7 @@ class KBSupport:
             raise AssistError(400, "Say what to look for: /kb <question>")
         gathered = Gathered()
         try:
-            row = self.mission(principal)
+            row = self.mission(principal, config)
         except KBError as exception_:
             raise AssistError(502, str(exception_)) from exception_
         if row is None:
@@ -132,7 +144,7 @@ class KBSupport:
                 "knowledge base.",
             )
         gathered = retrieve(
-            client=self.client(),
+            client=self.client(config),
             config=config,
             user=principal.user,
             groups=principal.groups,
@@ -160,7 +172,7 @@ class KBSupport:
         result = AssistResult(
             command="kb", message=message, warnings=list(gathered.notes)
         )
-        result.meta = self.meta(gathered)
+        result.meta = self.meta(gathered, config)
         return result
 
     def cite_command(
@@ -179,13 +191,13 @@ class KBSupport:
         if "get_requirement" not in config.tools:
             raise AssistError(403, "This project does not allow /cite.")
         try:
-            if self.mission(principal) is None:
+            if self.mission(principal, config) is None:
                 raise AssistError(
                     403,
                     f"You have no access to the mission {config.mission} of "
                     "the knowledge base.",
                 )
-            found = self.client().call(
+            found = self.client(config).call(
                 "get_requirement",
                 {"req_id": identifier, "mission": config.mission},
                 user=principal.user,
@@ -253,7 +265,7 @@ class KBSupport:
             ],
         )
         gathered.sources.append(citation_line(citation))
-        result.meta = self.meta(gathered)
+        result.meta = self.meta(gathered, config)
         return result
 
     def check_command(
@@ -283,7 +295,7 @@ class KBSupport:
         gathered = Gathered(retrieval=True)
         current: Dict[str, Optional[KBResult]] = {}
         try:
-            if self.mission(principal) is None:
+            if self.mission(principal, config) is None:
                 raise AssistError(
                     403,
                     f"You have no access to the mission {config.mission} of "
@@ -299,7 +311,7 @@ class KBSupport:
                     "req_id": citation_.req_id,
                     "mission": config.mission,
                 }
-                result_ = self.client().call(
+                result_ = self.client(config).call(
                     "get_requirement",
                     arguments,
                     user=principal.user,
@@ -342,7 +354,7 @@ class KBSupport:
             command="kbcheck",
             message=message,
             findings=findings,
-            meta=self.meta(gathered),
+            meta=self.meta(gathered, config),
         )
 
     @staticmethod
@@ -382,8 +394,16 @@ class KBSupport:
         tool loop; any other provider gets a plain search (the user confirms
         it before it is sent).
         """
-        # One reading of the configuration for the whole command: it can go
-        # away while the command runs (the sign-in of the person ended).
+        # This reading gives the mission row, the client, the tools, the
+        # limits and the audit of the command, and mission() and client()
+        # get it: a configuration that is replaced or goes away while the
+        # command runs changes nothing for this command. The next command
+        # reads the new one. If the sign-in of the person ended, the next
+        # call of the base gets no token (the client asks the keeper at
+        # each call) and the command ends with a note. One call still
+        # reads the project again: the service calls meta() with no
+        # configuration after this method, so the mission name of that
+        # answer is the current one.
         config = self.config
         if config is None:
             ended = Gathered()
@@ -391,8 +411,8 @@ class KBSupport:
             return ended
         gathered_calls: Calls = []
         try:
-            row = self.mission(principal)
-            client = self.client()
+            row = self.mission(principal, config)
+            client = self.client(config)
         except (KBError, AssistError) as exception_:
             empty = Gathered()
             empty.notes.append(f"The knowledge base was not read: {exception_}")
@@ -472,8 +492,15 @@ class KBSupport:
                 note=record_.note,
             )
 
-    def meta(self, gathered: Gathered) -> Dict[str, Any]:
-        config = self.config
+    def meta(
+        self, gathered: Gathered, config: Optional[KBConfig] = None
+    ) -> Dict[str, Any]:
+        """
+        The knowledge base part of an answer, with the mission of the given
+        configuration, or of the current one when none is given.
+        """
+        if config is None:
+            config = self.config
         return {
             "kb": {
                 "mission": config.mission if config else "",

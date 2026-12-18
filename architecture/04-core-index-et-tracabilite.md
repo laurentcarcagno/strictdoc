@@ -271,7 +271,7 @@ les objets et sur l'index.
 | `textx.py` | `drop_textx_meta`, `preserve_source_location_data` |
 | `cast.py`, `string.py`, `sorting.py`, `ordered_set.py`, `md5.py`, `sha256.py`, `lxml.py`, `net.py`, `shard.py`, `path_filter.py` | petits utilitaires |
 | `auto_described.py` | décorateur `__repr__` automatique |
-| `file_stats.py`, `diff.py`, `math.py`, `coverage.py` | statistiques de fichiers, diff, hook de couverture |
+| `diff.py`, `math.py`, `coverage.py` | diff, calculs, hook de couverture |
 
 ## Environnement (`core/environment.py`)
 

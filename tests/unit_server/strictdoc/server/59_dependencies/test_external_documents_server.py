@@ -9,6 +9,7 @@ from urllib.parse import unquote
 import pytest
 from bs4 import BeautifulSoup
 from fastapi.testclient import TestClient
+from httpx import Response
 
 from strictdoc.commands.server_config import ServerCommandConfig
 from strictdoc.core.project_config import (
@@ -121,6 +122,23 @@ RELATIONS:
 - TYPE: Parent
   VALUE: SYS:REQ-001
 """
+HARDWARE_MID = "f2" * 16
+HARDWARE_NODE_MID = "f3" * 16
+HARDWARE_DOCUMENT = f"""[DOCUMENT]
+MID: {HARDWARE_MID}
+TITLE: Hardware
+OPTIONS:
+  ENABLE_MID: True
+
+[REQUIREMENT]
+MID: {HARDWARE_NODE_MID}
+UID: HW-001
+TITLE: Hardware one
+STATEMENT: A hardware statement.
+"""
+LOCAL_DOCUMENT_WITH_HARDWARE_LINK = LOCAL_DOCUMENT.replace(
+    "VALUE: SYS:REQ-001", "VALUE: HW-001"
+)
 LOCAL_DOCUMENT_WITH_ROLES = f"""[DOCUMENT]
 MID: {LOCAL_MID}
 TITLE: Software
@@ -190,6 +208,7 @@ def _setup(
     local_document: str = LOCAL_DOCUMENT,
     assistant: bool = False,
     dependencies_text: Optional[str] = None,
+    other_documents: Optional[Dict[str, str]] = None,
 ) -> Tuple[TestClient, Path, Path]:
     """
     A project that depends on an edition of SYS-SPEC. Returns the client, the
@@ -198,6 +217,10 @@ def _setup(
     input_path = root / "input"
     input_path.mkdir(parents=True)
     (input_path / "software.sdoc").write_text(local_document, encoding="utf8")
+    for name_, text_ in (
+        other_documents if other_documents is not None else {}
+    ).items():
+        (input_path / name_).write_text(text_, encoding="utf8")
     (input_path / DEPENDENCIES_FILE_NAME).write_text(
         dependencies_text
         if dependencies_text is not None
@@ -921,3 +944,138 @@ def test_467_the_menu_of_an_upstream_document_has_no_write_entry(
         headers=ADMIN,
     )
     assert opened.status_code == 200, opened.text
+
+
+def test_468_the_reqif_export_of_a_document_skips_a_relation_to_an_upstream_node(
+    tmp_path: Path,
+) -> None:
+    client, _, _ = _setup(tmp_path, fetched=True)
+
+    response = client.get(f"/reqif/export_document/{LOCAL_MID}", headers=ADMIN)
+
+    assert response.status_code == 200, response.text
+    assert "SW-001" in response.text
+    assert "<SPEC-RELATION IDENTIFIER" not in response.text
+
+
+def test_468_a_the_reqif_export_of_a_document_skips_a_relation_to_another_one(
+    tmp_path: Path,
+) -> None:
+    client, _, _ = _setup(
+        tmp_path,
+        local_document=LOCAL_DOCUMENT_WITH_HARDWARE_LINK,
+        other_documents={"hardware.sdoc": HARDWARE_DOCUMENT},
+    )
+
+    response = client.get(f"/reqif/export_document/{LOCAL_MID}", headers=ADMIN)
+
+    assert response.status_code == 200, response.text
+    assert "SW-001" in response.text
+    assert "HW-001" not in response.text
+    assert "<SPEC-RELATION IDENTIFIER" not in response.text
+
+
+def test_468_b_the_reqif_export_of_the_tree_works_without_the_edition(
+    tmp_path: Path,
+) -> None:
+    client, _, _ = _setup(tmp_path, fetched=False)
+
+    response = client.get("/reqif/export_tree", headers=ADMIN)
+
+    assert response.status_code == 200, response.text
+    assert "SW-001" in response.text
+    assert "<SPEC-RELATION IDENTIFIER" not in response.text
+
+
+def test_468_c_the_reqif_export_of_the_tree_leaves_out_the_upstream_documents(
+    tmp_path: Path,
+) -> None:
+    client, _, _ = _setup(tmp_path, fetched=True)
+
+    response = client.get("/reqif/export_tree", headers=ADMIN)
+
+    assert response.status_code == 200, response.text
+    assert "SW-001" in response.text
+    assert "SYS:REQ-001" not in response.text
+    assert "The system shall work." not in response.text
+    assert "<SPEC-RELATION IDENTIFIER" not in response.text
+
+
+def test_469_document_settings_with_a_link_to_a_missing_upstream_target_are_saved(
+    tmp_path: Path,
+) -> None:
+    client, input_path, _ = _setup(tmp_path, fetched=False)
+
+    response = _save_config_with_link(client, "SYS:REQ-001")
+
+    assert response.status_code == 200, response.text
+    assert "does not exist" not in response.text
+    assert "REFERENCE: See [LINK: SYS:REQ-001]." in (
+        input_path / "software.sdoc"
+    ).read_text(encoding="utf8")
+
+
+def test_469_b_a_metadata_link_to_an_undeclared_alias_is_still_refused(
+    tmp_path: Path,
+) -> None:
+    client, input_path, _ = _setup(tmp_path, fetched=False)
+
+    response = _save_config_with_link(client, "XYZ:REQ-001")
+
+    assert response.status_code == 422, response.text
+    assert "METADATA value references a UID that does not exist" in (
+        response.text
+    )
+    assert (input_path / "software.sdoc").read_text(
+        encoding="utf8"
+    ) == LOCAL_DOCUMENT
+
+
+def test_469_c_an_invalid_dependency_file_is_named_for_a_metadata_link(
+    tmp_path: Path,
+) -> None:
+    client, input_path, _ = _setup(
+        tmp_path, fetched=False, dependencies_text=INVALID_DEPENDENCIES
+    )
+
+    response = _save_config_with_link(client, "SYS:REQ-001")
+
+    assert response.status_code == 422, response.text
+    assert "file of the dependencies is not valid" in response.text
+    assert "does not exist" not in response.text
+    assert (input_path / "software.sdoc").read_text(
+        encoding="utf8"
+    ) == LOCAL_DOCUMENT
+
+
+def test_469_d_a_metadata_link_to_a_loaded_upstream_node_is_registered(
+    tmp_path: Path,
+) -> None:
+    client, input_path, _ = _setup(tmp_path, fetched=True)
+    index = _get_context(client).export_action.traceability_index
+    upstream_node = index.get_node_by_uid("SYS:REQ-001")
+    assert index.get_incoming_links(upstream_node) is None
+
+    response = _save_config_with_link(client, "SYS:REQ-001")
+
+    assert response.status_code == 200, response.text
+    assert "REFERENCE: See [LINK: SYS:REQ-001]." in (
+        input_path / "software.sdoc"
+    ).read_text(encoding="utf8")
+    links = index.get_incoming_links(upstream_node)
+    assert links is not None
+    assert [link_.link for link_ in links] == ["SYS:REQ-001"]
+
+
+def _save_config_with_link(client: TestClient, target: str) -> Response:
+    """Saves the settings of the local document with one metadata link."""
+    return client.post(
+        "/actions/document/save_config",
+        data={
+            "document_mid": LOCAL_MID,
+            "document[TITLE]": "Software",
+            "metadata[new1][name]": "REFERENCE",
+            "metadata[new1][value]": f"See [LINK: {target}].",
+        },
+        headers=ADMIN,
+    )

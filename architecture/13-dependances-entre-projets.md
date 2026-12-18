@@ -222,6 +222,13 @@ Gardes (chacune a un test) :
   `edition_updates.json` si son arbre est là. Hors ligne ou en cas de refus, la
   proposition d'avant reste si son arbre est dans le cache ; une seule
   connexion est tentée par lancement (`is_offline`).
+- **Course connue.** Au démarrage du serveur web et après une synchronisation
+  de la page `/git`, la recherche (`refresh_web_dependencies`) tourne sans
+  verrou commun : deux recherches simultanées vont toutes deux au réseau, puis
+  écrivent `edition_updates.json` l'une après l'autre sous `get_cache_lock`.
+  Le dernier gagne, sans perte, puisque le fichier est un cache que la
+  recherche suivante corrige. Limite acceptée, écrite dans le guide
+  utilisateur (« Dependencies on other projects »).
 - **État** (`update_state.py`). Le fichier est un cache, pas une source de
   vérité : absent, lien, trop gros, pas du JSON ou version inconnue = rien. Une
   entrée ne compte que si elle nomme exactement une dépendance du projet et une

@@ -45,11 +45,6 @@ ul.requirement__link {
   content: '\2014';
 } */
 
-a.requirement__link-file::before,
-.requirement__link-file::before {
-  content: '</>';
-}
-
 a.requirement__link-parent::before {
   content: '\2190';
 }

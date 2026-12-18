@@ -644,6 +644,8 @@ the roles below it do.
 **Rationale**: A team gives each person the role that fits the work. Ordered roles let one
 rule name the lowest role that an action needs.
 
+**Comment**: Tests: `test_role_service.py::test_001`; `42_roles::test_001`.
+
 ### Role on a project from the Keycloak groups
 
 **MID**: 4964f025961f44bd84332627a497e8e0 \
@@ -660,6 +662,9 @@ and to the slashes at its ends.
 application. A group of another form gives nothing, so a stray group grants no
 access.
 
+**Comment**: Tests: `test_role_service.py::test_002`, `test_003`, `test_006`,
+`test_007`.
+
 ### Platform administrator
 
 **MID**: 8d2c1a62c46944cf90e8df32976c2aa9 \
@@ -672,6 +677,8 @@ belongs to the group `/strictdoc/_platform/admins`.
 **Rationale**: The administrators of the platform run all the projects. They do not need to
 join the groups of each one.
 
+**Comment**: Tests: `test_role_service.py::test_002`, `test_005`.
+
 ### Projects of a user
 
 **MID**: 0946051cd0e249c282dde63c3145a268 \
@@ -683,6 +690,8 @@ that user give a role.
 
 **Rationale**: The list of the projects of a user follows the groups and nothing else, so
 that Keycloak is the one place where access is decided.
+
+**Comment**: Tests: `test_role_service.py::test_004`.
 
 ### Comments on a document
 
@@ -697,17 +706,25 @@ reader.
 **Rationale**: A person may comment on one document without holding the reviewer role on
 the whole project. A name in a document gives no access to the project.
 
-### Publication needs the publisher role
+**Comment**: Tests: `test_role_service.py::test_008` to `test_011`.
+
+### Publication needs the publisher role or the ownership
 
 **MID**: d312dc09955e4596ace20375e96e944a \
 **UID**: SDOC-SRS-1266 \
 **Status**: Active
 
-**Statement**: StrictDoc's web server shall refuse the publication of a version to a user
-whose role on the project is below publisher.
+**Statement**: StrictDoc's web server shall let a publisher, an administrator
+and an author whom the `OWNERS` metadata of the document names publish a version
+of that document, and shall refuse the publication of a version to any other
+user (see SDOC-SRS-1340).
 
-**Rationale**: A published version fixes a state of the documents for everybody. It has a
-role of its own between author and administrator.
+**Rationale**: A published version fixes a state of the documents for everybody.
+It has a role of its own between author and administrator. The owner of a
+document may publish that document without the role on the whole project.
+
+**Comment**: Tests: `42_roles::test_004`, `test_013`;
+`test_role_service.py::test_012`.
 
 ### Roles of the projects of a registry
 
@@ -724,6 +741,11 @@ is its `project_path`, or its slug.
 **Rationale**: Two projects that share a group path would share their roles. The refusal
 stops a registry that would give a user access to the wrong project.
 
+**Comment**: Tests: `test_registry_roles.py::test_001` to `test_003`;
+`test_role_service.py::test_015`; `41_identity::test_012`;
+`test_dispatcher.py::test_007`; `projects/test_registry.py::test_015`,
+`test_016`, `test_018` to `test_021`.
+
 ### Platform administrator of the web server
 
 **MID**: bd77d013d87e462bb78791c1b81598f6 \
@@ -737,6 +759,9 @@ project.
 **Rationale**: The creation of a project and the administration of all of them are one
 duty. The platform group holds it.
 
+**Comment**: Tests: `test_membership.py::test_001` to `test_003`;
+`test_registry_roles.py::test_001`; `test_role_service.py::test_016`.
+
 ### Members of the project store give no role
 
 **MID**: 4645b92d37ce4366bf09a0033ef681ab \
@@ -749,6 +774,9 @@ shall offer no way to write members.
 
 **Rationale**: The groups of Keycloak are the only source of roles. A second list of members
 would disagree with them.
+
+**Comment**: Tests: `test_membership.py::test_004`, `test_008`, `test_014`;
+`test_store_and_reviewers.py::test_001`.
 
 ### Read-only list of the members
 
@@ -765,6 +793,10 @@ no access to Keycloak.
 **Rationale**: The administrator sees who holds each role without a second place to edit.
 The groups are managed in Keycloak.
 
+**Comment**: Tests: `test_membership.py::test_005`, `test_010` to `test_012`;
+`test_directory.py::test_001` to `test_006`; `test_role_service.py::test_014`;
+`test_french.py::test_002`.
+
 ### Reviewers of a document are members
 
 **MID**: 840873235c7a45deb2eb934d452618d1 \
@@ -778,6 +810,8 @@ no role group of the project and is not a platform administrator.
 **Rationale**: A name that no group knows could never comment. The refusal shows the
 mistake when the name is typed.
 
+**Comment**: Tests: `test_membership.py::test_006`, `test_015`.
+
 ### Archived project
 
 **MID**: 28665bdd2b004fd28cbf3e5c1f36ea79 \
@@ -789,6 +823,9 @@ role on an archived project the reader role there, platform administrators
 included.
 
 **Rationale**: An archived project is closed. Nobody changes it, whatever their role.
+
+**Comment**: Tests: `projects/test_registry.py::test_013`;
+`test_role_service.py::test_015`.
 
 ### Roles option of a registry project
 
@@ -803,6 +840,9 @@ option.
 **Rationale**: The roles of a project come from its groups. The warning tells the
 administrator that the option has no effect.
 
+**Comment**: Tests: `projects/test_registry.py::test_008`, `test_014`,
+`test_017`; `test_registry_roles.py::test_001`.
+
 ### Roles option of a server with one project
 
 **MID**: cf6b10258e5747ab8e1644aed303caf1 \
@@ -815,6 +855,9 @@ names of the groups exactly.
 
 **Rationale**: A server with one project has no project path. It keeps the flat group names
 of its own configuration.
+
+**Comment**: Tests: `test_role_service.py::test_017`; `42_roles` and
+`43_audit_and_gating` (unchanged).
 
 ## Desktop application
 
@@ -948,6 +991,9 @@ GitLab gives no role.
 **Rationale**: The web server and the desktop application read their roles from one
 directory of groups. GitLab only decides which projects the user can read.
 
+**Comment**: Tests: `test_oidc_keycloak.py::test_015`, `test_017`;
+`test_project_roles.py::test_003`; end-to-end `16_keycloak_roles::test_001`.
+
 ### Empty start screen with the project catalog
 
 **MID**: a067a7460fbd41b98441f641e22850b5 \
@@ -1018,6 +1064,9 @@ reachable.
 soon as they arrive. A failed update, for example with no network, is only
 written to the log: the user keeps working on the local copy.
 
+**Comment**: Tests: `test_project_servers.py::test_014`, `test_015`; end-to-end
+`03_switch_projects::test_004`.
+
 ### Sign-in through GitLab OAuth in the application window
 
 **MID**: 78dc36e9fbf341f29598d400ddc8bf94 \
@@ -1076,6 +1125,11 @@ catalog read for the same user.
 **Rationale**: A group can change while the application runs. Reading the role at each
 opening keeps the rights of the user in line with Keycloak, and a project on
 the computer stays usable offline.
+
+**Comment**: Tests: `test_project_roles.py::test_006`, `test_007`;
+`test_catalog_offline.py::test_004` to `test_010`;
+`test_oidc_keycloak.py::test_018`, `test_026` to `test_028`; end-to-end
+`06_roles`, `15_offline_catalog::test_001`, `test_002`.
 
 ### Author of the commits
 
@@ -1241,6 +1295,9 @@ SDOC-SRS-1335).
 agrees on. The publisher, the administrator and the owner of the document
 decide it.
 
+**Comment**: Tests: `42_roles::test_013`; `test_permissions.py::test_003`,
+`test_005`; `test_publish.py::test_014`, `test_023`; `53_git_config::test_012`.
+
 ### Rights on the merge in the desktop application
 
 **MID**: 22f8e397af5e48e1a5b1f9a8e0c88c98 \
@@ -1255,6 +1312,10 @@ server unchanged.
 
 **Rationale**: A user who edits a document must not stay blocked by a conflict on it. A
 reader only follows the work of the others.
+
+**Comment**: Tests: `test_sync.py::test_002`, `test_017`;
+`test_role_service.py::test_013`; `test_permissions.py::test_001`, `test_002`,
+`test_004`.
 
 ### Comparison of the published versions
 
@@ -1276,6 +1337,9 @@ shall stay unchanged.
 **Rationale**: An author wants to see what changed since the last published version, including
 the work in progress. The page must not expose Git revisions, so it accepts
 only the versions that the user knows.
+
+**Comment**: Tests: `test_comparison.py::test_037`, `test_038`; end-to-end
+`14_comparison::test_001`, `test_003`.
 
 ### Settings screen
 
@@ -1396,6 +1460,10 @@ that another realm or another application issued.
 **Rationale**: The roles of the user come from Keycloak. The realm and the client come from
 the settings file, and the application says when they are missing.
 
+**Comment**: Tests: `test_oidc_keycloak.py::test_001` to `test_005`, `test_007`,
+`test_011`, `test_012`, `test_020`; end-to-end `16_keycloak_roles::test_001`,
+`test_002`.
+
 ### Keycloak tokens
 
 **MID**: 25dd2c2469074ca1909819f144eccd09 \
@@ -1409,6 +1477,9 @@ settings file or in the catalog cache.
 
 **Rationale**: A token is a secret. The keyring is the one place where the application
 keeps one.
+
+**Comment**: Tests: `test_oidc_keycloak.py::test_008` to `test_010`, `test_021`,
+`test_022`.
 
 ### Catalog filtered by the groups
 
@@ -1424,6 +1495,9 @@ under the root group, compared without regard to case.
 **Rationale**: GitLab says which projects the user can read. Keycloak says which ones the
 user works in.
 
+**Comment**: Tests: `test_oidc_keycloak.py::test_014`, `test_016`;
+`test_gitlab_catalog.py::test_012`; end-to-end `16_keycloak_roles::test_003`.
+
 ### Same account in GitLab and Keycloak
 
 **MID**: 99a1ebd79364421e93407866dd1cefd5 \
@@ -1437,6 +1511,9 @@ the addresses are the same and Keycloak verified the one of its account.
 
 **Rationale**: The roles belong to a person. A Keycloak account of another person would give
 the roles of that person on the projects of this one.
+
+**Comment**: Tests: `test_oidc_keycloak.py::test_006`, `test_019`, `test_024`,
+`test_025`.
 
 ### Keycloak out of reach
 
@@ -1452,6 +1529,10 @@ whose roles came from the access level of GitLab.
 
 **Rationale**: A project that is on the computer must open without the network. An old cache
 holds roles of another origin and cannot be trusted.
+
+**Comment**: Tests: `test_oidc_keycloak.py::test_010`, `test_013`, `test_018`,
+`test_023`, `test_026` to `test_028`; `test_gitlab_catalog.py::test_010`,
+`test_011`; `test_catalog_offline.py` (unchanged).
 
 ### Rules of the sharing actions
 
@@ -1469,6 +1550,10 @@ author may commit is limited by SDOC-SRS-1281.
 **Rationale**: One table gives the lowest role of each action, so the web server and the
 desktop application cannot disagree.
 
+**Comment**: Tests: `test_role_service.py::test_013`;
+`test_permissions.py::test_001` to `test_004`; `test_sync.py::test_002`,
+`test_003`.
+
 ### Commits of a user who only comments
 
 **MID**: f0ade6ce261f4d47b2b5370048c376a1 \
@@ -1485,6 +1570,10 @@ not end, and a MID that changes or repeats.
 **Rationale**: A reviewer may comment and nothing else. The check reads the structure of the
 document before and after, not the lines.
 
+**Comment**: Tests: `test_comment_guard.py::test_001` to `test_008`,
+`test_003b`, `test_006b`, `test_011` to `test_015`;
+`test_comment_guard_commit.py::test_001`, `test_002`, `test_006` to `test_010`.
+
 ### Refused change stays on the disk
 
 **MID**: 682c1398bcc54c459a7bd124a5d0103e \
@@ -1500,6 +1589,10 @@ accepted.
 **Rationale**: The user must know what to do next. Losing the work would be worse than a
 refusal.
 
+**Comment**: Tests: `test_comment_guard.py::test_010`;
+`test_comment_guard_commit.py::test_002`, `test_005`, `test_011`;
+`test_project_status.py::test_008`, `test_015`.
+
 ### Threshold of the guard
 
 **MID**: 3e3586420f1a49c28577050c7705660c \
@@ -1514,6 +1607,10 @@ changes the application commits shall need that same role.
 **Rationale**: The limit of a commenting user is the limit of editing. One threshold avoids
 a role that edits in the page and cannot commit.
 
+**Comment**: Tests: `test_comment_guard.py::test_009`;
+`test_comment_guard_commit.py::test_003`; `test_role_service.py::test_013`;
+`test_project_gate.py::test_028`, `test_029`, `test_031`.
+
 ### Folder given to a commit
 
 **MID**: ed527612bcc14538ad9c509641f47939 \
@@ -1526,6 +1623,8 @@ submodule as a new file.
 
 **Rationale**: A folder must not hide a file that the rule would refuse. A repository inside
 a project is not a document.
+
+**Comment**: Tests: `test_comment_guard_commit.py::test_004`, `test_004b`.
 
 ### Header of a comment of a person
 
@@ -1540,6 +1639,8 @@ changes.
 
 **Rationale**: A person must not give a comment the mark of an AI draft. The mark changes
 how the comment is treated.
+
+**Comment**: Tests: `test_comment_guard.py::test_016` to `test_019`.
 
 ### Comments of a reviewer are sent
 
@@ -1556,6 +1657,9 @@ update.
 **Rationale**: A comment that stays on one computer helps nobody. The commit
 guard already
 limits what leaves.
+
+**Comment**: Tests: `test_send_queue.py::test_015`; `test_sync.py::test_011`;
+end-to-end `17_shared_comments::test_001`.
 
 ### Reader named in REVIEWERS
 
@@ -1575,6 +1679,11 @@ a user name in `REVIEWERS` without a project role shall give no right.
 gave. The project
 role stays the floor.
 
+**Comment**: Tests: `44_comments::test_004`, `test_013`;
+`test_comment_guard_commit.py::test_012`, `test_013`;
+`test_membership.py::test_007`; `test_role_service.py::test_011`; end-to-end
+`17_shared_comments::test_002`, `test_003`.
+
 ### Sending a commit that the server does not have
 
 **MID**: bce50646c48c440a8756e16f664705f4 \
@@ -1589,6 +1698,8 @@ it or not, and a commit from another address shall block the whole sending.
 **Rationale**: The server must not receive a commit under another name. The
 guard sees only the
 commits of the application, which is a known limit.
+
+**Comment**: Tests: `test_send_queue.py::test_006`, `test_007`.
 
 ### Merge of the comments of a node
 
@@ -1605,6 +1716,11 @@ change to its text or with the comments of the other side.
 **Rationale**: Two people who review the same document must not block each
 other.
 
+**Comment**: Tests: `test_merge_comments.py::test_001`, `test_002`, `test_004`,
+`test_010`, `test_012`, `test_020`, `test_023` to `test_027`, `test_030`,
+`test_031`, `test_049`; `test_sync_service.py::test_014`;
+`test_sync.py::test_057`; end-to-end `17_shared_comments::test_004`, `test_005`.
+
 ### Comment changed on one side and deleted on the other
 
 **MID**: f4fe0c41f6cf4bb8837f03262b9d43d2 \
@@ -1620,6 +1736,9 @@ field that both sides changed. A comment without a header shall stay text.
 **Rationale**: Losing a review remark without a word is worse than keeping one
 that somebody
 deleted.
+
+**Comment**: Tests: `test_merge_comments.py::test_003`, `test_013` to
+`test_015`, `test_018`.
 
 ### Node deleted on one side and commented on the other
 
@@ -1638,6 +1757,9 @@ and changed there is the accepted limit: it counts as a deletion.
 one file at a
 time.
 
+**Comment**: Tests: `test_merge_comments.py::test_016`, `test_032`, `test_035`,
+`test_050`; `test_sync_service.py::test_016`, `test_020`.
+
 ### Order of the merged comments
 
 **MID**: 05216d51b1924549b8cb11de8c7c8197 \
@@ -1651,6 +1773,9 @@ result shall not depend on which side is the local one, and the comments shall
 keep their place in the node.
 
 **Rationale**: The same merge on two computers must give the same file.
+
+**Comment**: Tests: `test_merge_comments.py::test_010`, `test_011`, `test_019`,
+`test_036`; end-to-end `17_shared_comments::test_005`.
 
 ### Merge for a reader or a reviewer
 
@@ -1672,6 +1797,12 @@ for an author.
 is better than a
 lost comment.
 
+**Comment**: Tests: `test_sync.py::test_012`, `test_013`, `test_040`, `test_057`
+to `test_073`; `test_merge_comments.py::test_017`, `test_021`, `test_022`,
+`test_028`, `test_029`, `test_033`, `test_034`, `test_040` to `test_048`;
+`test_sync_service.py::test_015`, `test_017` to `test_019`, `test_021` to
+`test_024`; end-to-end `17_shared_comments::test_004`, `10_sync::test_001`.
+
 ### Open comments in the project tree
 
 **MID**: 8a1cc520d9204384859c38d3332aa480 \
@@ -1688,6 +1819,10 @@ its own nodes only.
 **Rationale**: The reader sees where the review work is without opening each
 document.
 
+**Comment**: Tests: `test_open_comment_counts.py::test_001` to `test_003`;
+`44_comments::test_014`, `test_020`; end-to-end
+`navigation/project_tree_open_comments`.
+
 ### Count of open comments from the index
 
 **MID**: 895db5b614b1478f835c8078fb4c7e50 \
@@ -1701,6 +1836,9 @@ or the stat of its file changed or when a route of the comments changed it.
 
 **Rationale**: The tree is drawn on each page. It must stay cheap.
 
+**Comment**: Tests: `test_open_comment_counts.py::test_004` to `test_008`;
+`44_comments::test_017`, `test_018`, `test_021`.
+
 ### Count that follows the changes
 
 **MID**: 15c29af3f57f4474bd05b7b2e0cc3af2 \
@@ -1713,6 +1851,9 @@ when a comment is added, resolved, reopened or deleted, and after a
 synchronization it shall count the comments received.
 
 **Rationale**: A stale number sends people to documents with nothing to do.
+
+**Comment**: Tests: `44_comments::test_015`; `54_git_sync::test_009`; end-to-end
+`navigation/project_tree_open_comments`.
 
 ### Count for every role
 
@@ -1729,6 +1870,8 @@ feature there shall be no route (status 412) and no badge.
 projects
 unchanged.
 
+**Comment**: Tests: `44_comments::test_016`, `test_019`.
+
 ### Translated badge
 
 **MID**: e2d3c3495d064730b8aecc8dc1bfff65 \
@@ -1740,6 +1883,9 @@ the badge of
 open comments, with the plural.
 
 **Rationale**: A badge that only one language reads fails the other users.
+
+**Comment**: Tests: `test_open_comment_counts.py::test_009`;
+`test_i18n.py::test_008`.
 
 ### Close a project from the home screen
 
@@ -1757,8 +1903,9 @@ and ask for no folder when the project is opened again.
 the folder.
 
 **Comment**: Tests: `test_project_opening.py::test_017`,
-`test_project_closing.py::test_007`,
-`test_008`; end-to-end `18_project_folders::test_001`.
+`test_project_closing.py::test_007`, `test_008`; end-to-end
+`18_project_folders::test_001`; `test_project_closing.py::test_007b`,
+`test_007c`, `test_007d`, `test_007e`.
 
 ### Refusal of close, forget and change of folder
 
@@ -1777,7 +1924,8 @@ being opened.
 home screen.
 
 **Comment**: Tests: `test_project_closing.py::test_005`, `test_006`;
-`test_project_opening.py::test_018`, `test_022`, `test_030`.
+`test_project_opening.py::test_018`, `test_022`, `test_030`;
+`test_project_closing.py::test_006b`; `test_project_opening.py::test_022b`.
 
 ### Forget a project
 
@@ -1798,9 +1946,11 @@ anything in its
 folder.
 
 **Comment**: Tests: `test_project_opening.py::test_016`, `test_019`, `test_020`,
-`test_021`;
-`test_project_closing.py::test_001` to `test_004`;
-`test_send_queue.py::test_035`; end-to-end `18_project_folders::test_002`.
+`test_021`; `test_project_closing.py::test_001` to `test_004`;
+`test_send_queue.py::test_035`; end-to-end `18_project_folders::test_002`;
+`test_send_queue.py::test_036`, `test_036b`;
+`test_project_servers.py::test_016`, `test_017`, `test_018`, `test_019`;
+`test_project_closing.py::test_009`, `test_010`.
 
 ### Open again a forgotten project
 
@@ -1841,7 +1991,7 @@ address, would send changes to the wrong place.
 
 **Comment**: Tests: `test_workspace.py::test_027` to `test_032`;
 `test_project_opening.py::test_025` to `test_028`; end-to-end
-`18_project_folders::test_003`.
+`18_project_folders::test_003`; `test_workspace.py::test_034`, `test_034b`.
 
 ### Effect of a change of folder
 
@@ -1858,7 +2008,7 @@ sent and the pending choice of the old folder.
 **Rationale**: The user must know what stays behind before leaving a folder.
 
 **Comment**: Tests: `test_project_opening.py::test_024`, `test_029`; end-to-end
-`18_project_folders::test_003`.
+`18_project_folders::test_003`; `test_project_opening.py::test_029b`.
 
 ### Projects kept but not in the catalog
 
@@ -1875,7 +2025,8 @@ are open and *Forget*.
 closing and
 forgetting.
 
-**Comment**: Tests: `test_home_app.py::test_011`, `test_012`.
+**Comment**: Tests: `test_home_app.py::test_011`, `test_012`;
+`test_home_app.py::test_012b`.
 
 ### Translation of the folder actions
 
@@ -1911,8 +2062,8 @@ hidden when its list is empty.
 the home screen.
 
 **Comment**: Tests: `test_project_switch.py::test_001`, `test_002`, `test_009`,
-`test_013`;
-end-to-end `19_project_picker::test_001`.
+`test_013`; end-to-end `19_project_picker::test_001`;
+`test_project_switch.py::test_008`; end-to-end `19_project_picker::test_004`.
 
 ### Switch project without the home screen
 
@@ -1930,8 +2081,8 @@ and role, folder present, copy of this project), then shown.
 **Rationale**: The checks must not depend on the way the user reaches a project.
 
 **Comment**: Tests: `test_project_switch.py::test_003`, `test_004`, `test_011`;
-end-to-end
-`19_project_picker::test_001`, `test_002`.
+end-to-end `19_project_picker::test_001`, `test_002`;
+`test_project_switch.py::test_016`.
 
 ### State of the project that is left
 
@@ -2015,8 +2166,8 @@ platform
 administrators.
 
 **Comment**: Tests: `test_project_creation.py::test_006`, `test_012`,
-`test_013`, `test_027`;
-end-to-end `20_create_project::test_002`.
+`test_013`, `test_027`; end-to-end `20_create_project::test_002`;
+`test_project_creation.py::test_032`, `test_033`.
 
 ### Rules for the path, the title and the folder of a new project
 
@@ -2037,7 +2188,8 @@ folder of another project of the computer. Each refusal shall give its reason.
 folders of the
 server.
 
-**Comment**: Tests: `test_project_creation.py::test_001` to `test_004`.
+**Comment**: Tests: `test_project_creation.py::test_001` to `test_004`;
+`test_project_creation.py::test_029`.
 
 ### Refusal of a creation by the server state
 
@@ -2055,8 +2207,8 @@ shall never create a folder above the root.
 leave the root.
 
 **Comment**: Tests: `test_project_creation.py::test_008` to `test_011`,
-`test_020`; end-to-
-end `20_create_project::test_003`.
+`test_020`; end-to- end `20_create_project::test_003`;
+`test_project_creation.py::test_034`.
 
 ### Keycloak groups of a new project
 
@@ -2095,8 +2247,9 @@ short and
 narrow.
 
 **Comment**: Tests: `test_oauth_gitlab.py::test_037`;
-`test_project_creation.py::test_015`,
-`test_017`, `test_018`; end-to-end `20_create_project::test_001`.
+`test_project_creation.py::test_015`, `test_017`, `test_018`; end-to-end
+`20_create_project::test_001`; `test_project_creation.py::test_028`, `test_035`,
+`test_037`.
 
 ### Steps of a successful creation
 
@@ -2139,8 +2292,8 @@ the project again, and an unknown state shall keep the folder and say so.
 guessing.
 
 **Comment**: Tests: `test_project_creation.py::test_019` to `test_025`;
-end-to-end
-`20_create_project::test_004`.
+end-to-end `20_create_project::test_004`; `test_project_creation.py::test_023b`,
+`test_023c`, `test_036`, `test_038`.
 
 ### Translation of the creation
 
@@ -2156,7 +2309,8 @@ shall not name GitLab or the words of the version tool.
 GitLab.
 
 **Comment**: Tests: `test_project_creation.py::test_026`; end-to-end
-`20_create_project::test_001`; `11_wording` unchanged and passing.
+`20_create_project::test_001`; `11_wording` unchanged and passing;
+`test_project_creation.py::test_030`, `test_031`.
 
 ### State before the updates
 
@@ -2180,7 +2334,8 @@ must give way to
 the next update.
 
 **Comment**: Tests: `test_last_update.py::test_001`, `test_002`, `test_005`;
-`test_sync.py::test_074` to `test_079`.
+`test_sync.py::test_074` to `test_079`; `test_last_update.py::test_004`,
+`test_006` to `test_009`; `test_sync.py::test_081` to `test_083`.
 
 ### Comparison with the state before the updates
 
@@ -2201,7 +2356,7 @@ the user saved in the meantime shall be part of the comparison.
 visit.
 
 **Comment**: Tests: `test_comparison.py::test_028`, `test_029`; end-to-end
-`10_sync::test_006`, `test_007`.
+`10_sync::test_006`, `test_007`; `test_comparison.py::test_034` to `test_036`.
 
 ### No state to compare
 
@@ -2290,7 +2445,7 @@ tags or to the other documents.
 without freezing the others.
 
 **Comment**: Tests: `test_versioning_documents.py::test_05`, `test_06`,
-`test_07`, `test_08`, `test_10`
+`test_07`, `test_08`, `test_10`; `test_versioning_documents.py::test_12`
 
 ### Identifier of a document in the name of its editions
 
@@ -2350,7 +2505,8 @@ editions of another document.
 old tags do not disappear.
 
 **Comment**: Tests: `test_document_version_list.py::test_02` to `test_04`,
-`57_document_versions::test_009` to `test_013`
+`57_document_versions::test_009` to `test_013`;
+`test_document_version_list.py::test_07`; `57_document_versions::test_014`
 
 ### Screens of a document without edition
 
@@ -2405,7 +2561,9 @@ send it alone to the server. It shall never continue the old project tags.
 
 **Comment**: Tests: `test_publish.py::test_001`, `test_002`, `test_003`,
 `test_013`, `test_014`, `test_028`; end-to-end `21_publish_document::test_001`,
-`11_wording`
+`11_wording`; `test_git_service.py::test_create_tag_refuses_an_existing_name`,
+`test_push_tag_refuses_a_name_that_is_not_a_tag`,
+`test_push_tag_sends_the_tag_not_a_reference_of_the_same_name`
 
 ### Documents that the desktop application does not publish
 
@@ -2424,7 +2582,8 @@ why, on the row of the document.
 **Rationale**: A refusal with a reason lets the user fix the document.
 
 **Comment**: Tests: `test_publish.py::test_025`, `test_026`, `test_027`,
-`test_029`; end-to-end `21_publish_document::test_001`
+`test_029`; end-to-end `21_publish_document::test_001`;
+`test_role_service.py::test_018`
 
 ### Who publishes a document in the desktop application
 
@@ -2501,7 +2660,9 @@ able to move a document in the tree.
 
 **Rationale**: An author may own documents, and the window then offers them.
 
-**Comment**: Tests: end-to-end `21_publish_document::test_002`, `test_003`
+**Comment**: Tests: end-to-end `21_publish_document::test_002`, `test_003`;
+end-to-end `21_publish_document::test_001` (menu opened by an administrator),
+`test_004`
 
 ### Version document on the web
 
@@ -2522,7 +2683,7 @@ in the repository that holds the document, and shall send it when the option
 versions.
 
 **Comment**: Tests: `53_git_config::test_011`, `test_005`, `test_014`,
-`test_018`
+`test_018`; `53_git_config::test_020`
 
 ### Who publishes a document on the web
 
@@ -2557,7 +2718,8 @@ reason and without creating a tag.
 
 **Rationale**: The reason tells the user what to change.
 
-**Comment**: Tests: `53_git_config::test_016`, `test_013`
+**Comment**: Tests: `53_git_config::test_016`, `test_013`;
+`53_git_config::test_019`, `test_021`, `test_022`
 
 ### Tag of a whole repository
 
@@ -2676,7 +2838,11 @@ stay read only.
 
 **Comment**: Tests: `test_comparison.py::test_041`, `test_042`;
 `57_document_versions::test_015` to `test_018`, `test_020`; end-to-end
-`14_comparison::test_003`
+`14_comparison::test_003`; `test_document_version_list.py::test_08`, `test_09`;
+`test_git_service.py::test_write_files_at_commit_uses_a_complete_tree_as_it_is`,
+`test_write_files_at_commit_writes_again_a_tree_cut_short`,
+`test_write_files_at_commit_refuses_what_is_not_a_commit_name`,
+`test_write_files_at_commit_gives_the_folder_of_a_sub_project`
 
 ### Cache of the version trees
 
@@ -2730,7 +2896,8 @@ document without edition shall stay what it was.
 **Rationale**: The three places must not name different versions.
 
 **Comment**: Tests: `test_document_version.py::test_09`, `test_10`, `test_01` to
-`test_08` (unchanged); `57_document_versions::test_019`, `test_008` (unchanged)
+`test_08` (unchanged); `57_document_versions::test_019`, `test_008` (unchanged);
+`test_document_version.py::test_11`
 
 ### Words of the comparison of editions
 
@@ -2748,7 +2915,8 @@ of the comparison shall show a word of Git.
 **Rationale**: The users are authors, not developers.
 
 **Comment**: Tests: `test_comparison.py::test_044`; end-to-end
-`14_comparison::test_003` (`_assert_no_word_of_git`)
+`14_comparison::test_003` (`_assert_no_word_of_git`);
+`test_comparison.py::test_045`
 
 ## Dependencies between projects
 
@@ -2799,7 +2967,7 @@ dependency keeps the check on a UID that does not exist.
 
 **Comment**: Tests: `test_dependency_file.py::test_002`, `test_011`, `test_012`,
 `test_021`; `test_external_documents.py::test_409_b`; integration
-`dependencies/13`, `commands/manage/new/14`
+`dependencies/13`, `commands/manage/new/14`; `test_dependency_file.py::test_024`
 
 ### Rules of the values of a dependency
 
@@ -2844,7 +3012,8 @@ value of the file.
 user to another server, or to write outside the cache.
 
 **Comment**: Tests: `test_dependency_file.py::test_003`, `test_013`, `test_014`;
-`test_dependency_locations.py::test_101`, `test_102`, `test_103`, `test_104`
+`test_dependency_locations.py::test_101`, `test_102`, `test_103`, `test_104`;
+`test_dependency_file.py::test_028`
 
 ### Stable rewriting of the dependencies file
 
@@ -2863,7 +3032,7 @@ a dependency shall change one line.
 write leaves the old file.
 
 **Comment**: Tests: `test_dependency_file.py::test_015`, `test_016`, `test_017`,
-`test_018`, `test_027`
+`test_018`, `test_027`; `test_dependency_file.py::test_026`
 
 ### Upstream identifiers with an alias
 
@@ -2901,7 +3070,7 @@ and of the loading of an upstream document shall be translated into French.
 
 **Comment**: Tests: `test_dependency_file.py::test_020`;
 `test_edition_fetch.py::test_217`; `test_external_documents.py::test_422`;
-`test_i18n.py::test_008`
+`test_i18n.py::test_008`; `test_dependency_file.py::test_025`
 
 ### Fetch of the followed edition
 
@@ -2922,7 +3091,7 @@ desktop and on the web server.
 **Rationale**: Git carries the editions; no other service is needed.
 
 **Comment**: Tests: `test_edition_fetch.py::test_201`, `test_203`, `test_208`;
-`test_desktop_fetch.py::test_301`, `test_305`
+`test_desktop_fetch.py::test_301`, `test_305`; `test_edition_fetch.py::test_221`
 
 ### Names in the cache of the dependencies
 
@@ -2959,7 +3128,8 @@ a mirror, message or file.
 **Rationale**: The token gives the rights of the user on the GitLab.
 
 **Comment**: Tests: `test_edition_fetch.py::test_208`, `test_209`, `test_210`;
-`test_desktop_fetch.py::test_301`, `test_302`, `test_304`
+`test_desktop_fetch.py::test_301`, `test_302`, `test_304`;
+`test_desktop_fetch.py::test_307`
 
 ### Fetch without network or token
 
@@ -3026,7 +3196,8 @@ and nothing shall be kept for it.
 
 **Rationale**: The desktop and the server run several requests.
 
-**Comment**: Tests: `test_edition_fetch.py::test_213`
+**Comment**: Tests: `test_edition_fetch.py::test_213`;
+`test_edition_fetch.py::test_222` to `test_227`
 
 ### No code from the upstream project
 
@@ -3046,7 +3217,7 @@ the upstream project.
 **Rationale**: An upstream repository is not trusted.
 
 **Comment**: Tests: `test_edition_fetch.py::test_211`, `test_212`, `test_220`;
-`test_desktop_fetch.py::test_306`, `test_308`
+`test_desktop_fetch.py::test_306`, `test_308`; `test_edition_fetch.py::test_218`
 
 ### Bounded cache of the dependencies
 
@@ -3106,7 +3277,8 @@ MIDs shall never collide with the ones of the project.
 **Rationale**: The prefix keeps the identifiers of the project unique.
 
 **Comment**: Tests: `test_external_documents.py::test_401`, `test_406`,
-`test_414`, `test_415`, `test_418`; integration `dependencies/06`
+`test_414`, `test_415`, `test_418`; integration `dependencies/06`;
+`test_external_documents.py::test_427`
 
 ### Relation to an upstream requirement
 
@@ -3127,7 +3299,8 @@ search and the page of the item shall link to the page of the frozen edition.
 
 **Comment**: Tests: `test_external_documents.py::test_405`, `test_419`;
 `test_external_documents_server.py::test_454`, `test_455`, `test_456`;
-integration `dependencies/01`, `08`
+integration `dependencies/01`, `08`;
+`test_external_documents_server.py::test_464`
 
 ### Dependency that cannot be loaded
 
@@ -3153,7 +3326,14 @@ dependency leaves relations to its alias, and they must not lock the project.
 
 **Comment**: Tests: `test_external_documents.py::test_407`, `test_408`,
 `test_409`, `test_409_b`, `test_410`, `test_411`, `test_412`, `test_413`,
-`test_426`; integration `dependencies/02` to `05`, `13`
+`test_426`; integration `dependencies/02` to `05`, `13`;
+`test_external_documents_server.py::test_468_a`, `test_468`, `test_468_b`,
+`test_468_c`, `test_469`, `test_469_b`, `test_469_c`, `test_469_d`; integration
+`dependencies/14`; `test_external_documents.py::test_405_b`, `test_423`,
+`test_424`, `test_428`; `test_external_documents_server.py::test_458`,
+`test_459`, `test_461`, `test_463`, `test_463_b`, `test_463_c`, `test_463_d`,
+`test_463_e`, `test_463_f`, `test_463_g`, `test_463_h`, `test_465`; integration
+`dependencies/09`, `10`, `11`
 
 ### Read-only upstream documents
 
@@ -3174,7 +3354,10 @@ them.
 **Rationale**: An edition is frozen; it belongs to another project.
 
 **Comment**: Tests: `test_external_documents_server.py::test_451`, `test_452`,
-`test_453`, `test_457`, `test_460`; `test_external_documents.py::test_421`
+`test_453`, `test_457`, `test_460`; `test_external_documents.py::test_421`;
+`test_external_documents.py::test_425`;
+`test_external_documents_server.py::test_462`, `test_462_b`, `test_466`,
+`test_466_a`, `test_466_b`, `test_467`
 
 ### Reading an edition is bounded
 
@@ -3193,7 +3376,9 @@ document.
 
 **Rationale**: An upstream tree is not trusted.
 
-**Comment**: Tests: `test_external_documents.py::test_416`
+**Comment**: Tests: `test_external_documents.py::test_416`;
+`test_external_documents.py::test_416_b` (ceiling of 20 000 files; the ceiling
+of 16 MiB is in `test_416`)
 
 ### Commands that load the dependencies
 
@@ -3214,7 +3399,10 @@ shall give a warning, and a link to any other alias shall stay an error.
 declared alias is a known case, not a typing mistake.
 
 **Comment**: Tests: `test_external_documents.py::test_417`, `test_426_b`;
-integration `dependencies/07`, `12`
+integration `dependencies/07`, `12`;
+`test_external_documents_server.py::test_468_a`, `test_468`, `test_468_b`,
+`test_468_c`, `test_469`, `test_469_b`, `test_469_c`, `test_469_d`; integration
+`dependencies/14`; integration `dependencies/11`
 
 ### New major edition of a followed document
 
@@ -3236,7 +3424,10 @@ give a notice. The index and the pages shall never open a connection.
 
 **Comment**: Tests: `test_edition_updates.py::test_601`, `test_602`, `test_603`,
 `test_604`; `test_edition_switch_server.py::test_661`, `test_662`;
-`test_edition_banner.py::test_627`; end-to-end `22_dependency_edition::test_001`
+`test_edition_banner.py::test_627`; end-to-end
+`22_dependency_edition::test_001`; `test_edition_switch_server.py::test_661_c`,
+`test_662_b`, `test_662_c`, `test_662_d`; `test_sync_dependencies.py::test_671`,
+`test_672`, `test_674` to `test_677`
 
 ### Proposed edition kept in the cache
 
@@ -3255,7 +3446,8 @@ validation.
 **Rationale**: The move to the new edition must need no network.
 
 **Comment**: Tests: `test_edition_updates.py::test_603`, `test_607`, `test_608`,
-`test_609`, `test_611`, `test_614`
+`test_609`, `test_611`, `test_614`; `test_edition_updates.py::test_614_b`,
+`test_617`, `test_618`
 
 ### Banner of a new edition
 
@@ -3276,7 +3468,8 @@ escaped. The desktop texts shall have no word of Git.
 **Rationale**: The reviewers see at once what moved upstream.
 
 **Comment**: Tests: `test_edition_banner.py::test_621`, `test_622`, `test_624`,
-`test_628`; end-to-end `22_dependency_edition::test_001`, `test_002`
+`test_628`; end-to-end `22_dependency_edition::test_001`, `test_002`;
+`test_edition_switch_server.py::test_663`
 
 ### Banner and invalid dependencies file
 
@@ -3296,7 +3489,8 @@ file.
 **Rationale**: The entries of a file that cannot be read would be lost.
 
 **Comment**: Tests: `test_edition_banner.py::test_625`;
-`test_edition_switch_server.py::test_652`, `test_655`
+`test_edition_switch_server.py::test_652`, `test_655`;
+`test_edition_updates.py::test_610`
 
 ### Move to the next edition by a publisher
 
@@ -3317,7 +3511,8 @@ button and shall be refused with status 403.
 
 **Comment**: Tests: `test_edition_banner.py::test_626`;
 `test_edition_switch_server.py::test_651`, `test_654`, `test_665`; end-to-end
-`22_dependency_edition::test_002`
+`22_dependency_edition::test_002`; `test_edition_switch_server.py::test_654_b`,
+`test_654_c`
 
 ### Effect of the move to a new edition
 
@@ -3378,7 +3573,8 @@ shall stay local until the push of the page `/git`.
 **Rationale**: The desktop sends its work as it can; the web user pushes by
 hand.
 
-**Comment**: Tests: `test_edition_switch_server.py::test_653`, `test_664`
+**Comment**: Tests: `test_edition_switch_server.py::test_653`, `test_664`;
+`test_edition_switch_server.py::test_654_d`
 
 ### Search for new editions without network
 
@@ -3396,7 +3592,8 @@ token. Its messages shall be in French.
 **Rationale**: Work offline must go on.
 
 **Comment**: Tests: `test_edition_updates.py::test_605`, `test_606`, `test_612`,
-`test_613`, `test_616`; `test_i18n.py::test_008`
+`test_613`, `test_616`; `test_i18n.py::test_008`;
+`test_sync_dependencies.py::test_673`
 
 ### Summary of the projects on the desktop home
 
@@ -3420,7 +3617,9 @@ project.
 
 **Comment**: Tests: `test_home_dashboard.py::test_020`, `test_021`, `test_024`;
 `test_home_app.py::test_014`, `test_015`; end-to-end
-`23_home_dashboard::test_001`
+`23_home_dashboard::test_001`; `test_home_dashboard.py::test_001` to `test_003`,
+`test_005`, `test_009` to `test_011`, `test_014`, `test_016`, `test_017`,
+`test_025`
 
 ### Summary read from the disk only
 
@@ -3439,7 +3638,7 @@ the summary after it.
 **Rationale**: Opening the application must stay fast and quiet.
 
 **Comment**: Tests: `test_home_dashboard.py::test_006`, `test_012`, `test_023`;
-end-to-end `23_home_dashboard::test_001`
+end-to-end `23_home_dashboard::test_001`; `test_project_opening.py::test_035`
 
 ### Value that cannot be read in the summary
 
@@ -3458,7 +3657,8 @@ that is gone shall be said, and the summary shall never fail the home page.
 
 **Comment**: Tests: `test_home_dashboard.py::test_004`, `test_007`, `test_008`,
 `test_015`, `test_018`, `test_019`, `test_021`, `test_022`; end-to-end
-`23_home_dashboard::test_003`
+`23_home_dashboard::test_003`; `test_home_dashboard.py::test_026`, `test_026_b`,
+`test_027`, `test_028`, `test_028_b`, `test_029`; `test_home_app.py::test_018`
 
 ### Cells of the summary open the project
 
@@ -3479,7 +3679,8 @@ the project keep the rights.
 
 **Comment**: Tests: `test_session_token.py::test_019`, `test_020`, `test_021`;
 `test_project_opening.py::test_011`, `test_012`, `test_013`;
-`test_home_app.py::test_016`; end-to-end `23_home_dashboard::test_002`
+`test_home_app.py::test_016`; end-to-end `23_home_dashboard::test_002`;
+`test_project_opening.py::test_032` to `test_034`, `test_036`
 
 ### Words of the summary
 
@@ -3514,7 +3715,7 @@ the latest edition per state of the tags.
 **Rationale**: The summary of a large project must stay cheap.
 
 **Comment**: Tests: `test_home_dashboard.py::test_006`, `test_012`, `test_013`,
-`test_024`
+`test_024`; `test_home_dashboard.py::test_030`
 
 ### Screen of the dependencies for the administrator
 
@@ -3536,7 +3737,8 @@ be refused and write nothing.
 traceability.
 
 **Comment**: Tests: `test_dependency_screen_server.py::test_741`, `test_750`;
-end-to-end `24_dependency_screen::test_002`
+end-to-end `24_dependency_screen::test_002`;
+`test_dependency_screen_server.py::test_742`
 
 ### Choice of the upstream project
 
@@ -3559,7 +3761,7 @@ elsewhere.
 
 **Comment**: Tests: `test_dependency_editor.py::test_705`;
 `test_upstream_source.py::test_721`, `test_722`, `test_723`, `test_724`,
-`test_725`
+`test_725`; `test_dependency_screen_server.py::test_753`
 
 ### Editions offered for a dependency
 
@@ -3595,7 +3797,7 @@ never be the prefix of a local UID.
 **Rationale**: A local UID must not change meaning.
 
 **Comment**: Tests: `test_dependency_editor.py::test_703`, `test_705`,
-`test_706`
+`test_706`; `test_dependency_screen_server.py::test_755`
 
 ### Adding a dependency
 
@@ -3682,7 +3884,8 @@ rebuilding of the index or the commit fails, it shall put everything back.
 
 **Comment**: Tests: `test_dependency_editor.py::test_708`, `test_712`,
 `test_713`, `test_718`; `test_dependency_screen_server.py::test_743`,
-`test_744`, `test_749`
+`test_744`, `test_749`; `test_dependency_editor.py::test_718_b`, `test_719`;
+`test_dependency_screen_server.py::test_754`
 
 ### Token and words of the screen
 
@@ -3746,7 +3949,8 @@ shall go to the base.
 **Rationale**: A base without a person to name would answer for nobody.
 
 **Comment**: Tests: `test_ai_settings.py::test_050`, `test_051`, `test_052`,
-`test_062`; end-to-end `25_knowledge_base::test_002`
+`test_062`; end-to-end `25_knowledge_base::test_002`;
+`test_ai_settings.py::test_056`
 
 ### Token of the user on each call
 
@@ -3769,7 +3973,8 @@ session.
 
 **Comment**: Tests: `test_client.py::test_009`, `test_010`;
 `test_ai_settings.py::test_054`, `test_057`; end-to-end
-`25_knowledge_base::test_001`
+`25_knowledge_base::test_001`; `test_config.py::test_008`;
+`test_client.py::test_016`
 
 ### No token, no request
 
@@ -3809,7 +4014,7 @@ plain message.
 **Rationale**: A second attempt with the same token would give the same answer.
 
 **Comment**: Tests: `test_client.py::test_012`, `test_012_c`, `test_012_d`;
-end-to-end `25_knowledge_base::test_003`
+end-to-end `25_knowledge_base::test_003`; `test_client.py::test_012_b`
 
 ### Base that cannot be reached
 
@@ -3890,7 +4095,7 @@ latest settings.
 **Rationale**: The base follows the session of the user and the settings.
 
 **Comment**: Tests: `test_ai_settings.py::test_055`, `test_058`, `test_059`,
-`test_061`, `test_063`
+`test_061`, `test_063`; `test_ai_settings.py::test_064`, `test_065`
 
 ### Sources of a citation
 
@@ -3908,6 +4113,194 @@ document, the edition and the section.
 **Rationale**: A citation without its source cannot be checked.
 
 **Comment**: Tests: end-to-end `25_knowledge_base::test_001`
+
+### Refusal of a write from a page of another project
+
+**MID**: 61e5039ee4984a08af4dbf96b714736c \
+**UID**: SDOC-SRS-1409 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-94`
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-31`
+
+**Statement**: StrictDoc's web server with several projects shall refuse a write
+that comes from a page of another project than the current one, with the status
+409 and a message in the language of the server, and shall change nothing. The
+project of the page is named in the header `X-Sdoc-Project` or in the parameter
+`sdoc_project` of a form. A write that names no project, a read and the portal
+shall not be checked.
+
+**Rationale**: The cookie that names the current project is shared by every tab
+of the browser. Without the check, a page of one project that stays open could
+write into another project.
+
+**Comment**: Tests: `47_projects/test_page_of_another_project.py::test_001` to
+`test_005`, `test_007`, `test_008`.
+
+### Each page names its project
+
+**MID**: eb3a9f5bb12642cbae30d52b5f83bb4c \
+**UID**: SDOC-SRS-1410 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-94`
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-31`
+
+**Statement**: StrictDoc's web server with several projects shall put the
+project of the page in each page of a project, so that the page sends it back
+with its writes. The pages of the portal shall name no project.
+
+**Rationale**: The refusal of SDOC-SRS-1409 needs the project of the page that
+sends the write.
+
+**Comment**: Tests: `47_projects/test_page_of_another_project.py::test_006`.
+
+### Catalog read at most once in five minutes
+
+**MID**: b5bcc4dd53a64aec872ebb31da5e4946 \
+**UID**: SDOC-SRS-1411 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-31`
+
+**Statement**: The desktop application shall read the catalog of the projects
+from GitLab at most once in five minutes. A fresh list of the signed-in user
+shall answer the home screen. The button "Refresh", a new session and a new
+launch shall make the next reading ask the server again, and a sign-out shall
+delete the list.
+
+**Rationale**: The home screen opens often. A list that is kept for a short time
+spares the server and the user a wait, and a change that the user asks for is
+not hidden by it.
+
+**Comment**: Tests: `test_catalog_offline.py::test_001` to `test_003`,
+`test_013`; `test_catalog_cache.py::test_003`, `test_004`,
+`test_006`.
+
+### Content of the kept catalog
+
+**MID**: 77a4f82e98d24fd185a24259ee4b9388 \
+**UID**: SDOC-SRS-1412 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-31`
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-94`
+
+**Statement**: The desktop application shall keep the last catalog in one file
+`catalog.json` of the cache folder of the user. The file shall hold the
+projects, the role of each, the name and the commit address of the user and the
+date, and no token. A file that is damaged, of another version or with an
+unknown role shall count as no catalog. A reading that began before a sign-out
+shall not write the file, and one that began before a refresh shall not make
+the list fresh again.
+
+**Rationale**: The file is on the disk of the user and serves the opening
+without network (SDOC-SRS-1237). It must hold no secret, and an old reading must
+not bring back a list that the user has just dropped.
+
+**Comment**: Tests: `test_catalog_cache.py::test_001`, `test_002`, `test_005`,
+`test_006`; `test_catalog_offline.py::test_011`, `test_012`.
+
+### Submodules brought with the project
+
+**MID**: e75e81c20d4b4c42b13ce0156c3aedff \
+**UID**: SDOC-SRS-1413 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-33`
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-34`
+
+**Statement**: The desktop application shall bring the submodules of a project,
+at every level, with the clone and with each update of the project, to the
+commit that the project names. A project without submodules shall cost no Git
+command, and the update shall wait while a page of the project has an editor
+open.
+
+**Rationale**: A project that holds documents in submodules is incomplete
+without them, and a part must not change under a user who is typing.
+
+**Comment**: Tests: `test_workspace_submodules.py::test_001`, `test_002`,
+`test_007`, `test_008`, `test_009`, `test_010`, `test_011`, `test_025`.
+
+### Submodule on another server
+
+**MID**: f52609f47d694cd9997c8076ec8c0a57 \
+**UID**: SDOC-SRS-1414 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-33`
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-94`
+
+**Statement**: The desktop application shall leave out a submodule whose address
+leads to another server than the project, relative addresses included, before
+anything is taken from the network. It shall give a warning that names the part
+and the two servers, and shall send the token of the session to the server of
+the project only. The same refusal shall apply to a submodule that the user adds
+from the Git screen and to the update from the Git screen.
+
+**Rationale**: The token of the user opens the server of the project. A
+submodule must not take it to a server that the project does not name.
+
+**Comment**: Tests: `test_workspace_submodules.py::test_003`, `test_005`,
+`test_006`; `test_git_access.py::test_039`, `test_040`.
+
+### Submodule that cannot be brought
+
+**MID**: af9d020e80ac48b59366ce45abbef544 \
+**UID**: SDOC-SRS-1415 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-33`
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-94`
+
+**Statement**: The desktop application shall leave out a submodule that cannot
+be brought (a server that does not answer, a private part), and a submodule that
+holds a commit that exists only on this computer, with a warning in the language
+of the application. Such a part shall never cancel a clone, replace the result
+of an update or stop the other parts. The download of a part shall not hold the
+gate of the project and shall stop after a delay, and a name of a part that
+leads outside the Git folder of the project shall leave the other repositories
+alone.
+
+**Rationale**: The documents of the project must stay usable when one part
+fails, and local work must not be lost.
+
+**Comment**: Tests: `test_workspace_submodules.py::test_004`, `test_012`,
+`test_013`, `test_014`, `test_015`, `test_016`, `test_018`, `test_019`,
+`test_020`, `test_021`, `test_022`, `test_023`, `test_024`, `test_027`,
+`test_028`, `test_029`.
+
+### Address of SSH of the same server
+
+**MID**: 40bb1006e748400b990e81f02cf14940 \
+**UID**: SDOC-SRS-1416 \
+**Status**: Active
+**Relations**:
+- **Type**: `Parent` \
+  **ID**: `SDOC-SSS-33`
+
+**Statement**: The desktop application shall bring over HTTPS, with the token of
+the session, a submodule whose address is an address of SSH on the same host as
+the project.
+
+**Rationale**: The application sends no key and asks nothing of the user. The
+same host gives the same server, so the token is the one that serves the
+project.
+
+**Comment**: Tests: `test_git_access.py::test_038`.
 
 ## Graph database
 
@@ -4214,6 +4607,9 @@ or that the document has no version.
 work in progress. A document that has its own editions shows its own, not the
 tag of the whole repository.
 
+**Comment**: Tests: `test_document_version.py::test_05`, `test_06`;
+`57_document_versions::test_019`.
+
 #### Screens in the frame of the project
 
 **MID**: 6e19316108704fb6aaf551eec43c15f9 \
@@ -4300,6 +4696,8 @@ added, removed or changed between them.
 
 **Rationale**: A reviewer who receives version B of a document needs to know what changed
 since version A, and to read version A again.
+
+**Comment**: Tests: `57_document_versions::test_001` to `test_011`.
 
 #### Layout on a narrow screen
 
@@ -4537,6 +4935,10 @@ break before each top-level section.
 
 **Rationale**: An author sees while editing how many pages the exported PDF has and
 where its pages break.
+
+**Comment**: Tests: end-to-end `screens/document/page_view_pdf_page_count` (page
+counts of the view and of the PDF on the two reference documents),
+`screens/document/page_view` (unchanged).
 
 ### Screen: Table (TBL)
 

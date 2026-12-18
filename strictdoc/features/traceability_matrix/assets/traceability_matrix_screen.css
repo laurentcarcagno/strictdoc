@@ -108,26 +108,6 @@ td.traceability_matrix__null {
   padding: var(--base-rhythm);
 }
 
-.traceability_matrix__file {
-  position: relative;
-  font-size: var(--font-size-sm);
-  line-height: 1.2;
-  margin-top: var(--base-rhythm);
-  margin-bottom: var(--base-rhythm);
-  padding-right: var(--base-rhythm);
-}
-
-.traceability_matrix__file a {
-  /* overflow-wrap: break-word; */
-  overflow-wrap: anywhere;
-  color: var(--color-link);
-  text-decoration: none;
-}
-
-.traceability_matrix__file a:hover {
-  color: var(--color-hover);
-}
-
 [with_relation] {
   padding-left: calc(4 * var(--base-rhythm));
 }
@@ -144,10 +124,6 @@ td.traceability_matrix__null {
   top: var(--base-rhythm);
 }
 
-.traceability_matrix__file[with_relation]::before {
-  top: 0
-}
-
 /* ← → */
 [with_relation="parent"]::before {
   content: '→';
@@ -155,8 +131,4 @@ td.traceability_matrix__null {
 
 [with_relation="child"]::before {
   content: '←';
-}
-
-[with_relation="file"]::before {
-  content: '→';
 }

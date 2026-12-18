@@ -44,7 +44,6 @@
     <sdoc-scope class="node_fields_group-secondary{% if not sdoc_entity.reserved_title %} html2pdf4doc-no-hanging{% endif %}">
       {% include "components/node_field/meta/index.jinja" %}
       {% include "components/node_field/links/index.jinja" %}
-      {% include "components/node_field/files/index.jinja" %}
     </sdoc-scope>
     {% if _narrative_has_multiline_fields %}
     <sdoc-scope class="node_fields_group-primary">
@@ -66,7 +65,6 @@
     {% include "components/node_field/comments/index.jinja" %}
     {% include "components/node_field/multiline/index.jinja" %}
     {% include "components/node_field/links/index.jinja" %}
-    {% include "components/node_field/files/index.jinja" %}
   {% endif %}
 
 </sdoc-node-content>

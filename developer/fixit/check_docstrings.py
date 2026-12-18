@@ -4,7 +4,7 @@ from fixit import LintRule
 from libcst import Expr, SimpleString
 from libcst.metadata import ParentNodeProvider, PositionProvider
 
-RESERVED_STRINGS = ["@relation", "FIXME", "http"]
+RESERVED_STRINGS = ["FIXME", "http"]
 
 
 def find_first_significant_char_index(text: str) -> Optional[int]:

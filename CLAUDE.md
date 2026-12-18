@@ -11,8 +11,8 @@ AGENTS.md is mandatory: print its compliance statement first, follow the Develop
 All development tasks are Invoke tasks in `tasks.py` (`invoke --list`). Python 3.10+.
 
 - `invoke server` (alias `s`): run the web server from source (`--input-path`, `--port`).
-- `invoke check` (alias `c`): all lint and test tasks except end-to-end tests.
-- `invoke lint`: ruff format, ruff, mypy, JS format, fixit. Single linters: `lint-ruff`, `lint-mypy`, `lint-ruff-format`.
+- `invoke check` (alias `c`): `invoke lint` (see below), then the unit, server unit and integration tests. It does not run the end-to-end tests or the html2pdf integration tests (`invoke test-all` runs them).
+- `invoke lint`: commit message check, ruff format, ruff, mypy. JS format and fixit are separate: `lint-format-js`, `lint-fixit`. Single linters: `lint-ruff`, `lint-mypy`, `lint-ruff-format`.
 - `invoke test-unit [--focus <substring>] [--path tests/unit/...]`: pytest unit tests. `test-unit-server` covers `tests/unit_server`.
 - `invoke test-integration [--focus <substring>]`: LIT/FileCheck command-line tests in `tests/integration` (each test dir holds `.itest` files).
 - `invoke test-end2end --headless [--focus <substring>] [--test-path ...]`: Selenium web tests in `tests/end2end`. Always pass `--headless`.

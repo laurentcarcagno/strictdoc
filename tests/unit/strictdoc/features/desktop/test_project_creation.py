@@ -10,7 +10,7 @@ import time
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Iterator, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 from urllib.parse import parse_qs, urlparse
 
 import pytest
@@ -1084,16 +1084,19 @@ def test_023b_a_lost_answer_without_creator_keeps_the_folder(
 ) -> None:
     fake_gitlab = environment.fake_gitlab
     fake_gitlab.creation_mode = CREATE_LOST_ANSWER
-    create_project = fake_gitlab.handle_create_project
+    send_json = fake_gitlab.send_json
 
-    def create_without_creator(handler: Any, payload: Any) -> None:
-        create_project(handler, payload)
-        for project_ in fake_gitlab.projects.values():
-            project_.pop("creator_id", None)
+    def send_json_without_creator(
+        handler: Any, status: int, body: Dict[str, Any]
+    ) -> None:
+        # The project loses its creator before the lost answer is sent, so
+        # that the read of the project cannot come first.
+        if status == 503:
+            for project_ in fake_gitlab.projects.values():
+                project_.pop("creator_id", None)
+        send_json(handler, status, body)
 
-    monkeypatch.setattr(
-        fake_gitlab, "handle_create_project", create_without_creator
-    )
+    monkeypatch.setattr(fake_gitlab, "send_json", send_json_without_creator)
     folder = tmp_path / "project"
 
     page = _create_project(client, PATH, TITLE, folder)

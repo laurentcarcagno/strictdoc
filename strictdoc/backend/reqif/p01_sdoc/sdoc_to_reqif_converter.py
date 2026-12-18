@@ -350,9 +350,15 @@ class P01_SDocToReqIFObjectConverter:
                     node_relation_, (ParentReqReference, ChildReqReference)
                 )
                 related_node_uid = parent_or_child_relation.ref_uid
-                parent_spec_object = context.map_uid_to_spec_objects[
+                parent_spec_object = context.map_uid_to_spec_objects.get(
                     related_node_uid
-                ]
+                )
+                if parent_spec_object is None:
+                    # The target is not in the exported documents: it is in
+                    # another document of an export by document, or in a
+                    # dependency that is not loaded. The relation has no
+                    # end to point to, so it is left out.
+                    continue
                 spec_relation_type: ReqIFSpecRelationType = (
                     context.map_spec_relation_tuple_to_spec_relation_type[
                         (node_relation_.ref_type, node_relation_.role)

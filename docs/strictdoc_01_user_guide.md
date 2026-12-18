@@ -3658,9 +3658,13 @@ no rename or delete for folders yet: do it on disk.
 sheets, one or two side by side, to see how long a page is while editing. The
 sheets have the measures of the PDF export: its margins, its header and footer
 bands, and the width and size of its text. The first sheet is the title page,
-the table of contents follows, and a top-level section starts a sheet. A node
-that does not fit at the bottom of a sheet starts the next one, a section title
-stays with the node that follows it, and a node taller than a page makes its
+the table of contents follows. A top-level section starts a sheet, and so does a
+node of a type that the option `html2pdf_forced_page_break_nodes` names. A node
+that does not fit at the bottom of a sheet is cut into its parts (its title, the
+label of a field, its paragraphs, the rows of a table), and only a part that
+does not fit starts the next sheet. A paragraph of four lines or more is cut
+between two lines, with two lines at least on each sheet. A title or a label is
+not left alone at the bottom of a sheet, and a part taller than a page makes its
 sheet taller. The sheets are scaled down when the window is too narrow for them.
 The number of sheets is the number of pages of the PDF, except for blocks taller
 than a page and for images, which can still differ. The choice is kept in the
@@ -4238,6 +4242,16 @@ application load the dependencies. The other commands do not load them and
 warn, but they read the file to tell which aliases are declared, so a link to
 a declared alias gives a warning and the other links stay errors.
 
+**ReqIF export and saving a document.** The ReqIF export of a project does not
+write the documents of the dependencies, because they are not part of the
+project. A relation to a node that is not in the exported documents is left out
+of the file, and the other relations are written: this holds for a node of a
+dependency and, in the export of one document, for a node of another document.
+The export of one upstream document alone is allowed: it only reads it. Saving
+the settings of a document that holds a `[LINK: ALIAS:UID]` to a dependency that
+is not loaded works too: the link stays written in the text, and no link is
+made until the edition is loaded.
+
 **Fetching the editions.** The application fetches the followed edition into a
 cache of the project: only the tag `<document>/<edition>`, with no history.
 Nothing from the upstream project runs. The fetch is made when the project
@@ -4271,7 +4285,11 @@ will not be marked. The move is all or nothing, and it is refused if the
 edition is no longer offered, while an update waits for your choices, and with
 an invalid file. On the desktop the commit is sent as any other (offline, it
 waits); on the web server it stays local until the push of the page `/git`.
-Offline, the banner keeps the last edition found.
+Offline, the banner keeps the last edition found. On the web server, the search
+at the start of the server and the one after a synchronization do not wait for
+each other. Each one writes the list of the new editions under the lock of the
+cache, and the last one to write wins. Nothing is lost, because the list is only
+a cache: the next search sets it right.
 
 **Screen of the dependencies.** The administrator of the project opens it from
 the menu of the project root in the tree, *Dependencies* (`/dependencies`). It
@@ -4833,7 +4851,11 @@ address), the current folder, and the folder of another project of this
 computer. Opening a project from a folder applies
 the same checks. The three actions are refused, with a message and without
 stopping or forgetting anything, while an editor is open in the project and
-while a save or an update of the project does not end. *Forget* and *Change
+while a save or an update of the project does not end. One gap is known and not
+closed: an editor that you open in the same project in the few milliseconds
+between the last check and the stop of the server is not seen, and the server
+stops under it. It takes closing the project from the home screen at the very
+moment when you open an editor in it. *Forget* and *Change
 folder* are also refused while the project is still opening. A project that
 the application keeps a folder for, and that the catalog no longer lists (your
 rights were removed, for example), shows in a separate list of the home screen,
@@ -4955,6 +4977,13 @@ document counts as a deletion for the same reason: the merge compares one file
 and cannot tell the move from a deletion. An item with a MID, a UID or the same
 text in the other document stays a conflict.
 
+A fourth case is known and not corrected. When Git combines the two files by
+itself, with no question, a comment can end up under another item than the one
+it was written on. For example, a colleague deletes the item `R-2` and changes
+the text of `R-1` nearby, and you comment `R-2`: your comment arrives under
+`R-1`. Nothing is lost, the comment is in the file. After an update that
+touched a document you commented, read your comments again.
+
 **Publish a version.** An author, a publisher or an administrator can choose
 *Publish a version* in the menu of the project. The window lists the documents
 that you may publish: every document for a publisher and an administrator, and
@@ -5032,10 +5061,10 @@ a project, you have the highest role. Each role includes the ones before it:
 - An author also publishes the versions of the documents whose `OWNERS`
   metadata names the author, with *Publish a version* in the menu of the
   project.
-- A publisher also publishes the versions of every document, and moves
-  documents in the tree.
-- An administrator also edits the configuration and the grammar of a document
-  and deletes documents.
+- A publisher also publishes the versions of every document, and moves the
+  dependencies of the project to a new edition.
+- An administrator also edits the configuration and the grammar of a document,
+  deletes documents and manages the dependencies of the project.
 
 Before each commit of a reviewer, the application checks that the change only
 adds, changes or removes the comments of that reviewer. Otherwise it commits
@@ -5471,6 +5500,69 @@ deployment tools of your organization.
   in a cookie. The server also checks the Host and Origin headers.
 - Connections to GitLab check the certificates of the operating system, so a
   certificate authority of your company works once the system trusts it.
+
+## Known limits of the desktop application (experimental)
+
+**Type**: SECTION \
+**MID**: ff33f8b57b3343a193c1345c2ed4b9df \
+**UID**: SECTION-UG-Desktop-known-limits
+
+**Type**: TEXT \
+**MID**: 965a842a34df458eafa578d30a3250f2
+
+This section lists what the desktop application and the web server with several
+projects do not do, and what nobody has checked yet. The other sections give
+the details of the first part.
+
+**What the application does not do.**
+
+- The portal of the web server has no summary of the projects (changes not
+  sent, latest edition, new editions, open comments). The summary exists only on
+  the home screen of the desktop application.
+- A change that the check of the comments refused stays in the folder, and the
+  application has no button to undo it.
+- In the window of a merge, a line that the application merged for you has no
+  label of its own. Only the colour tells it from the others.
+- When Git combines two files by itself, a comment can end up under another item
+  than the one it was written on (see *Update and merge*).
+- The check of the comments does not see a lone `\r` in a comment of a `.sdoc`
+  file, a repository name that Git reads as a pattern, and a symbolic link in
+  place of a document (see *Limits*). The check does not stop a user who works
+  with `git` on the command line.
+- Closing a project does not see an editor that opens in the same project in the
+  few milliseconds before the server stops (see *Close, forget, change the
+  folder*).
+- The role without the server is the one of the last list read, and a change of
+  a Keycloak group reaches the application at the first reading of the catalog
+  after the renewal of the Keycloak token.
+- On the web server, two searches for new editions that run at the same time
+  do not wait for each other. The last one to write wins (see *Dependencies on
+  other projects*).
+- The view in pages can differ from the PDF for a block taller than a page and
+  for an image.
+- Just after a fresh clone, a project can stay a short while without a timer
+  for the automatic update. The home screen and the "Update" button still
+  update it, and nothing is lost.
+
+**What nobody has checked yet.** The automatic tests use simulated servers.
+These points still need a trial on the real deployment.
+
+- *GitLab.* The OAuth application marked trusted, so that no authorization page
+  shows; the push of a user with the Developer level to a protected branch; the
+  push of the version tag of an author when the tags are protected; the creation
+  of a project with the scope `api`, with its sub-groups; the rule that ties the
+  GitLab account to the Keycloak account (the same user name, or the same
+  address when Keycloak verified it).
+- *Keycloak and the knowledge base.* Whether `kb-platform`, its relay and its
+  MCP server accept the Keycloak token of the user (issuer, audience and groups
+  of the client `strictdoc-desktop`) has not been tried against the real base.
+- *Windows.* The per-user installer, the keyring of the system, the rules file
+  in ProgramData and the native window have not been tried on a real
+  workstation.
+- *The package.* That no native tree-sitter library is left in the `.deb` has to
+  be checked on the built package.
+- *The pages of the view.* That the view in pages and the PDF give the same
+  number of pages on the reference documents has to be checked on them.
 
 ## Configuration
 

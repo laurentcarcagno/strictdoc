@@ -16,16 +16,18 @@ receives nothing, and the timers start again when somebody signs in.
 import logging
 import threading
 from collections import OrderedDict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import (
     TYPE_CHECKING,
+    Any,
     Callable,
     Dict,
     List,
     Optional,
     Protocol,
     Set,
+    cast,
 )
 
 from strictdoc.features.desktop.commit_author import (
@@ -307,7 +309,9 @@ class ProjectServerManager:
             if self._identity_factory is not None
             else None
         )
-        server = self._server_factory(folder, identity)
+        server = self._server_factory(
+            folder, self._guard_send_queue(identifier, folder, identity)
+        )
         with self._state_lock:
             self._identities[identifier] = identity
         server.start()
@@ -444,11 +448,23 @@ class ProjectServerManager:
             with self._state_lock:
                 self._updating.discard(identifier)
                 rerun_folder = self._rerun.pop(identifier, None)
+                # The user opened the project on another folder while this
+                # update ran. That folder got no update, or lost its timer
+                # to the call below. This thread starts its update after.
+                reopened_project = self._projects.get(identifier)
+                reopened_folder = (
+                    reopened_project.folder
+                    if reopened_project is not None
+                    and reopened_project.folder != folder
+                    else None
+                )
             self._schedule_next_sync(identifier, folder)
         if is_retry_needed:
             self._on_editing_ended(folder)
         if rerun_folder is not None:
             self._update_in_background(identifier, rerun_folder)
+        if reopened_folder is not None:
+            self._update_in_background(identifier, reopened_folder)
 
     def _run_update(self, identifier: str, folder: str) -> bool:
         if self._updater is not None:
@@ -479,7 +495,14 @@ class ProjectServerManager:
                 else create_missing_author_provider()
             ),
             role=role,
-            send_queue=identity.send_queue if identity is not None else None,
+            send_queue=(
+                _OpenProjectQueue(
+                    lambda: self._is_project_open(identifier, folder),
+                    identity.send_queue,
+                )
+                if identity is not None and identity.send_queue is not None
+                else None
+            ),
             commit_guard=(
                 _find_commit_guard(open_project.server)
                 if open_project is not None
@@ -516,6 +539,35 @@ class ProjectServerManager:
             timer.daemon = True
             self._sync_timers[identifier] = timer
             timer.start()
+
+    def _guard_send_queue(
+        self,
+        identifier: str,
+        folder: str,
+        identity: Optional[ProjectIdentity],
+    ) -> Optional[ProjectIdentity]:
+        """
+        The identity for the server of the project, with a queue that takes
+        a commit of the server (a save, the merge of the button "Update") only
+        while the project is open on its folder. The server may end a request
+        after the user closed or forgot the project.
+        """
+        if identity is None or identity.send_queue is None:
+            return identity
+        return replace(
+            identity,
+            send_queue=cast(
+                "SendQueue",
+                _OpenProjectQueue(
+                    lambda: self._is_project_open(identifier, folder),
+                    identity.send_queue,
+                ),
+            ),
+        )
+
+    def _is_project_open(self, identifier: str, folder: str) -> bool:
+        with self._state_lock:
+            return self._is_open_locked(identifier, folder)
 
     def _is_open_locked(self, identifier: str, folder: str) -> bool:
         """True while the project is open, with this folder."""
@@ -599,3 +651,31 @@ def _find_commit_guard(server: ProjectServer) -> Optional[CommitGuard]:
     service = getattr(committer, "service", None)
     guard = getattr(service, "commit_guard", None)
     return guard if callable(guard) else None
+
+
+class _OpenProjectQueue:
+    """
+    The sending queue, for the commits that end after the user closed the
+    project: the merge of an update in the background and the commits of the
+    server of the project (a save, the button "Update"). The update fetches
+    without the gate and a request may end after the stop of the server: the
+    folder may be forgotten meanwhile, and the commit then must not put it
+    back in the queue. The queue checks the project when the commit asks, with
+    the gate held, so that a close that comes later waits for it
+    (close_project). Everything else goes to the real queue.
+    """
+
+    def __init__(
+        self, is_open: Callable[[], bool], send_queue: "SendQueue"
+    ) -> None:
+        self._is_open: Callable[[], bool] = is_open
+        self._send_queue: SendQueue = send_queue
+
+    def notify(self, folder: str) -> None:
+        if self._is_open():
+            self._send_queue.notify(folder)
+
+    def __getattr__(self, name: str) -> Any:
+        if name.startswith("_"):
+            raise AttributeError(name)
+        return getattr(self._send_queue, name)

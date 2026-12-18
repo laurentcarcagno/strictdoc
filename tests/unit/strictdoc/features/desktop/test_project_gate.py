@@ -639,7 +639,11 @@ def test_021_a_request_cancelled_during_its_commit_ends_the_commit_first(
         while not in_commit.is_set():
             await asyncio.sleep(0.01)
         task.cancel()
-        await asyncio.sleep(0.1)
+        # The request gives up waiting for the commit: wait until it has.
+        deadline = time.monotonic() + 5.0
+        while not task.done() and time.monotonic() < deadline:
+            await asyncio.sleep(0.01)
+        assert task.done()
         # The commit still runs: nobody else may change the files now.
         gate_during_commit.append(gate.try_acquire())
         let_commit_end.set()
@@ -649,7 +653,8 @@ def test_021_a_request_cancelled_during_its_commit_ends_the_commit_first(
     asyncio.run(scenario())
 
     assert gate_during_commit == [False]
-    assert gate.try_acquire() is True
+    # The thread of the commit gives the gate back on its own: wait for it.
+    assert gate.acquire(timeout=5.0) is True
     gate.release()
 
 

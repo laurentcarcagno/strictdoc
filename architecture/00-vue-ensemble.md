@@ -72,16 +72,16 @@ réutilise le générateur HTML et écrit les pages dans `output/server/html`.
 | Paquet | Lignes Python | Remarque |
 |---|---|---|
 | `backend` | 19 500 | `docx` 4 800, `markdown` 4 400, `sdoc` 6 300 |
-| `features` | 35 300 | `desktop` 12 800, `llm` 8 700, `diff_and_changelog` 2 100 |
-| `core` | 8 600 | `project_config.py` 1 560, `traceability_index.py` 1 590 |
+| `features` | 50 700 | `desktop` 18 100, `llm` 8 700, `diff_and_changelog` 2 100 |
+| `core` | 8 900 | `project_config.py` 1 560, `traceability_index.py` 1 590 |
 | `server` | 7 200 | `main_router.py` 5 500 lignes à lui seul |
 | `export/html` | 5 500 | |
 | `commands` | 2 300 | |
 | `helpers` | 1 900 | |
 | `cli` | 320 | |
 
-Le dépôt contient 570 tests d'intégration (`.itest`), 430 fichiers de test
-end2end, 161 fichiers de test unitaires et 41 de test serveur.
+Le dépôt contient 447 tests d'intégration (`.itest`), 436 fichiers de test
+end2end, 200 fichiers de test unitaires et 46 de test serveur.
 
 ## Pile technique
 

@@ -22,6 +22,7 @@ open in the project (its text would be lost) and while the gate of the project
 stays taken (a save or an update is running).
 """
 
+import logging
 import os
 from dataclasses import dataclass
 from typing import Optional
@@ -33,6 +34,8 @@ from strictdoc.features.desktop.project_servers import ProjectServerManager
 from strictdoc.features.desktop.send_queue import GATE_TIMEOUT_SECONDS
 from strictdoc.features.git_config.git_service import GitServiceError
 from strictdoc.features.i18n.i18n import gettext
+
+logger = logging.getLogger(__name__)
 
 # The time that closing waits for a save or an update to end.
 CLOSE_GATE_TIMEOUT_SECONDS = 10.0
@@ -105,34 +108,66 @@ def close_project(
 
     The folder is None for a project that has none in the settings: no editor
     or gate is then to be found. The requests that are running, and the ones
-    that wait for the gate, end before the server stops.
+    that wait for the gate, end before the server stops, within the delay of
+    the stop. A request that is still there after that delay is cancelled.
+
+    When the server is stopped, the function takes the gate once more and
+    gives it back: a save that started in the window before the stop has then
+    ended, with its commit, and the commit does not notify the sending queue
+    after the caller forgot the folder. The same wait happens for a project
+    that is already stopped (the application stopped its server to keep fewer
+    servers): a save may still end its commit. If a save still holds the gate
+    after the delay, the project stays closed and the function says so in the
+    log.
     """
     if identifier not in manager.get_open_identifiers():
+        if folder is not None:
+            _wait_for_commits(identifier, folder, gate_timeout_seconds)
         return None
-    if folder is not None:
-        if get_project_runtime(folder).leases.is_editing():
-            return _get_editor_open_text()
-        gate = get_project_gate(folder)
-        if not gate.acquire(timeout=gate_timeout_seconds):
-            return gettext(
-                "The project is saving or updating: try again in a moment."
-            )
-        try:
-            # The wait for the gate can be long: an editor may have opened
-            # in the meantime. The gate is held for this check only: the
-            # stop waits for the requests that run, and one that waits for
-            # the gate would never end if the stop held it (uvicorn gives up
-            # after its delay and cancels the request without an answer).
-            # A save that starts after the check ends before the server
-            # stops, with its commit.
-            if get_project_runtime(folder).leases.is_editing():
-                return _get_editor_open_text()
-        finally:
-            gate.release()
+    if folder is None:
         manager.stop_project(identifier)
         return None
+    if get_project_runtime(folder).leases.is_editing():
+        return _get_editor_open_text()
+    gate = get_project_gate(folder)
+    if not gate.acquire(timeout=gate_timeout_seconds):
+        return gettext(
+            "The project is saving or updating: try again in a moment."
+        )
+    try:
+        # The wait for the gate can be long: an editor may have opened in
+        # the meantime. The gate is held for this check only: the stop
+        # waits for the requests that run, and a request that waits for the
+        # gate would wait until uvicorn gives up if the stop held it
+        # (uvicorn then cancels the request without an answer). A save that
+        # starts after the check ends before the server stops, with its
+        # commit, when it takes less than the delay of the stop.
+        if get_project_runtime(folder).leases.is_editing():
+            return _get_editor_open_text()
+    finally:
+        gate.release()
     manager.stop_project(identifier)
+    # The server is stopped: no write starts. Wait for the commit of a save
+    # that started in the window, so that it ends before the caller forgets
+    # the folder.
+    _wait_for_commits(identifier, folder, gate_timeout_seconds)
     return None
+
+
+def _wait_for_commits(
+    identifier: str, folder: str, gate_timeout_seconds: float
+) -> None:
+    gate = get_project_gate(folder)
+    if gate.acquire(timeout=gate_timeout_seconds):
+        gate.release()
+    else:
+        logger.warning(
+            "The project %s is closed, but a save still holds the gate of "
+            "%s after %s seconds.",
+            identifier,
+            folder,
+            gate_timeout_seconds,
+        )
 
 
 def _get_editor_open_text() -> str:

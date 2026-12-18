@@ -122,7 +122,7 @@ fragments `DOCUMENT_FROM_FILE`, `migrate_sections`.
 | `SDocDocument` | `document.py` | racine : `title`, `config`, `view`, `grammar`, `section_contents`, `meta` (`DocumentMeta`), `reserved_mid`, `included_documents`, `search_index` |
 | `DocumentConfig` | `document_config.py` | UID, VERSION, DATE, CLASSIFICATION, PREFIX, options (`markup`, `enable_mid`, `auto_levels`, ...), `custom_metadata` |
 | `DocumentView` | `document_view.py` | vues nommées : quels champs afficher par type de nœud |
-| `DocumentGrammar` | `document_grammar.py` | éléments (`GrammarElement`), `create_default()` (REQUIREMENT, TEXT, SECTION), `create_for_test_report()` |
+| `DocumentGrammar` | `document_grammar.py` | éléments (`GrammarElement`), `create_default()` (REQUIREMENT, TEXT, SECTION) |
 | `GrammarElement` | `grammar_element.py` | un type de nœud : champs typés, relations autorisées, propriétés (`IS_COMPOSITE`, `PREFIX`, `VIEW_STYLE`) |
 | champs de grammaire | `grammar_element.py` | `GrammarElementFieldString`, `...SingleChoice`, `...MultipleChoice`, `...Tag` ; relations `GrammarElementRelationParent/Child/File` |
 | `SDocNode` | `node.py` | un nœud : `node_type`, `ordered_fields_lookup` (nom de champ vers liste de `SDocNodeField`), `relations`, `section_contents`, `reserved_mid`, `autogen` |

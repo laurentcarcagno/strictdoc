@@ -13,7 +13,6 @@ RESERVED_STRINGS = [
     "noqa",
     "pragma",
     "pylint",
-    "@relation",
     "type:",
 ]
 

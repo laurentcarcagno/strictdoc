@@ -4705,7 +4705,9 @@ def create_main_router(
         document = export_action.traceability_index.get_node_by_mid(
             MID(document_mid)
         )
-        # The converter reads only the list of documents of the tree.
+        # The converter reads only the list of documents of the tree. The
+        # document may be one of a dependency: the export only reads it, and
+        # it stays read-only.
         return _reqif_response(
             types.SimpleNamespace(document_list=[document]),  # type: ignore[arg-type]
             f"{_safe_file_name(document.title)}.reqif",
@@ -4713,8 +4715,20 @@ def create_main_router(
 
     @read_router.get("/reqif/export_tree", response_class=Response)
     def get_reqif_export_tree() -> Response:
+        traceability_index = export_action.traceability_index
+        document_tree = traceability_index.document_tree
+        # The documents of the dependencies are not part of this project: the
+        # export of the tree leaves them out. Only the export of one document
+        # can write one of them.
         return _reqif_response(
-            export_action.traceability_index.document_tree, "export.reqif"
+            types.SimpleNamespace(  # type: ignore[arg-type]
+                document_list=[
+                    document_
+                    for document_ in document_tree.document_list
+                    if not traceability_index.is_external_document(document_)
+                ]
+            ),
+            "export.reqif",
         )
 
     def _safe_file_name(title: Optional[str]) -> str:
