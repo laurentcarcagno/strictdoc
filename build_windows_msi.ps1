@@ -75,11 +75,18 @@ function Get-PackageVersion {
     return "$($Groups[1].Value).$($Groups[2].Value).$($Groups[3].Value)"
 }
 
-function Install-Wix {
+function Assert-WixPrerequisite {
+    # Checked before the build of the application, which takes minutes.
     if (Test-Path $Wix) { return }
     if ($null -eq (Get-Command dotnet -ErrorAction SilentlyContinue)) {
-        throw "dotnet not found. Install the .NET SDK 6 or later for WiX."
+        throw ("dotnet not found. Install the .NET SDK 6 or later for WiX " +
+            "(winget install Microsoft.DotNet.SDK.8), open a new " +
+            "PowerShell window and run this script again.")
     }
+}
+
+function Install-Wix {
+    if (Test-Path $Wix) { return }
     Invoke-Checked "dotnet" @(
         "tool", "install", "wix",
         "--version", $WixVersion,
@@ -107,6 +114,7 @@ function Invoke-Signing {
     if ($LASTEXITCODE -ne 0) { throw "Signing failed ($LASTEXITCODE): $File" }
 }
 
+Assert-WixPrerequisite
 New-Item -ItemType Directory -Force -Path $WorkDir, $OutputDir | Out-Null
 
 # 1. The folder of the application.
