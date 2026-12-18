@@ -6,8 +6,10 @@
   (three numbers) with -d.
 
   The package installs for one user, without administrator rights, like the
-  Inno Setup installer: with Scope="perUser", ProgramFiles6432Folder points
-  to %LOCALAPPDATA%\Programs.
+  Inno Setup installer, in %LOCALAPPDATA%\Programs\StrictDoc. The folder is
+  named in full: Windows Installer moves ProgramFilesFolder to
+  %LOCALAPPDATA%\Programs only for a dual-purpose package, and a per-user
+  package that writes to C:\Program Files asks for administrator rights.
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
   <!-- Never change the UpgradeCode: it links the versions of the package,
@@ -27,8 +29,10 @@
     <Icon Id="StrictDocIcon" SourceFile="$(var.AppDir)\strictdoc-desktop.exe" />
     <Property Id="ARPPRODUCTICON" Value="StrictDocIcon" />
 
-    <StandardDirectory Id="ProgramFiles6432Folder">
-      <Directory Id="INSTALLFOLDER" Name="StrictDoc" />
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="UserProgramsFolder" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="StrictDoc" />
+      </Directory>
     </StandardDirectory>
     <StandardDirectory Id="ProgramMenuFolder" />
 
