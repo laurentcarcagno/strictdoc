@@ -27,6 +27,10 @@
   A path to a .pfx file, or the thumbprint of a certificate of the store.
   Without it, nothing is signed. The password of a .pfx file is read from
   the variable STRICTDOC_SIGN_PASSWORD, never from the command line.
+.PARAMETER SkipInstaller
+  Stop once the folder of the application is built, in WorkDir\application:
+  no Inno Setup, no signing. build_windows_msi.ps1, at the root of the
+  repository, uses it to make the MSI package from that folder.
 #>
 param(
     [string]$RepoPath = (Resolve-Path "$PSScriptRoot\..\..\..").Path,
@@ -34,7 +38,8 @@ param(
     [string]$OutputDir = "$PSScriptRoot\dist",
     [string]$Python = "py -3.12",
     [string]$InnoSetup = "",
-    [string]$SignCertificate = ""
+    [string]$SignCertificate = "",
+    [switch]$SkipInstaller
 )
 
 $ErrorActionPreference = "Stop"
@@ -96,6 +101,10 @@ Invoke-Checked "& `"$VenvPython`" -m pip install `"$RepoPath`" pywebview platfor
 #    builds strictdoc.exe and strictdoc-desktop.exe in the same folder.
 Invoke-Checked "& `"$VenvPython`" `"$RepoPath\developer\desktop\build_onedir.py`" --platform win64 --app-dir `"$AppDir`" --work-dir `"$PyInstallerDir`" --cache-dir `"$DownloadCache`""
 if (-not (Test-Path (Join-Path $AppDir "strictdoc-desktop.exe"))) { throw "strictdoc-desktop.exe is missing in $AppDir" }
+if ($SkipInstaller) {
+    Write-Host "Application folder: $AppDir"
+    exit 0
+}
 
 # 3. The version, read the way build_deb.py reads it.
 $VersionLine = Select-String -Path "$RepoPath\strictdoc\__init__.py" -Pattern '^__version__ = "([^"]+)"'

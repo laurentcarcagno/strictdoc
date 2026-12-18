@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  WiX 5 source of the MSI package of the StrictDoc desktop application.
+  build_windows_msi.ps1, at the root of the repository, compiles it and
+  passes AppDir (the PyInstaller folder of the application) and AppVersion
+  (three numbers) with -d.
+
+  The package installs for one user, without administrator rights, like the
+  Inno Setup installer: with Scope="perUser", ProgramFiles6432Folder points
+  to %LOCALAPPDATA%\Programs.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <!-- Never change the UpgradeCode: it links the versions of the package,
+       so that a new version replaces the old one. -->
+  <Package Name="StrictDoc"
+           Manufacturer="StrictDoc"
+           Version="$(var.AppVersion)"
+           UpgradeCode="E4882879-8C9B-4958-82D6-B72A75309205"
+           Scope="perUser"
+           Compressed="yes"
+           InstallerVersion="500">
+
+    <MajorUpgrade
+      DowngradeErrorMessage="A newer version of StrictDoc is installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Icon Id="StrictDocIcon" SourceFile="$(var.AppDir)\strictdoc-desktop.exe" />
+    <Property Id="ARPPRODUCTICON" Value="StrictDocIcon" />
+
+    <StandardDirectory Id="ProgramFiles6432Folder">
+      <Directory Id="INSTALLFOLDER" Name="StrictDoc" />
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+
+    <!-- Every file of the application folder, sub-folders included. -->
+    <ComponentGroup Id="ApplicationFiles" Directory="INSTALLFOLDER">
+      <Files Include="$(var.AppDir)\**" />
+    </ComponentGroup>
+
+    <!-- strictdoc-desktop.exe has no console window and runs
+         "strictdoc desktop". strictdoc.exe keeps its console, for the
+         command line. A per-user shortcut needs a registry key path. -->
+    <Component Id="StartMenuShortcut"
+               Directory="ProgramMenuFolder"
+               Guid="9FDA68F6-6CE6-4862-83EB-C9AEB47D866B">
+      <Shortcut Id="StrictDocShortcut"
+                Name="StrictDoc"
+                Target="[INSTALLFOLDER]strictdoc-desktop.exe"
+                WorkingDirectory="INSTALLFOLDER"
+                Icon="StrictDocIcon" />
+      <RegistryValue Root="HKCU"
+                     Key="Software\StrictDoc\Desktop"
+                     Name="StartMenuShortcut"
+                     Type="integer"
+                     Value="1"
+                     KeyPath="yes" />
+    </Component>
+
+    <!-- Removes the installation folder on uninstall, when it is empty.
+         Projects and settings live elsewhere and are not touched. -->
+    <Component Id="InstallFolderRemoval"
+               Directory="INSTALLFOLDER"
+               Guid="5A121BA9-BE91-41DF-AD08-41B94BBF5A4E">
+      <RemoveFolder Id="RemoveInstallFolder" On="uninstall" />
+      <RegistryValue Root="HKCU"
+                     Key="Software\StrictDoc\Desktop"
+                     Name="InstallFolder"
+                     Type="string"
+                     Value="[INSTALLFOLDER]"
+                     KeyPath="yes" />
+    </Component>
+
+    <Feature Id="Main" Title="StrictDoc">
+      <ComponentGroupRef Id="ApplicationFiles" />
+      <ComponentRef Id="StartMenuShortcut" />
+      <ComponentRef Id="InstallFolderRemoval" />
+    </Feature>
+  </Package>
+</Wix>

@@ -11,7 +11,8 @@ signed. The signing step exists and stays off until a certificate is given.
 - Windows 10 or 11 with the WebView2 runtime (installed with Edge).
 - Python 3.10 to 3.13 (`py -3.12 --version`). pywebview needs pythonnet,
   which has no wheel for the newest Python versions.
-- Inno Setup 6.3 or later (`ISCC.exe`).
+- Inno Setup 6.3 or later (`ISCC.exe`), or the .NET SDK 6 or later for the
+  MSI package (see "MSI package").
 - Access to the Internet, for pip and for the downloads of the tools
   (headless Chrome, chromedriver, MinGit). The script checks the SHA-256 sum
   of each file and stops on a wrong sum.
@@ -30,6 +31,30 @@ The installer is `dist\strictdoc-desktop-setup-<version>.exe` in the folder
 of the script, or in `-OutputDir`. To sign it, add `-SignCertificate <path of
 a .pfx file or thumbprint>`; the password of a `.pfx` file comes from the
 variable `STRICTDOC_SIGN_PASSWORD`.
+
+## MSI package
+
+`build_windows_msi.ps1`, at the root of the repository, makes an MSI package
+in place of the Inno Setup installer. It needs the .NET SDK 6 or later in
+place of Inno Setup: it installs WiX Toolset 5 as a local .NET tool in its
+work folder.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File C:\dev\strictdoc\build_windows_msi.ps1
+```
+
+- It runs `build_installer.ps1 -SkipInstaller` for the folder of the
+  application, then compiles `strictdoc-desktop.wxs`.
+- The package is `build\windows\dist\strictdoc-desktop-<version>.msi`, or in
+  `-OutputDir`. The version keeps the three numbers of `__version__`.
+- It installs for one user, without administrator rights, in
+  `%LOCALAPPDATA%\Programs\StrictDoc`, with a "StrictDoc" shortcut in the
+  Start menu. Install with `msiexec /i <package>`, uninstall from Settings,
+  Apps.
+- `-SkipApplicationBuild` reuses the folder of the application and only
+  makes the package. `-SignCertificate` signs it, as above.
+- Unlike the Inno Setup installer, the package does not offer to start
+  StrictDoc at the end of the installation.
 
 ## Test scenario
 
